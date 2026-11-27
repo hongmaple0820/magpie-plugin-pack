@@ -20,6 +20,14 @@ import {
 } from "./constants.mjs";
 import { powHeaderOf } from "./pow.mjs";
 import { newState, foldEvent, drain, completionBody } from "./stream.mjs";
+import { accountKeyOf, webRiskGuard } from "../guard/riskGuard.mjs";
+import { webLoginMethod } from "../weblogin/index.mjs";
+import {
+  applyToolsToCompletion,
+  flattenTranscript,
+  hasToolsActive,
+  wrapStreamWithToolBridge,
+} from "../bridge/toolBridge.mjs";
 
 /** The account carries a token and, optionally, the anti-bot extras. */
 export function credOf(auth) {
@@ -119,7 +127,7 @@ async function* events(response) {
   }
 }
 
-function project(upstream, model) {
+function project(upstream, model, onDone) {
   const encoder = new TextEncoder();
   return new ReadableStream({
     async start(controller) {
@@ -143,6 +151,7 @@ function project(upstream, model) {
         );
       } finally {
         controller.close();
+        onDone?.();
       }
     },
   });
@@ -168,12 +177,17 @@ async function createSession(headers, fetcher, signal) {
 }
 
 function deleteSession(headers, sessionId, fetcher) {
-  // Best effort: a conversation left behind costs nothing but clutter.
-  fetcher(BASE + SESSION_DELETE_PATH, {
-    method: "POST",
-    headers,
-    body: JSON.stringify({ chat_session_id: sessionId }),
-  }).catch(() => {});
+  // Deferred cleanup (5-15s jitter) avoids the robotic "delete 0ms after finish"
+  // pattern while still keeping the user's web history clean.
+  const delayMs = 5000 + Math.floor(Math.random() * 10000);
+  const timer = setTimeout(() => {
+    fetcher(BASE + SESSION_DELETE_PATH, {
+      method: "POST",
+      headers,
+      body: JSON.stringify({ chat_session_id: sessionId }),
+    }).catch(() => {});
+  }, delayMs);
+  timer.unref?.();
 }
 
 export const DeepSeekWebPlugin = async () => ({
@@ -198,6 +212,10 @@ export const DeepSeekWebPlugin = async () => ({
     provider: ID,
     maxConcurrency: 1,
     methods: [
+      webLoginMethod({
+        channel: "deepseek-web",
+        label: "一键登录（弹出浏览器自动抓取，推荐）",
+      }),
       {
         type: "api",
         label: "粘贴 DeepSeek 令牌（或整份凭据 JSON）",
@@ -227,57 +245,70 @@ export const DeepSeekWebPlugin = async () => ({
             if (!modelRows()[model]) {
               throw Object.assign(new Error("deepseek-web: no such model: " + model), { status: 404 });
             }
-            const prompt = promptOf(body?.messages);
+            const toolsActive = hasToolsActive(body?.tools, body?.tool_choice);
+            const prompt = toolsActive
+              ? flattenTranscript(body?.messages, { tools: body.tools, toolChoice: body.tool_choice })
+              : flattenTranscript(body?.messages) || promptOf(body?.messages);
             if (!prompt) {
               throw Object.assign(new Error("deepseek-web: the request named no messages"), { status: 400 });
             }
 
-            const headers = headersOf(cred);
-            const powHeader = await powHeaderOf(headers, COMPLETION_PATH);
-            const sessionId = await createSession(headers, fetch, request.signal);
+            return await webRiskGuard.run(
+              { key: accountKeyOf(ID, cred.token), signal: request.signal, label: NAME },
+              async () => {
+                const headers = headersOf(cred);
+                const powHeader = await powHeaderOf(headers, COMPLETION_PATH);
+                const sessionId = await createSession(headers, fetch, request.signal);
 
-            const upstream = await fetch(BASE + COMPLETION_PATH, {
-              method: "POST",
-              headers: {
-                ...headersOf(cred, BASE + "/a/chat/s/" + sessionId),
-                accept: "text/event-stream",
-                "x-ds-pow-response": powHeader,
+                const upstream = await fetch(BASE + COMPLETION_PATH, {
+                  method: "POST",
+                  headers: {
+                    ...headersOf(cred, BASE + "/a/chat/s/" + sessionId),
+                    accept: "text/event-stream",
+                    "x-ds-pow-response": powHeader,
+                  },
+                  body: JSON.stringify({
+                    chat_session_id: sessionId,
+                    // Every call is a new session with the whole transcript, so the
+                    // message is a root: no parent chain to walk.
+                    parent_message_id: null,
+                    prompt,
+                    ref_file_ids: [],
+                    thinking_enabled: isThinkingModel(model),
+                    search_enabled: false,
+                    model_type: "default",
+                    action: null,
+                    preempt: false,
+                  }),
+                  ...(request.signal ? { signal: request.signal } : {}),
+                });
+
+                if (!upstream.ok) {
+                  const text = await upstream.text().catch(() => "");
+                  deleteSession(headers, sessionId, fetch);
+                  const out = new Headers(upstream.headers);
+                  out.delete("content-length");
+                  out.delete("content-encoding");
+                  if (upstream.status === 401) out.set("x-magpie-sign-in", "expired");
+                  return new Response(text, { status: upstream.status, headers: out });
+                }
+
+                if (body.stream === true) {
+                  const stream = wrapStreamWithToolBridge(
+                    project(upstream, model, () => deleteSession(headers, sessionId, fetch)),
+                    { model, hasTools: toolsActive },
+                  );
+                  return new Response(stream, {
+                    status: 200,
+                    headers: { "content-type": "text/event-stream; charset=utf-8", "cache-control": "no-cache" },
+                  });
+                }
+
+                const state = await drain(upstream);
+                deleteSession(headers, sessionId, fetch);
+                return Response.json(applyToolsToCompletion(completionBody(state, model), toolsActive));
               },
-              body: JSON.stringify({
-                chat_session_id: sessionId,
-                // Every call is a new session with the whole transcript, so the
-                // message is a root: no parent chain to walk.
-                parent_message_id: null,
-                prompt,
-                ref_file_ids: [],
-                thinking_enabled: isThinkingModel(model),
-                search_enabled: false,
-                model_type: "default",
-                action: null,
-                preempt: false,
-              }),
-              ...(request.signal ? { signal: request.signal } : {}),
-            });
-
-            if (!upstream.ok) {
-              const text = await upstream.text().catch(() => "");
-              deleteSession(headers, sessionId, fetch);
-              const out = new Headers(upstream.headers);
-              out.delete("content-length");
-              out.delete("content-encoding");
-              return new Response(text, { status: upstream.status, headers: out });
-            }
-
-            if (body.stream === true) {
-              return new Response(project(upstream, model), {
-                status: 200,
-                headers: { "content-type": "text/event-stream; charset=utf-8", "cache-control": "no-cache" },
-              });
-            }
-
-            const state = await drain(upstream);
-            deleteSession(headers, sessionId, fetch);
-            return Response.json(completionBody(state, model));
+            );
           } catch (error) {
             return errorResponse(error);
           }

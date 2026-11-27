@@ -28,10 +28,14 @@ export const WEB_LOGIN_CHANNELS = {
   qwen: {
     provider: "qwen",
     loginUrl: "https://www.qianwen.com",
-    targetDomains: ["qianwen.com"],
-    // 实测（2026-11-10）：ChatLink 时代的 tongyi_sso_ticket 已失效，现行令牌是这个
-    // cookie；其余同名长度的候选都被网关以「签名错误 EX015」拒绝。
-    tokenSources: [{ type: "cookie", key: "_qk_bx_um_v1" }],
+    targetDomains: ["qianwen.com", "aliyun.com"],
+    // 优先抓真实的登录态 ticket，并收齐整套 cookie（含 _qk_bx_um_v1 与 WAF cookie）
+    tokenSources: [
+      { type: "cookie", key: "tongyi_sso_ticket" },
+      { type: "cookie", key: "login_aliyunid_ticket" },
+      { type: "cookie", key: "_qk_bx_um_v1" },
+    ],
+    extraCookies: true,
     windowTitle: "Qwen 一键登录",
     timeoutMs: 240000,
   },
@@ -67,11 +71,12 @@ export const WEB_LOGIN_CHANNELS = {
     provider: "doubao",
     loginUrl: "https://www.doubao.com",
     targetDomains: ["doubao.com"],
-    // 实测（2026-11-10）：协议已换代（/chat/completion + 指纹 query）。
-    // 会话靠整套 cookie（sessionid 只是其一），指纹参数（fp/msToken/a_bogus/
-    // device_id/tea_uuid/web_id）从 URL 抓。主令牌取 ttwid（长期稳定），
-    // extraCookies 收整套，extraQuery 收指纹。
-    tokenSources: [{ type: "cookie", key: "ttwid" }],
+    // 必须等真正的登录态 cookie（sessionid / sessionid_ss）出现，绝不能用匿名访客也会有的 ttwid，
+    // 否则未登录就会被误判完成并提前关窗。整套 cookie（含 ttwid）通过 extraCookies 一并收齐。
+    tokenSources: [
+      { type: "cookie", key: "sessionid" },
+      { type: "cookie", key: "sessionid_ss" },
+    ],
     extraCookies: true,
     extraQuery: true,
     // 指纹参数只在页面发对话请求时出现在 URL 里，登录动作本身不产生。
@@ -93,7 +98,9 @@ export const WEB_LOGIN_CHANNELS = {
     targetDomains: ["perplexity.ai"],
     tokenSources: [
       { type: "cookie", key: "__Secure-next-auth.session-token" },
+      { type: "cookie", key: "next-auth.session-token" },
     ],
+    extraCookies: true,
     windowTitle: "Perplexity 一键登录",
     timeoutMs: 240000,
   },
@@ -109,6 +116,34 @@ export const WEB_LOGIN_CHANNELS = {
     ],
     extraCookies: true,
     windowTitle: "Raccoon 一键登录",
+    timeoutMs: 240000,
+  },
+  "deepseek-web": {
+    provider: "deepseek-web",
+    loginUrl: "https://chat.deepseek.com",
+    targetDomains: ["deepseek.com", "chat.deepseek.com"],
+    tokenSources: [
+      { type: "localStorage", key: "userToken", jsonField: "value" },
+      { type: "networkHeader", key: "authorization", extractPattern: "^Bearer\\s+(.+)$" },
+    ],
+    extraCookies: true,
+    extraHeaderKeys: ["x-hif-dliq", "x-hif-leim", "x-client-version"],
+    packJson: "deepseek-web",
+    windowTitle: "DeepSeek 一键登录",
+    timeoutMs: 240000,
+  },
+  "chatgpt-web": {
+    provider: "chatgpt-web",
+    loginUrl: "https://chatgpt.com",
+    targetDomains: ["chatgpt.com", "openai.com"],
+    tokenSources: [
+      { type: "sessionFetch", url: "/api/auth/session", jsonField: "accessToken" },
+      { type: "networkHeader", key: "authorization", extractPattern: "^Bearer\\s+(.+)$" },
+    ],
+    extraCookies: true,
+    extraHeaderKeys: ["oai-device-id", "oai-client-version", "oai-client-build-number"],
+    packJson: "chatgpt-web",
+    windowTitle: "ChatGPT 一键登录",
     timeoutMs: 240000,
   },
 };

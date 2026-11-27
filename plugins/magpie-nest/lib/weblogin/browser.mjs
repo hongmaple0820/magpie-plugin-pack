@@ -4,7 +4,7 @@
 // no click at all); the engine attaches over the DevTools port and watches
 // until the channel's token shows up. The window closes itself afterwards.
 
-import { spawn } from "node:child_process";
+import { spawn, spawnSync } from "node:child_process";
 import fs from "node:fs";
 import net from "node:net";
 import os from "node:os";
@@ -12,24 +12,60 @@ import path from "node:path";
 
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
-export function findBrowser(override) {
+export function resolveProxy(env = process.env) {
+  const raw =
+    env.MAGPIE_NEST_PROXY ||
+    env.HTTPS_PROXY ||
+    env.https_proxy ||
+    env.HTTP_PROXY ||
+    env.http_proxy ||
+    "";
+  return String(raw).trim();
+}
+
+export function findBrowser(override, platform = process.platform, env = process.env) {
   const candidates = [];
   const push = (p) => {
     if (p) candidates.push(p);
   };
-  push(override ?? process.env.MAGPIE_NEST_BROWSER);
-  push("C:\\Program Files\\Google\\Chrome\\Application\\chrome.exe");
-  push("C:\\Program Files (x86)\\Google\\Chrome\\Application\\chrome.exe");
-  if (process.env.LOCALAPPDATA) {
-    push(path.join(process.env.LOCALAPPDATA, "Google", "Chrome", "Application", "chrome.exe"));
+  push(override ?? env.MAGPIE_NEST_BROWSER);
+
+  if (platform === "win32") {
+    push("C:\\Program Files\\Google\\Chrome\\Application\\chrome.exe");
+    push("C:\\Program Files (x86)\\Google\\Chrome\\Application\\chrome.exe");
+    if (env.LOCALAPPDATA) {
+      push(path.join(env.LOCALAPPDATA, "Google", "Chrome", "Application", "chrome.exe"));
+    }
+    push("C:\\Program Files (x86)\\Microsoft\\Edge\\Application\\msedge.exe");
+    push("C:\\Program Files\\Microsoft\\Edge\\Application\\msedge.exe");
+  } else if (platform === "darwin") {
+    push("/Applications/Google Chrome.app/Contents/MacOS/Google Chrome");
+    push("/Applications/Microsoft Edge.app/Contents/MacOS/Microsoft Edge");
+    push("/Applications/Chromium.app/Contents/MacOS/Chromium");
+    push("/Applications/Brave Browser.app/Contents/MacOS/Brave Browser");
+  } else {
+    push("/usr/bin/google-chrome");
+    push("/usr/bin/google-chrome-stable");
+    push("/usr/bin/chromium");
+    push("/usr/bin/chromium-browser");
+    push("/usr/bin/microsoft-edge");
+    push("/snap/bin/chromium");
   }
-  push("C:\\Program Files (x86)\\Microsoft\\Edge\\Application\\msedge.exe");
-  push("C:\\Program Files\\Microsoft\\Edge\\Application\\msedge.exe");
+
   for (const exe of candidates) {
     try {
       fs.accessSync(exe, fs.constants.X_OK);
       return exe;
     } catch {}
+  }
+
+  if (platform !== "win32") {
+    for (const cmd of ["google-chrome", "chromium", "chromium-browser", "microsoft-edge"]) {
+      const probe = spawnSync("which", [cmd], { encoding: "utf8" });
+      if (probe.status === 0 && probe.stdout?.trim()) {
+        return probe.stdout.trim().split(/\r?\n/)[0];
+      }
+    }
   }
   return null;
 }
@@ -56,37 +92,61 @@ export function freePort() {
  * 所以启动前先把占着这份 profile 的旧实例清掉。
  */
 export async function killProfileHolders(profileDir) {
-  if (process.platform !== "win32") return;
-  const needle = profileDir.replace(/\\/g, "\\\\");
+  if (process.platform === "win32") {
+    const needle = profileDir.replace(/\\/g, "\\\\");
+    await new Promise((resolve) => {
+      const ps = spawn(
+        "powershell",
+        [
+          "-NoProfile",
+          "-Command",
+          `Get-CimInstance Win32_Process -Filter "Name like 'chrome%' or Name like 'msedge%'" | Where-Object { $_.CommandLine -match '${needle}' } | ForEach-Object { Stop-Process -Id $_.ProcessId -Force -ErrorAction SilentlyContinue }`,
+        ],
+        { stdio: "ignore" },
+      );
+      const done = () => resolve();
+      ps.on("close", done);
+      ps.on("error", done);
+      setTimeout(done, 8000).unref?.();
+    });
+    await sleep(500);
+    return;
+  }
+
   await new Promise((resolve) => {
-    const ps = spawn(
-      "powershell",
-      [
-        "-NoProfile",
-        "-Command",
-        `Get-CimInstance Win32_Process -Filter "Name like 'chrome%' or Name like 'msedge%'" | Where-Object { $_.CommandLine -match '${needle}' } | ForEach-Object { Stop-Process -Id $_.ProcessId -Force -ErrorAction SilentlyContinue }`,
-      ],
-      { stdio: "ignore" },
-    );
+    const pk = spawn("pkill", ["-f", "--", `--user-data-dir=${profileDir}`], { stdio: "ignore" });
     const done = () => resolve();
-    ps.on("close", done);
-    ps.on("error", done);
-    setTimeout(done, 8000).unref?.();
+    pk.on("close", done);
+    pk.on("error", done);
+    setTimeout(done, 3000).unref?.();
   });
-  await sleep(500);
+  await sleep(300);
 }
 
-export function launchBrowser({ exe, profileDir, port, startUrl, launchArgs = [] }) {
-  fs.mkdirSync(profileDir, { recursive: true });
-  const args = [
-    ...launchArgs,
+export function buildLaunchArgs({ profileDir, port, startUrl, launchArgs = [], offscreen = false, proxy }) {
+  const args = [...launchArgs];
+  const hasProxyArg = args.some((a) => String(a).startsWith("--proxy-server="));
+  const effectiveProxy = proxy === undefined ? resolveProxy() : proxy;
+  if (effectiveProxy && !hasProxyArg) {
+    args.push("--proxy-server=" + effectiveProxy);
+  }
+  if (offscreen) {
+    args.push("--window-position=-32000,-32000", "--window-size=1280,800");
+  }
+  args.push(
     "--user-data-dir=" + profileDir,
     "--remote-debugging-port=" + port,
     "--no-first-run",
     "--no-default-browser-check",
     "--new-window",
     startUrl,
-  ];
+  );
+  return args;
+}
+
+export function launchBrowser({ exe, profileDir, port, startUrl, launchArgs = [], offscreen = false, proxy }) {
+  fs.mkdirSync(profileDir, { recursive: true });
+  const args = buildLaunchArgs({ profileDir, port, startUrl, launchArgs, offscreen, proxy });
   return spawn(exe, args, { stdio: "ignore" });
 }
 

@@ -37,24 +37,51 @@ export function parseFrame(payload) {
 }
 
 export function newState() {
-  return { text: "", reasoning: "", finishReason: "stop", usage: undefined };
+  return { text: "", reasoning: "", toolCalls: [], finishReason: "stop", usage: undefined };
 }
 
-/** Fold one frame, answering the deltas it carries. */
-export function foldFrame(state, frame) {
-  if (!frame) return { text: "", reasoning: "" };
+/** Fold one frame, answering the deltas it carries (including native functionCall & thoughtSignature). */
+export function foldFrame(state, frame, onSignature) {
+  if (!frame) return { text: "", reasoning: "", toolCalls: [] };
   let text = "";
   let reasoning = "";
+  const toolCalls = [];
   for (const part of frame.parts) {
-    if (typeof part?.text !== "string") continue;
-    if (part.thought === true) reasoning += part.text;
-    else text += part.text;
+    if (typeof part?.text === "string" && part.text.length > 0) {
+      if (part.thought === true) reasoning += part.text;
+      else text += part.text;
+    }
+    if (part?.functionCall && typeof part.functionCall.name === "string") {
+      const name = part.functionCall.name;
+      const argsObj = part.functionCall.args && typeof part.functionCall.args === "object" ? part.functionCall.args : {};
+      const argsJson = JSON.stringify(argsObj);
+      if (typeof part.thoughtSignature === "string" && part.thoughtSignature.length > 0 && typeof onSignature === "function") {
+        onSignature(name, argsObj, part.thoughtSignature);
+      }
+      const idx = state.toolCalls.length;
+      const call = {
+        index: idx,
+        id: `call_${name}_${idx}_${argsJson.length}`,
+        type: "function",
+        function: { name, arguments: argsJson },
+      };
+      state.toolCalls.push(call);
+      toolCalls.push(call);
+    }
   }
   state.text += text;
   state.reasoning += reasoning;
-  if (frame.finishReason) state.finishReason = frame.finishReason === "MAX_TOKENS" ? "length" : "stop";
+  if (frame.finishReason) {
+    state.finishReason = state.toolCalls.length > 0
+      ? "tool_calls"
+      : frame.finishReason === "MAX_TOKENS"
+        ? "length"
+        : "stop";
+  } else if (state.toolCalls.length > 0) {
+    state.finishReason = "tool_calls";
+  }
   if (frame.usage) state.usage = mapUsage(frame.usage);
-  return { text, reasoning };
+  return { text, reasoning, toolCalls };
 }
 
 /** Upstream usage counts the prompt inclusive of cache hits. */
@@ -84,15 +111,16 @@ export async function readAll(response) {
   return out + decoder.decode();
 }
 
-export async function drain(response) {
+export async function drain(response, onSignature) {
   const state = newState();
   for (const payload of ssePayloads(await readAll(response))) {
-    foldFrame(state, parseFrame(payload));
+    foldFrame(state, parseFrame(payload), onSignature);
   }
   return state;
 }
 
 export function completionBody(state, model) {
+  const hasCalls = Array.isArray(state.toolCalls) && state.toolCalls.length > 0;
   return {
     id: "chatcmpl-" + Math.random().toString(36).slice(2, 12),
     object: "chat.completion",
@@ -103,10 +131,11 @@ export function completionBody(state, model) {
         index: 0,
         message: {
           role: "assistant",
-          content: state.text,
+          content: hasCalls && !state.text ? null : state.text,
           ...(state.reasoning ? { reasoning_content: state.reasoning } : {}),
+          ...(hasCalls ? { tool_calls: state.toolCalls } : {}),
         },
-        finish_reason: state.finishReason || "stop",
+        finish_reason: hasCalls ? "tool_calls" : state.finishReason || "stop",
       },
     ],
     ...(state.usage ? { usage: state.usage } : {}),

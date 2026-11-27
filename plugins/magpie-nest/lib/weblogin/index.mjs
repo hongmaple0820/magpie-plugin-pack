@@ -7,6 +7,7 @@
 // url (the host runs callback in the background, no page to paste into),
 // same shape as inkstone's client import. The window is the whole UI.
 
+import { createHash } from "node:crypto";
 import { findBrowser, freePort, killProfileHolders, launchBrowser, killBrowser, profileDirFor, waitCdp } from "./browser.mjs";
 import { cdpWatch } from "./cdp.mjs";
 import { webLoginChannel } from "./channels.mjs";
@@ -67,7 +68,7 @@ async function runWebLogin(channelId, { signal } = {}) {
       startUrl: channel.loginUrl,
     });
     await withDeadline(waitCdp(port, 20000), 25000, "browser: 浏览器没有在 25 秒内就绪");
-    const { token, cookieJar, fpQuery } = await withDeadline(cdpWatch({
+    const { token, cookieJar, fpQuery, extraHeaders, userAgent, sessionMeta } = await withDeadline(cdpWatch({
       port,
       channelId,
       loginUrl: channel.loginUrl,
@@ -77,9 +78,10 @@ async function runWebLogin(channelId, { signal } = {}) {
       signal,
       extraCookies: channel.extraCookies,
       extraQuery: channel.extraQuery,
+      extraHeaderKeys: channel.extraHeaderKeys,
       triggerChat: channel.triggerChat,
     }), budgetMs, "browser login: " + channelId + " 登录超时（未检测到令牌）");
-    return buildResult(token, channel, { cookieJar, fpQuery });
+    return buildResult(token, channel, { cookieJar, fpQuery, extraHeaders, userAgent, sessionMeta });
   } catch (error) {
     const message = error?.timeout
       ? "browser login: " + channelId + " 登录超时（4 分钟内未检测到令牌）；请重试或改用粘贴令牌"
@@ -99,15 +101,61 @@ function withDeadline(promise, ms, message) {
   return Promise.race([promise, guard]).finally(() => clearTimeout(timer));
 }
 
-function buildResult(token, channel, { cookieJar, fpQuery } = {}) {
+export function deriveAccountIdentity(token, { sessionMeta, channel } = {}) {
+  if (sessionMeta?.email) return { accountId: sessionMeta.email, label: sessionMeta.email };
+  if (sessionMeta?.name) return { accountId: sessionMeta.userId || sessionMeta.name, label: sessionMeta.name };
+  if (sessionMeta?.userId) return { accountId: sessionMeta.userId, label: sessionMeta.userId };
+
+  const parts = String(token ?? "").trim().split(".");
+  if (parts.length === 3) {
+    try {
+      const payload = JSON.parse(Buffer.from(parts[1], "base64url").toString("utf8"));
+      const email = String(payload?.email ?? payload?.["https://api.openai.com/profile"]?.email ?? "").trim();
+      if (email) return { accountId: email, label: email };
+      const name = String(payload?.preferred_username ?? payload?.username ?? payload?.name ?? "").trim();
+      const sub = String(payload?.sub ?? payload?.uid ?? payload?.user_id ?? payload?.id ?? "").trim();
+      if (sub || name) return { accountId: sub || name, label: name || sub };
+    } catch {}
+  }
+
+  const digest = createHash("sha256").update(String(token ?? "")).digest("hex").slice(0, 8);
+  const accountId = `browser-${digest}`;
+  const title = channel?.windowTitle || "浏览器一键登录";
+  return { accountId, label: `${title} (${digest.slice(0, 4)})` };
+}
+
+export function buildResult(token, channel, { cookieJar, fpQuery, extraHeaders = {}, userAgent = "", sessionMeta } = {}) {
+  let packed = token;
+  if (channel.packJson === "deepseek-web") {
+    packed = JSON.stringify({
+      token,
+      ...(cookieJar ? { cookie: cookieJar } : {}),
+      ...(extraHeaders["x-hif-dliq"] ? { hifDliq: extraHeaders["x-hif-dliq"] } : {}),
+      ...(extraHeaders["x-hif-leim"] ? { hifLeim: extraHeaders["x-hif-leim"] } : {}),
+      ...(extraHeaders["x-client-version"] ? { clientVersion: extraHeaders["x-client-version"] } : {}),
+      ...(userAgent ? { userAgent } : {}),
+    });
+  } else if (channel.packJson === "chatgpt-web") {
+    packed = JSON.stringify({
+      accessToken: token,
+      ...(cookieJar ? { cookie: cookieJar } : {}),
+      ...(extraHeaders["oai-device-id"] ? { deviceId: extraHeaders["oai-device-id"] } : {}),
+      ...(extraHeaders["oai-client-version"] ? { clientVersion: extraHeaders["oai-client-version"] } : {}),
+      ...(extraHeaders["oai-client-build-number"] ? { clientBuildNumber: extraHeaders["oai-client-build-number"] } : {}),
+      ...(sessionMeta?.chatgptAccountId ? { accountId: sessionMeta.chatgptAccountId } : {}),
+      ...(userAgent ? { userAgent } : {}),
+    });
+  }
+  const identity = deriveAccountIdentity(token, { sessionMeta, channel });
   return {
     type: "success",
-    access: token,
-    refresh: token,
-    key: token,
+    access: packed,
+    refresh: packed,
+    key: packed,
     expires: 0,
-    accountId: "browser",
-    label: channel.windowTitle || "浏览器一键登录",
+    accountId: identity.accountId,
+    label: identity.label,
+    ...(sessionMeta?.email ? { email: sessionMeta.email } : {}),
     ...(cookieJar ? { cookieJar } : {}),
     ...(fpQuery && Object.keys(fpQuery).length ? { fpQuery: JSON.stringify(fpQuery) } : {}),
   };

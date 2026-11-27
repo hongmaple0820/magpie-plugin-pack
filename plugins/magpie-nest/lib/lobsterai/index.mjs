@@ -10,7 +10,7 @@
 //
 // Read lib/constants.mjs first: two of the headers it names are load-bearing.
 
-import { ID, NAME, NPM, CHAT_BASE, modelRows } from "./constants.mjs";
+import { ID, NAME, NPM, CHAT_BASE, CALLBACK_PATH, CALLBACK_PORT, modelRows } from "./constants.mjs";
 import { credsOf, canRefresh, patchOf } from "./credential.mjs";
 import {
   startLoginSession,
@@ -21,6 +21,7 @@ import {
   refreshTokens,
   displayName,
 } from "./login.mjs";
+import { startLoopbackServer } from "../oauth/loopback.mjs";
 import { chat } from "./bridge.mjs";
 import { checkinOf } from "./checkin.mjs";
 import { fetchCatalog } from "./catalog.mjs";
@@ -62,7 +63,60 @@ function errorResponse(error) {
 const methods = [
   {
     type: "oauth",
-    label: "浏览器登录 LobsterAI",
+    label: "一键浏览器登录 LobsterAI（本地自动回调，推荐）",
+    async authorize(_inputs, context = {}) {
+      const session = startLoginSession();
+      const server = await startLoopbackServer({
+        preferredPort: CALLBACK_PORT,
+        host: "127.0.0.1",
+        callbackPath: CALLBACK_PATH,
+        timeoutMs: 5 * 60 * 1000,
+        handleRequest(url) {
+          const code = url.searchParams.get("code") || url.searchParams.get("authCode") || "";
+          const state = url.searchParams.get("state") || "";
+          if (!code) return { error: "回调缺少 code 参数" };
+          if (state && state !== session.state) return { error: "OAuth state 不匹配" };
+          return { done: true, value: { code, state: state || session.state } };
+        },
+      });
+      return {
+        url: loginUrl(session.state, server.port),
+        method: "auto",
+        instructions: [
+          "浏览器将打开 LobsterAI 登录页，完成后会自动回传给 magpie，无需复制粘贴。",
+          "若在远程环境无法访问本机回调，请改选下方的「浏览器登录 LobsterAI（手动粘贴回跳地址）」。",
+        ].join("\n"),
+        async callback(_value, ctx = {}) {
+          try {
+            const { code, state } = await server.wait(ctx?.signal ?? context?.signal);
+            const active = takeSession(state) ?? session;
+            const credential = await exchangeAuthCode(code, active);
+            const name = displayName(credential);
+            const expires =
+              credential.expiresIn !== undefined ? Date.now() + credential.expiresIn * 1000 : undefined;
+            return {
+              type: "success",
+              access: credential.accessToken,
+              refresh: credential.refreshToken,
+              ...(expires !== undefined ? { expires } : {}),
+              uuid: credential.uuid,
+              firstKeyfrom: credential.firstKeyfrom,
+              latestKeyfrom: credential.latestKeyfrom,
+              ...(credential.userId ? { userId: credential.userId } : {}),
+              ...(credential.nickname ? { nickname: credential.nickname } : {}),
+              ...(name ? { accountId: name } : {}),
+            };
+          } catch (error) {
+            server.close();
+            return { type: "failed", error: String(error?.message ?? error) };
+          }
+        },
+      };
+    },
+  },
+  {
+    type: "oauth",
+    label: "浏览器登录 LobsterAI（手动粘贴回跳地址）",
     async authorize() {
       const session = startLoginSession();
       return {

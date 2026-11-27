@@ -8,11 +8,11 @@ export const NPM = "@ai-sdk/openai-compatible";
 export const BASE = "https://chatgpt.com";
 
 /** The web client version; it changes with every release. */
-export const DEFAULT_CLIENT_VERSION = "prod-a194cd50d4416d3c0b47c740f206b12ce60f5887";
+export const DEFAULT_CLIENT_VERSION = "prod-5750d92c02e7d1b6aa2ea1ffdb1c1fb376272952";
 export const DEFAULT_CLIENT_BUILD_NUMBER = "6708908";
 
 export const FALLBACK_UA =
-  "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/145.0.0.0 Safari/537.36";
+  "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/157.0.0.0 Safari/537.36";
 
 const ROWS = [
   ["auto", "ChatGPT Auto"],
@@ -23,7 +23,7 @@ const ROWS = [
 
 export function modelRows() {
   const out = {};
-  for (const [id, name] of ROWS) out[id] = { name, tool_call: false };
+  for (const [id, name] of ROWS) out[id] = { name, tool_call: true };
   return out;
 }
 

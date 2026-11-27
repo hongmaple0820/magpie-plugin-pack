@@ -7,6 +7,7 @@
 
 import { ID, NAME, NPM, API_BASE, CHAT_PATH, modelRows, stripModel } from "./constants.mjs";
 import { webLoginMethod } from "../weblogin/index.mjs";
+import { accountKeyOf, webRiskGuard } from "../guard/riskGuard.mjs";
 
 const BROWSER_CONTEXT = {
   Accept: "*/*",
@@ -69,7 +70,7 @@ export const ZaiPlugin = async () => ({
 
   auth: {
     provider: ID,
-    maxConcurrency: 3,
+    maxConcurrency: 1,
     methods: [
       webLoginMethod({
         channel: "zai-web",
@@ -108,30 +109,36 @@ export const ZaiPlugin = async () => ({
               throw Object.assign(new Error("zai: no such model: " + body.model), { status: 404 });
             }
 
-            const headers = {
-              "Content-Type": "application/json",
-              Authorization: "Bearer " + token,
-              ...BROWSER_CONTEXT,
-            };
-            const upstream = await fetch(API_BASE + CHAT_PATH, {
-              method: "POST",
-              headers,
-              body: JSON.stringify(body),
-              ...(request.signal ? { signal: request.signal } : {}),
-            });
+            return await webRiskGuard.run(
+              { key: accountKeyOf(ID, token), signal: request.signal, label: NAME },
+              async () => {
+                const headers = {
+                  "Content-Type": "application/json",
+                  Authorization: "Bearer " + token,
+                  ...BROWSER_CONTEXT,
+                };
+                const upstream = await fetch(API_BASE + CHAT_PATH, {
+                  method: "POST",
+                  headers,
+                  body: JSON.stringify(body),
+                  ...(request.signal ? { signal: request.signal } : {}),
+                });
 
-            if (!upstream.ok) {
-              const text = await upstream.text().catch(() => "");
-              const out = new Headers(upstream.headers);
-              out.delete("content-length");
-              out.delete("content-encoding");
-              return new Response(text, { status: upstream.status, headers: out });
-            }
+                if (!upstream.ok) {
+                  const text = await upstream.text().catch(() => "");
+                  const out = new Headers(upstream.headers);
+                  out.delete("content-length");
+                  out.delete("content-encoding");
+                  if (upstream.status === 401) out.set("x-magpie-sign-in", "expired");
+                  return new Response(text, { status: upstream.status, headers: out });
+                }
 
-            const out = new Headers();
-            out.set("content-type", upstream.headers.get("content-type") ?? "application/json");
-            out.set("cache-control", "no-cache");
-            return new Response(upstream.body, { status: 200, headers: out });
+                const out = new Headers();
+                out.set("content-type", upstream.headers.get("content-type") ?? "application/json");
+                out.set("cache-control", "no-cache");
+                return new Response(upstream.body, { status: 200, headers: out });
+              },
+            );
           } catch (error) {
             return errorResponse(error);
           }

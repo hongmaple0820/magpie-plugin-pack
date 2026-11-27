@@ -5,31 +5,52 @@
 **27 家网页版 AI 渠道**合订为一个 magpie / OpenCode 插件包：一次安装，27 个 provider 各自独立——宿主把入口导出的每个插件函数当独立插件运行（qoder 同款模式），每个渠道有自己的登录、自己的并发限制、自己的故障隔离。喜鹊爱收集亮闪闪的东西回巢，这个包就是 magpie 的巢。
 
 ```powershell
+# npm 方式安装（推荐）
+magpie plugin add magpie-nest
+
+# 或从本地仓库安装
 magpie plugin add "F:\path\to\magpie-plugin-pack\plugins\magpie-nest"
 ```
 
 然后按渠道登录：`magpie plugin login <id>`。
 
-## 渠道一览
+## v0.3.0 核心亮点
 
-| provider id | 服务 | 模型 | 登录方式 | 实验性 |
-| --- | --- | --- | --- | --- |
-| `inkstone` | 书生·端砚 | 16 | Windows 本机客户端一键导入，或网页 SSO | |
-| `lobsterai` | LobsterAI | 18 | 浏览器登录 + 粘贴回跳地址 | |
-| `zai-web` | Z.ai | 4 | 粘贴网页令牌（eyJ…） | |
-| `opencode-free` | OpenCode Free | 9 | 一键启用（无输入） | |
-| `glm` | 智谱清言 | 3 | 粘贴 `chatglm_refresh_token` | |
-| `qwen-ai` | Qwen AI | 10 | 粘贴网页令牌 | |
-| `qwen-web` | 通义千问 | 9 | 粘贴 `tongyi_sso_ticket` | |
-| `kimi-web` | Kimi | 4 | 粘贴访问令牌 | |
-| `doubao` | 豆包 | 1 | 粘贴 `sessionid` | |
-| `loomy` | Loomy | 8 | 粘贴会话令牌 | |
-| `gemini-code-assist` | Gemini Code Assist | 4 | 粘贴整份 Google 凭据 JSON | |
-| `perplexity` | Perplexity | 10 | 粘贴会话 Cookie | |
-| `raccoon` | Raccoon Work | 6 | 粘贴网页访问令牌 | |
-| `agnes` | Agnes AI | 5 | 粘贴 API Key | |
-| `deepseek-web` | DeepSeek 网页版 | 2 | 粘贴 token 或凭据 JSON | |
-| `chatgpt-web` | ChatGPT 网页版 | 4 | 粘贴 access token 或凭据 JSON | ⚠️ 可能被 TLS 指纹拦截 |
+- **Coding-Agent 工具调用桥（`lib/bridge/toolBridge.mjs`）**：所有网页逆向渠道（`deepseek-web` / `glm` / `kimi-web` / `qwen-web` / `qwen-ai` / `doubao` / `chatgpt-web`）支持完整多轮记忆与 OpenAI `tools`/`tool_calls` 流式/非流式桥接；`gemini-code-assist` 支持原生 `functionDeclarations` + `thoughtSignature` 续传。
+- **RiskGuard v2 防封护栏 & 鹊楼联动**：单账号串行队列 + 拟人化随机抖动 + HTTP 200/4xx 业务风控与 402 额度耗尽识别 + 指数退避本地熔断（返回 `429 + Retry-After` 让宿主自动切号），并将脱敏冷却状态实时透传给 `magpie-hud`。
+- **一键登录全覆盖**：10 家网页渠道支持跨平台浏览器 CDP 自动抓凭据（含过期 JWT 拒收、关窗秒退、多账号独立 `accountId`）；`gemini` / `trae` / `lobsterai` / `raccoon` / `loomy` 等均支持零抓包纯 API OAuth / 扫码 / 短信登录。
+
+## 渠道一览（全部 27 家）
+
+| provider id | 服务 | 登录方式 | 亮点 / 备注 |
+| --- | --- | --- | --- |
+| `inkstone` | 书生·端砚 | Windows 本机客户端一键导入，或网页 SSO | Orbit + TokenPlan 双通道、墨点额度 |
+| `lobsterai` | LobsterAI | 本地自动回调 OAuth（推荐），或粘贴回跳 / Token | 18 模型动态目录、每日签到 |
+| `zai-web` | Z.ai | 浏览器一键登录（推荐），或粘贴令牌 | OpenAI 兼容直通 |
+| `opencode-free` | OpenCode Free | 一键启用（无输入） | 9 个匿名免费模型 |
+| `glm` | 智谱清言 | 浏览器一键登录（推荐），或粘贴 `chatglm_refresh_token` | 自动续期、固定设备指纹、工具调用桥 |
+| `qwen-ai` | Qwen AI | 浏览器一键登录（推荐），或粘贴令牌 | 整套 WAF Cookie + 工具调用桥 |
+| `qwen-web` | 通义千问 | 浏览器一键登录（推荐），或粘贴 Cookie / ticket | 完整多轮记忆 + 思考分片 + 工具调用桥 |
+| `kimi-web` | Kimi | 浏览器一键登录（推荐），或粘贴令牌 | gRPC-Web 帧封装 + 工具调用桥 |
+| `doubao` | 豆包 | 浏览器一键登录（推荐），或粘贴 Cookie | 真浏览器 `pageStream` 通道 + 工具调用桥 |
+| `loomy` | 讯飞 Loomy | 短信验证码登录（推荐），或粘贴会话令牌 | 动态目录 + 积分额度 + 每日签到 |
+| `gemini-code-assist` | Gemini Code Assist | Google 本地回调 OAuth（推荐），或粘贴 JSON | 原生工具调用（`thoughtSignature`）+ 5h/7d 额度 |
+| `perplexity` | Perplexity | 浏览器一键登录（推荐），或粘贴 Cookie | 整套 Cloudflare Cookie 保留 |
+| `raccoon` | 商汤 Raccoon Work | 微信扫码轮询（推荐）、浏览器一键登录或粘贴令牌 | 动态目录 + 积分额度 + 自动续期 |
+| `agnes` | Agnes AI | 粘贴 API Key | 文本模型 |
+| `deepseek-web` | DeepSeek 网页版 | 浏览器一键登录（推荐），或粘贴 token / JSON | 随包 sha3 wasm PoW + 延迟删会话 + 工具调用桥 |
+| `chatgpt-web` | ChatGPT 网页版 | 浏览器一键登录（推荐），或粘贴 token / JSON | ⚠️ 实验性；支持 `/f/conversation` 与真浏览器通道 |
+| `qoder` | 阿里 Qoder 国际版 | 设备码 OAuth，或 PAT | 17 模型、COSY 加密信封 |
+| `qoder-cn` | 阿里 Qoder 中国版 | 设备码 OAuth，或 PAT | 11 模型 |
+| `trae-global` | 字节 TRAE 国际版 | 本地回调 OAuth（推荐），或粘贴 IDE 令牌 | 动态目录 + SOLO 协议 + 自动续期 |
+| `trae-cn` | 字节 TRAE 中国版 | 本地回调 OAuth（推荐），或粘贴 IDE 令牌 | 动态目录 + SOLO 协议 + 自动续期 |
+| `workbuddy-ai` | 腾讯 WorkBuddy 国际版 | 一键 OAuth，或粘贴令牌 | 21 模型 |
+| `workbuddy` | 腾讯 WorkBuddy 中国版 | 一键 OAuth，或粘贴令牌 | 17 模型 |
+| `codebuddy` | 腾讯 CodeBuddy 中国版 | 一键 OAuth，或粘贴令牌 | 腾讯开发助手通道 |
+| `autoclaw` | 智谱 AutoClaw 国际版 | 一键 OAuth，或粘贴令牌 | 官方客户端指纹头 |
+| `autoclaw-cn` | 智谱 AutoClaw 国内版 | 手机验证码登录，或粘贴令牌 | 托管加速通道 |
+| `cline` | Cline | 设备码 OAuth（推荐），或粘贴 `workos:` 令牌 | 远端推荐模型目录 + 自动续期 |
+| `minimax` | MiniMax Code（中国版） | 设备码 OAuth | Anthropic Messages 桥接 |
 
 各渠道的协议细节与登录字段说明见 `lib/<渠道>/README.md`。
 
@@ -68,7 +89,7 @@ magpie plugin add "F:\path\to\magpie-plugin-pack\plugins\magpie-nest"
 ## 测试
 
 ```bash
-npm test          # 164 个单测，含合订包装载回归 pack-install.test.mjs
+npm test          # 296 个单测，含合订包装载回归 pack-install.test.mjs
 ```
 
 ## 许可

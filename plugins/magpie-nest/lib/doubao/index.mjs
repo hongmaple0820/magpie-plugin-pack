@@ -5,7 +5,14 @@ import { ID, NAME, NPM, API_BASE, modelRows, stripModel } from "./constants.mjs"
 import { CHAT_PATH, chatQuery, newConversationId, requestBody, clientHeaders, BOT_ID } from "./protocol.mjs";
 import { newState, foldEvent } from "./stream.mjs";
 import { webLoginMethod } from "../weblogin/index.mjs";
-import { pageRequest, reapIdleSessions } from "../weblogin/pagefetch.mjs";
+import { pageRequest, pageStream, reapIdleSessions } from "../weblogin/pagefetch.mjs";
+import { accountKeyOf, webRiskGuard } from "../guard/riskGuard.mjs";
+import {
+  applyToolsToCompletion,
+  flattenTranscript,
+  hasToolsActive,
+  wrapStreamWithToolBridge,
+} from "../bridge/toolBridge.mjs";
 
 function sessionOf(auth) {
   const value = auth?.cookieJar ?? auth?.key ?? auth?.access ?? auth?.token ?? auth?.sessionId;
@@ -199,7 +206,7 @@ export const DoubaoPlugin = async () => ({
 
   auth: {
     provider: ID,
-    maxConcurrency: 2,
+    maxConcurrency: 1,
     methods: [
       webLoginMethod({
         channel: "doubao",
@@ -241,79 +248,110 @@ export const DoubaoPlugin = async () => ({
 
             // 每次都是全新会话（服务器按 cookie 识别账号；复用旧会话 ID 会
             // 收到 DOWNLINK pull_msg_notify + end_type=3）。
-            const wire = requestBody({ text: lastUserText(body.messages) });
+            // 使用 flattenTranscript 保留完整多轮对话历史与 Coding-Agent 工具协议。
+            const toolsActive = hasToolsActive(body?.tools, body?.tool_choice);
+            const promptText =
+              flattenTranscript(body.messages, { tools: body.tools, toolChoice: body.tool_choice }) ||
+              lastUserText(body.messages);
+            const wire = requestBody({ text: promptText });
             const url = API_BASE + CHAT_PATH + "?" + chatQuery(fpQuery);
             const payload = JSON.stringify(wire);
 
-            // 豆包按「请求是否来自真浏览器」做风控：Node 直连即使 cookie 与指纹
-            // 全对也会被判 710022004 rate limited / subtype slide。优先在登录用的
-            // 页面里发，风控看到的是真浏览器；页面不可用时才回落直连。
-            let upstream = null;
-            // 冷启动规律（实测）：一轮对话的第一条请求网关只回 ACK 不给正文，
-            // 紧随其后的第二条才有内容。所以空回复必须重发——最多 3 次。
-            for (let attempt = 0; attempt < 3 && !upstream; attempt++) {
-              try {
-                const page = await pageRequest({
-                  channelId: ID,
-                  targetDomains: ["doubao.com", "www.doubao.com"],
-                  loginUrl: "https://www.doubao.com/chat/",
-                  tokenKeys: [],
-                  url,
-                  body: attempt === 0 ? payload : JSON.stringify(requestBody({ text: lastUserText(body.messages) })),
-                  // 实测：Accept 带 text/event-stream 时首轮只回 ACK；
-                  // 用 application/json 让网关按普通请求走，正文稳定返回。
-                  headers: { Accept: "application/json" },
-                  timeoutMs: 180000,
-                });
-                const usable =
-                  page.status === 200 &&
-                  !/error_code/.test(page.text.slice(0, 600)) &&
-                  textOfStream(page.text).length > 0;
-                if (usable) {
-                  upstream = new Response(page.text, {
-                    status: 200,
-                    headers: { "content-type": page.contentType || "text/event-stream" },
-                  });
-                } else if (attempt < 2) {
-                  // 重发一次即可拿到正文；不等待，冷启动预热靠的是「第二条」。
-                  await new Promise((r) => setTimeout(r, 600));
-                } else {
-                  // 两次都空仍要交给客户端一个合法响应，而不是回落直连去撞风控。
-                  upstream = new Response(page.text, {
-                    status: page.status || 200,
-                    headers: { "content-type": page.contentType || "text/event-stream" },
+            return await webRiskGuard.run(
+              { key: accountKeyOf(ID, cookieJar), signal: request.signal, label: NAME },
+              async () => {
+                // 豆包按「请求是否来自真浏览器」做风控：Node 直连即使 cookie 与指纹
+                // 全对也会被判 710022004 rate limited / subtype slide。优先在登录用的
+                // 页面里发，风控看到的是真浏览器；页面不可用时才回落直连。
+                let upstream = null;
+                if (body.stream === true && process.env.MAGPIE_NEST_DOUBAO_STREAM === "1") {
+                  try {
+                    upstream = await pageStream({
+                      channelId: ID,
+                      targetDomains: ["doubao.com", "www.doubao.com"],
+                      loginUrl: "https://www.doubao.com/chat/",
+                      tokenKeys: [],
+                      url,
+                      body: payload,
+                      headers: { Accept: "application/json" },
+                      timeoutMs: 180000,
+                      signal: request.signal,
+                    });
+                  } catch {
+                    upstream = null;
+                  }
+                }
+                // 冷启动规律（实测）：一轮对话的第一条请求网关只回 ACK 不给正文，
+                // 紧随其后的第二条才有内容。所以空回复必须重发——最多 3 次。
+                for (let attempt = 0; attempt < 3 && !upstream; attempt++) {
+                  try {
+                    const page = await pageRequest({
+                      channelId: ID,
+                      targetDomains: ["doubao.com", "www.doubao.com"],
+                      loginUrl: "https://www.doubao.com/chat/",
+                      tokenKeys: [],
+                      url,
+                      body: attempt === 0 ? payload : JSON.stringify(requestBody({ text: promptText })),
+                      // 实测：Accept 带 text/event-stream 时首轮只回 ACK；
+                      // 用 application/json 让网关按普通请求走，正文稳定返回。
+                      headers: { Accept: "application/json" },
+                      timeoutMs: 180000,
+                    });
+                    const usable =
+                      page.status === 200 &&
+                      !/error_code/.test(page.text.slice(0, 600)) &&
+                      textOfStream(page.text).length > 0;
+                    if (usable) {
+                      upstream = new Response(page.text, {
+                        status: 200,
+                        headers: { "content-type": page.contentType || "text/event-stream" },
+                      });
+                    } else if (attempt < 2) {
+                      // 重发一次即可拿到正文；不等待，冷启动预热靠的是「第二条」。
+                      await new Promise((r) => setTimeout(r, 600));
+                    } else {
+                      // 两次都空仍要交给客户端一个合法响应，而不是回落直连去撞风控。
+                      upstream = new Response(page.text, {
+                        status: page.status || 200,
+                        headers: { "content-type": page.contentType || "text/event-stream" },
+                      });
+                    }
+                  } catch {
+                    break;
+                  }
+                }
+
+                if (!upstream) {
+                  upstream = await fetch(url, {
+                    method: "POST",
+                    headers: { ...clientHeaders(), Cookie: cookieJar },
+                    body: payload,
+                    ...(request.signal ? { signal: request.signal } : {}),
                   });
                 }
-              } catch {
-                break;
-              }
-            }
 
-            if (!upstream) {
-              upstream = await fetch(url, {
-                method: "POST",
-                headers: { ...clientHeaders(), Cookie: cookieJar },
-                body: payload,
-                ...(request.signal ? { signal: request.signal } : {}),
-              });
-            }
+                if (!upstream.ok) {
+                  const text = await upstream.text().catch(() => "");
+                  const out = new Headers(upstream.headers);
+                  out.delete("content-length");
+                  out.delete("content-encoding");
+                  if (upstream.status === 401) out.set("x-magpie-sign-in", "expired");
+                  return new Response(text, { status: upstream.status, headers: out });
+                }
 
-            if (!upstream.ok) {
-              const text = await upstream.text().catch(() => "");
-              const out = new Headers(upstream.headers);
-              out.delete("content-length");
-              out.delete("content-encoding");
-              if (upstream.status === 401) out.set("x-magpie-sign-in", "expired");
-              return new Response(text, { status: upstream.status, headers: out });
-            }
-
-            if (body.stream === true) {
-              return new Response(project(upstream, model), {
-                status: 200,
-                headers: { "content-type": "text/event-stream; charset=utf-8", "cache-control": "no-cache" },
-              });
-            }
-            return await drain(upstream, model);
+                if (body.stream === true) {
+                  const stream = wrapStreamWithToolBridge(project(upstream, model), { model, hasTools: toolsActive });
+                  return new Response(stream, {
+                    status: 200,
+                    headers: { "content-type": "text/event-stream; charset=utf-8", "cache-control": "no-cache" },
+                  });
+                }
+                const drained = await drain(upstream, model);
+                if (!toolsActive) return drained;
+                const json = await drained.json();
+                return Response.json(applyToolsToCompletion(json, true));
+              },
+            );
           } catch (error) {
             return errorResponse(error);
           }

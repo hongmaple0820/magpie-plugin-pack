@@ -19,6 +19,13 @@ import {
 import { encodeFrame, FrameDecoder } from "./frame.mjs";
 import { newState, foldMessage, completionBody } from "./stream.mjs";
 import { webLoginMethod } from "../weblogin/index.mjs";
+import { accountKeyOf, webRiskGuard } from "../guard/riskGuard.mjs";
+import {
+  applyToolsToCompletion,
+  flattenTranscript,
+  hasToolsActive,
+  wrapStreamWithToolBridge,
+} from "../bridge/toolBridge.mjs";
 
 function tokenOf(auth) {
   const value = auth?.key ?? auth?.access ?? auth?.token;
@@ -125,7 +132,7 @@ export const KimiPlugin = async () => ({
 
   auth: {
     provider: ID,
-    maxConcurrency: 2,
+    maxConcurrency: 1,
     methods: [
       webLoginMethod({
         channel: "kimi",
@@ -165,51 +172,64 @@ export const KimiPlugin = async () => ({
               throw Object.assign(new Error("kimi: the request named no messages"), { status: 400 });
             }
 
-            const lowered = model.toLowerCase();
-            const thinking = lowered.includes("think") || lowered.includes("r1");
-            const search = lowered.includes("search");
-            const framed = encodeFrame(
-              JSON.stringify(requestBody(flatten(body.messages), { thinking, search })),
-            );
+            const toolsActive = hasToolsActive(body?.tools, body?.tool_choice);
 
-            const upstream = await fetch(API_BASE + CHAT_PATH, {
-              method: "POST",
-              headers: {
-                ...CLIENT_HEADERS,
-                "Content-Type": "application/connect+json",
-                Authorization: "Bearer " + token,
+            return await webRiskGuard.run(
+              { key: accountKeyOf(ID, token), signal: request.signal, label: NAME },
+              async () => {
+                const lowered = model.toLowerCase();
+                const thinking = lowered.includes("think") || lowered.includes("r1");
+                const search = lowered.includes("search");
+                const promptText = flattenTranscript(body.messages, {
+                  tools: body.tools,
+                  toolChoice: body.tool_choice,
+                }) || flatten(body.messages);
+                const framed = encodeFrame(
+                  JSON.stringify(requestBody(promptText, { thinking, search })),
+                );
+
+                const upstream = await fetch(API_BASE + CHAT_PATH, {
+                  method: "POST",
+                  headers: {
+                    ...CLIENT_HEADERS,
+                    "Content-Type": "application/connect+json",
+                    Authorization: "Bearer " + token,
+                  },
+                  body: framed,
+                  ...(request.signal ? { signal: request.signal } : {}),
+                });
+
+                if (!upstream.ok) {
+                  const text = await upstream.text().catch(() => "");
+                  const out = new Headers(upstream.headers);
+                  out.delete("content-length");
+                  out.delete("content-encoding");
+                  if (upstream.status === 401) out.set("x-magpie-sign-in", "expired");
+                  return new Response(text, { status: upstream.status, headers: out });
+                }
+
+                if (body.stream === true) {
+                  const stream = wrapStreamWithToolBridge(project(upstream, model), { model, hasTools: toolsActive });
+                  return new Response(stream, {
+                    status: 200,
+                    headers: { "content-type": "text/event-stream; charset=utf-8", "cache-control": "no-cache" },
+                  });
+                }
+
+                const state = newState();
+                for await (const data of framesOf(upstream)) {
+                  foldMessage(state, data);
+                  if (state.error) break;
+                }
+                if (state.error) {
+                  throw Object.assign(
+                    new Error("kimi failed the turn: " + JSON.stringify(state.error).slice(0, 300)),
+                    { status: 502 },
+                  );
+                }
+                return Response.json(applyToolsToCompletion(completionBody(state, model), toolsActive));
               },
-              body: framed,
-              ...(request.signal ? { signal: request.signal } : {}),
-            });
-
-            if (!upstream.ok) {
-              const text = await upstream.text().catch(() => "");
-              const out = new Headers(upstream.headers);
-              out.delete("content-length");
-              out.delete("content-encoding");
-              return new Response(text, { status: upstream.status, headers: out });
-            }
-
-            if (body.stream === true) {
-              return new Response(project(upstream, model), {
-                status: 200,
-                headers: { "content-type": "text/event-stream; charset=utf-8", "cache-control": "no-cache" },
-              });
-            }
-
-            const state = newState();
-            for await (const data of framesOf(upstream)) {
-              foldMessage(state, data);
-              if (state.error) break;
-            }
-            if (state.error) {
-              throw Object.assign(
-                new Error("kimi failed the turn: " + JSON.stringify(state.error).slice(0, 300)),
-                { status: 502 },
-              );
-            }
-            return Response.json(completionBody(state, model));
+            );
           } catch (error) {
             return errorResponse(error);
           }

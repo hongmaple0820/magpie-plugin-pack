@@ -11,7 +11,61 @@ import { wsConnect } from "./ws.mjs";
 
 const FULL_CHECK_THROTTLE_MS = 1500;
 
-export async function cdpWatch({ port, channelId, loginUrl, targetDomains, tokenSources, timeoutMs, signal, extraCookies, extraQuery, triggerChat }) {
+export function isExpiredJwt(value, nowMs = Date.now(), skewMs = 60_000) {
+  if (typeof value !== "string") return false;
+  const parts = value.trim().split(".");
+  if (parts.length !== 3) return false;
+  try {
+    const payload = JSON.parse(Buffer.from(parts[1], "base64url").toString("utf8"));
+    if (typeof payload?.exp === "number" && Number.isFinite(payload.exp)) {
+      return payload.exp * 1000 <= nowMs + skewMs;
+    }
+  } catch {
+    return false;
+  }
+  return false;
+}
+
+export function cookieMatchesDomains(cookieDomain, targetDomains) {
+  const clean = String(cookieDomain ?? "").trim().replace(/^\./, "").toLowerCase();
+  if (!clean) return false;
+  return targetDomains.some((d) => {
+    const target = String(d).trim().replace(/^\./, "").toLowerCase();
+    return clean === target || clean.endsWith("." + target);
+  });
+}
+
+export function describeNetError(errorText, loginUrl) {
+  let host = loginUrl;
+  try {
+    host = new URL(loginUrl).host;
+  } catch {}
+  const text = String(errorText ?? "");
+  if (/ERR_CONNECTION_TIMED_OUT/i.test(text)) {
+    return `无法连接到 ${host}（连接超时），该网站可能需要国际代理，请设置 HTTPS_PROXY / MAGPIE_NEST_PROXY 后重试`;
+  }
+  if (/ERR_NAME_NOT_RESOLVED/i.test(text)) {
+    return `无法解析 ${host} 的域名（DNS 失败），请检查网络或代理设置`;
+  }
+  if (/ERR_CONNECTION_REFUSED|ERR_CONNECTION_RESET/i.test(text)) {
+    return `与 ${host} 的连接被拒绝或重置，请检查网络或代理设置`;
+  }
+  return "";
+}
+
+export async function cdpWatch({
+  port,
+  channelId,
+  loginUrl,
+  targetDomains,
+  tokenSources,
+  timeoutMs,
+  signal,
+  extraCookies,
+  extraQuery,
+  extraHeaderKeys = [],
+  triggerChat,
+}) {
   const domainMatch = (url) => {
     if (!url) return false;
     let host;
@@ -38,6 +92,12 @@ export async function cdpWatch({ port, channelId, loginUrl, targetDomains, token
   let lastFullCheck = 0;
   let tokenFound = null;
   let tokenVia = null;
+  let sessionMeta = null;
+  let userAgent = "";
+  let lastNetHint = "";
+  let windowClosed = false;
+  const extraHeaders = {};
+  const wantedHeaderKeys = new Set(extraHeaderKeys.map((k) => String(k).toLowerCase()));
   const startedAt = Date.now();
 
   const send = (method, params = {}) =>
@@ -60,9 +120,15 @@ export async function cdpWatch({ port, channelId, loginUrl, targetDomains, token
     handleEvent(msg.method, msg.params).catch(() => {});
   });
 
-  const closedPromise = new Promise((resolve) => ws.onClose(resolve));
+  const closedPromise = new Promise((resolve) =>
+    ws.onClose(() => {
+      windowClosed = true;
+      resolve();
+    }),
+  );
 
   ws.onClose(() => {
+    windowClosed = true;
     for (const { reject } of pending.values()) {
       reject(new Error("cdp: connection closed"));
     }
@@ -103,11 +169,42 @@ export async function cdpWatch({ port, channelId, loginUrl, targetDomains, token
     return null;
   }
 
+  function captureExtraHeaders(headers) {
+    if (wantedHeaderKeys.size === 0 || !headers) return;
+    for (const [k, v] of Object.entries(headers)) {
+      const lower = k.toLowerCase();
+      if (wantedHeaderKeys.has(lower) && v) {
+        extraHeaders[lower] = String(v).trim();
+      }
+    }
+  }
+
+  function matchNetworkHeaderSources(headers, suffix = "") {
+    for (const source of tokenSources) {
+      if (source.type !== "networkHeader") continue;
+      const raw = headerValue(headers, source.key);
+      if (!raw) continue;
+      const token = extractFromPattern(raw, source);
+      if (token && !reportedNetworkTokens.has(token)) {
+        reportedNetworkTokens.add(token);
+        acceptToken(token, "network header " + source.key + suffix, source);
+      }
+    }
+  }
+
   async function handleEvent(method, params) {
+    if (method === "Network.loadingFailed") {
+      if (params?.type === "Document" && params?.errorText) {
+        const hint = describeNetError(params.errorText, loginUrl);
+        if (hint) lastNetHint = hint;
+      }
+      return;
+    }
     if (method === "Network.requestWillBeSent") {
       const url = params?.request?.url ?? "";
       const headers = params?.request?.headers ?? {};
       if (!domainMatch(url)) return;
+      captureExtraHeaders(headers);
       if (extraQuery && /fp=verify_/.test(url)) {
         try {
           const q = new URL(url).searchParams;
@@ -117,15 +214,7 @@ export async function cdpWatch({ port, channelId, loginUrl, targetDomains, token
           }
         } catch {}
       }
-      const source = tokenSources.find((s) => s.type === "networkHeader");
-      if (!source) return;
-      const raw = headerValue(headers, source.key);
-      if (!raw) return;
-      const token = extractFromPattern(raw, source);
-      if (token && !reportedNetworkTokens.has(token)) {
-        reportedNetworkTokens.add(token);
-        acceptToken(token, "network header " + source.key);
-      }
+      matchNetworkHeaderSources(headers);
       return;
     }
     if (
@@ -133,15 +222,8 @@ export async function cdpWatch({ port, channelId, loginUrl, targetDomains, token
       method === "Network.responseReceivedExtraInfo"
     ) {
       const headers = params?.headers ?? {};
-      const source = tokenSources.find((s) => s.type === "networkHeader");
-      if (!source) return;
-      const raw = headerValue(headers, source.key);
-      if (!raw) return;
-      const token = extractFromPattern(raw, source);
-      if (token && !reportedNetworkTokens.has(token)) {
-        reportedNetworkTokens.add(token);
-        acceptToken(token, "network header " + source.key + " (extra)");
-      }
+      captureExtraHeaders(headers);
+      matchNetworkHeaderSources(headers, " (extra)");
       return;
     }
     if (method.startsWith("Storage.")) {
@@ -164,19 +246,48 @@ export async function cdpWatch({ port, channelId, loginUrl, targetDomains, token
   async function readAll() {
     const entries = [];
     try {
-      const { cookies } = await send("Network.getCookies", { urls: [target.url] });
-      lastCookies = cookies ?? [];
-      for (const c of cookies ?? []) {
+      // Network.getAllCookies avoids missing cookies set on sibling subdomains
+      // after OAuth redirects (target.url stays frozen at the initial URL).
+      const all = await send("Network.getAllCookies").catch(() => null);
+      const rawCookies = all?.cookies ?? (await send("Network.getCookies", { urls: [target.url] }))?.cookies ?? [];
+      const scoped = rawCookies.filter((c) => cookieMatchesDomains(c.domain, targetDomains));
+      lastCookies = scoped;
+      for (const c of scoped) {
         entries.push({ where: "cookie", key: c.name, value: c.value });
       }
     } catch {}
     try {
+      if (!userAgent) {
+        const uaRes = await send("Runtime.evaluate", { expression: "navigator.userAgent", returnByValue: true });
+        if (typeof uaRes?.result?.value === "string") userAgent = uaRes.result.value;
+      }
       const expr = "JSON.stringify(Object.entries(localStorage))";
       const result = await send("Runtime.evaluate", { expression: expr, returnByValue: true });
       for (const [key, value] of JSON.parse(result?.result?.value || "[]")) {
         entries.push({ where: "localStorage", key, value: String(value) });
       }
     } catch {}
+    for (const source of tokenSources) {
+      if (source.type !== "sessionFetch") continue;
+      try {
+        const hrefRes = await send("Runtime.evaluate", { expression: "location.href", returnByValue: true });
+        if (!domainMatch(hrefRes?.result?.value)) continue;
+        const evalExpr = `(async () => {
+          try {
+            const r = await fetch(${JSON.stringify(source.url)}, { credentials: "include" });
+            if (!r.ok) return "";
+            return await r.text();
+          } catch { return ""; }
+        })()`;
+        const res = await send("Runtime.evaluate", {
+          expression: evalExpr,
+          awaitPromise: true,
+          returnByValue: true,
+        });
+        const text = String(res?.result?.value || "").trim();
+        if (text) entries.push({ where: "sessionFetch", key: source.url, value: text });
+      } catch {}
+    }
     return entries;
   }
 
@@ -189,6 +300,12 @@ export async function cdpWatch({ port, channelId, loginUrl, targetDomains, token
       for (const entry of entries) {
         for (const source of tokenSources) {
           if (source.type === "networkHeader") continue;
+          if (source.type === "sessionFetch") {
+            if (entry.where === "sessionFetch" && entry.key === source.url) {
+              acceptToken(entry.value, "sessionFetch " + source.url, source);
+            }
+            continue;
+          }
           if (source.key !== entry.key) continue;
           if ((source.type === "cookie") !== (entry.where === "cookie")) continue;
           acceptToken(entry.value, source.type + " " + entry.key, source);
@@ -201,6 +318,7 @@ export async function cdpWatch({ port, channelId, loginUrl, targetDomains, token
     if (tokenFound) return;
     let value = typeof rawValue === "string" ? rawValue.trim() : "";
     if (!value) return;
+    let parsedMeta = null;
     if (value.startsWith("{")) {
       // AppKit-wrapped / 结构化值：{"value":"…","__version":"0"} 或声明了 jsonField
       try {
@@ -208,11 +326,32 @@ export async function cdpWatch({ port, channelId, loginUrl, targetDomains, token
         const field = source?.jsonField;
         if (field && typeof wrapped?.[field] === "string") value = wrapped[field].trim();
         else if (typeof wrapped?.value === "string") value = wrapped.value.trim();
+        // Capture optional session metadata (e.g. ChatGPT /api/auth/session).
+        const email = typeof wrapped?.user?.email === "string" ? wrapped.user.email.trim() : "";
+        const name = typeof wrapped?.user?.name === "string" ? wrapped.user.name.trim() : "";
+        const userId = typeof wrapped?.user?.id === "string" ? wrapped.user.id.trim() : "";
+        const chatgptAccountId =
+          typeof wrapped?.account?.id === "string"
+            ? wrapped.account.id.trim()
+            : typeof wrapped?.accounts?.default?.account?.account_id === "string"
+              ? wrapped.accounts.default.account.account_id.trim()
+              : "";
+        if (email || name || userId || chatgptAccountId) {
+          parsedMeta = {
+            ...(email ? { email } : {}),
+            ...(name ? { name } : {}),
+            ...(userId ? { userId } : {}),
+            ...(chatgptAccountId ? { chatgptAccountId } : {}),
+          };
+        }
       } catch {}
     }
     if (value.length < 16 || /^\d+$/.test(value)) return;
+    // Reject expired JWTs left over in a reused browser profile so re-login does not flash-close.
+    if (isExpiredJwt(value)) return;
     tokenFound = value;
     tokenVia = via;
+    if (parsedMeta) sessionMeta = parsedMeta;
   }
 
   // WAF cookie 集：有的网关（chat.qwen.ai 走阿里 WAF）只认浏览器整套 cookie，
@@ -313,6 +452,7 @@ export async function cdpWatch({ port, channelId, loginUrl, targetDomains, token
     while (Date.now() - startedAt < timeoutMs) {
       const done = tokenFound && (!extraQuery || Object.keys(fpQuery).length > 0);
       if (done) break;
+      if (windowClosed || !ws.open || signal?.aborted) break;
       if (tokenFound && extraQuery && !triggered) {
         triggered = true;
         await triggerChatOnce();
@@ -328,9 +468,13 @@ export async function cdpWatch({ port, channelId, loginUrl, targetDomains, token
   }
 
   if (signal?.aborted) throw new Error("browser login: aborted");
+  if (!tokenFound && windowClosed) {
+    throw new Error("browser login: 登录窗口已关闭，授权已取消");
+  }
   if (!tokenFound) {
     const seconds = Math.round(timeoutMs / 1000);
-    throw Object.assign(new Error("browser login: " + channelId + " " + seconds + " 秒内没有出现令牌"), {
+    const suffix = lastNetHint ? "；" + lastNetHint : "";
+    throw Object.assign(new Error("browser login: " + channelId + " " + seconds + " 秒内没有出现令牌" + suffix), {
       timeout: true,
     });
   }
@@ -338,8 +482,11 @@ export async function cdpWatch({ port, channelId, loginUrl, targetDomains, token
     token: tokenFound,
     via: tokenVia,
     target,
+    ...(sessionMeta ? { sessionMeta } : {}),
+    ...(userAgent ? { userAgent } : {}),
     ...(extraCookies ? { cookieJar: collectCookies() } : {}),
     ...(extraQuery && Object.keys(fpQuery).length ? { fpQuery } : {}),
+    ...(Object.keys(extraHeaders).length ? { extraHeaders } : {}),
   };
 }
 

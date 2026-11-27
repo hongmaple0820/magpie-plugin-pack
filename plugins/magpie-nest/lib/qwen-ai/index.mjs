@@ -8,6 +8,13 @@ import { ID, NAME, NPM, API_BASE, modelRows, stripModel } from "./constants.mjs"
 import { createChat, flatten, messageBody, postMessage } from "./chat.mjs";
 import { newState, foldChunk, drain, completionBody } from "./stream.mjs";
 import { webLoginMethod } from "../weblogin/index.mjs";
+import { accountKeyOf, webRiskGuard } from "../guard/riskGuard.mjs";
+import {
+  applyToolsToCompletion,
+  flattenTranscript,
+  hasToolsActive,
+  wrapStreamWithToolBridge,
+} from "../bridge/toolBridge.mjs";
 
 function tokenOf(auth) {
   const value = auth?.key ?? auth?.access ?? auth?.token;
@@ -119,7 +126,7 @@ export const QwenAiPlugin = async () => ({
 
   auth: {
     provider: ID,
-    maxConcurrency: 2,
+    maxConcurrency: 1,
     methods: [
       webLoginMethod({
         channel: "qwen-ai",
@@ -160,34 +167,47 @@ export const QwenAiPlugin = async () => ({
               throw Object.assign(new Error("qwen-ai: the request named no messages"), { status: 400 });
             }
 
-            const cookieJar = String(auth?.cookieJar ?? "").trim();
-            const chatId = await createChat(token, model, fetch, request.signal, cookieJar);
-            const thinking = model.includes("think") || model.includes("r1");
-            const message = messageBody({
-              chatId,
-              model,
-              content: flatten(body.messages),
-              thinking,
-            });
-            const upstream = await postMessage(token, message, fetch, request.signal, cookieJar);
+            const toolsActive = hasToolsActive(body?.tools, body?.tool_choice);
 
-            if (!upstream.ok) {
-              const text = await upstream.text().catch(() => "");
-              const out = new Headers(upstream.headers);
-              out.delete("content-length");
-              out.delete("content-encoding");
-              return new Response(text, { status: upstream.status, headers: out });
-            }
+            return await webRiskGuard.run(
+              { key: accountKeyOf(ID, token), signal: request.signal, label: NAME },
+              async () => {
+                const cookieJar = String(auth?.cookieJar ?? "").trim();
+                const chatId = await createChat(token, model, fetch, request.signal, cookieJar);
+                const thinking = model.includes("think") || model.includes("r1");
+                const transcript = flattenTranscript(body.messages, {
+                  tools: body.tools,
+                  toolChoice: body.tool_choice,
+                }) || flatten(body.messages);
+                const message = messageBody({
+                  chatId,
+                  model,
+                  content: transcript,
+                  thinking,
+                });
+                const upstream = await postMessage(token, message, fetch, request.signal, cookieJar);
 
-            if (body.stream === true) {
-              return new Response(project(upstream, model), {
-                status: 200,
-                headers: { "content-type": "text/event-stream; charset=utf-8", "cache-control": "no-cache" },
-              });
-            }
+                if (!upstream.ok) {
+                  const text = await upstream.text().catch(() => "");
+                  const out = new Headers(upstream.headers);
+                  out.delete("content-length");
+                  out.delete("content-encoding");
+                  if (upstream.status === 401) out.set("x-magpie-sign-in", "expired");
+                  return new Response(text, { status: upstream.status, headers: out });
+                }
 
-            const state = await drain(upstream);
-            return Response.json(completionBody(state, model));
+                if (body.stream === true) {
+                  const stream = wrapStreamWithToolBridge(project(upstream, model), { model, hasTools: toolsActive });
+                  return new Response(stream, {
+                    status: 200,
+                    headers: { "content-type": "text/event-stream; charset=utf-8", "cache-control": "no-cache" },
+                  });
+                }
+
+                const state = await drain(upstream);
+                return Response.json(applyToolsToCompletion(completionBody(state, model), toolsActive));
+              },
+            );
           } catch (error) {
             return errorResponse(error);
           }

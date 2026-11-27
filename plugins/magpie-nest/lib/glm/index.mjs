@@ -20,6 +20,13 @@ import { generateSign } from "./sign.mjs";
 import { refreshTokenOf, exchangeRefreshToken } from "./token.mjs";
 import { newState, foldEvent, ssePayloads, drain, completionBody } from "./stream.mjs";
 import { webLoginMethod } from "../weblogin/index.mjs";
+import { accountKeyOf, stableDeviceId, webRiskGuard } from "../guard/riskGuard.mjs";
+import {
+  applyToolsToCompletion,
+  flattenTranscript,
+  hasToolsActive,
+  wrapStreamWithToolBridge,
+} from "../bridge/toolBridge.mjs";
 
 function expired() {
   return Object.assign(new Error("GLM: the sign-in has expired, paste a new refresh token"), {
@@ -71,13 +78,14 @@ export function flatten(messages) {
   return parts.join("\n\n") + "\n\nAssistant: ";
 }
 
-function bodyOf(model, messages) {
+function bodyOf(model, messages, { tools, toolChoice } = {}) {
+  const text = flattenTranscript(messages, { tools, toolChoice, trailingAssistant: true });
   return {
     assistant_id: ASSISTANT_ID,
     conversation_id: "",
     project_id: "",
     chat_type: "user_chat",
-    messages: [{ role: "user", content: [{ type: "text", text: flatten(messages) }] }],
+    messages: [{ role: "user", content: [{ type: "text", text }] }],
     meta_data: {
       channel: "",
       draft_id: "",
@@ -187,7 +195,7 @@ export const GlmPlugin = async () => ({
 
   auth: {
     provider: ID,
-    maxConcurrency: 2,
+    maxConcurrency: 1,
     methods: [
       webLoginMethod({
         channel: "glm",
@@ -228,12 +236,15 @@ export const GlmPlugin = async () => ({
               });
             }
             const auth = await getAuth();
+            const refreshToken = refreshTokenOf(auth);
             let access = typeof auth?.access === "string" ? auth.access.trim() : "";
             if (!access) {
-              const refreshToken = refreshTokenOf(auth);
               if (!refreshToken) throw expired();
               access = (await exchangeRefreshToken(refreshToken)).access;
             }
+            // Key device identity & risk queue on the long-lived refresh token so X-Device-Id
+            // never drifts every 55 minutes when the short-lived access token rotates.
+            const identitySeed = refreshToken || access;
 
             const body = await request.json();
             const model = stripModel(body?.model) || "glm-5";
@@ -241,39 +252,48 @@ export const GlmPlugin = async () => ({
               throw Object.assign(new Error("glm: no such model: " + model), { status: 404 });
             }
 
-            const signature = generateSign();
-            const upstream = await fetch(API_BASE + STREAM_PATH, {
-              method: "POST",
-              headers: {
-                ...CLIENT_HEADERS,
-                Authorization: "Bearer " + access,
-                "X-Device-Id": randomUUID(),
-                "X-Request-Id": randomUUID(),
-                "X-Sign": signature.sign,
-                "X-Timestamp": signature.timestamp,
-                "X-Nonce": signature.nonce,
+            const toolsActive = hasToolsActive(body?.tools, body?.tool_choice);
+
+            return await webRiskGuard.run(
+              { key: accountKeyOf(ID, identitySeed), signal: request.signal, label: NAME },
+              async () => {
+                const signature = generateSign();
+                const upstream = await fetch(API_BASE + STREAM_PATH, {
+                  method: "POST",
+                  headers: {
+                    ...CLIENT_HEADERS,
+                    Authorization: "Bearer " + access,
+                    "X-Device-Id": stableDeviceId(ID, identitySeed),
+                    "X-Request-Id": randomUUID(),
+                    "X-Sign": signature.sign,
+                    "X-Timestamp": signature.timestamp,
+                    "X-Nonce": signature.nonce,
+                  },
+                  body: JSON.stringify(bodyOf(model, body?.messages, { tools: body?.tools, toolChoice: body?.tool_choice })),
+                  ...(request.signal ? { signal: request.signal } : {}),
+                });
+
+                if (!upstream.ok) {
+                  const text = await upstream.text().catch(() => "");
+                  const out = new Headers(upstream.headers);
+                  out.delete("content-length");
+                  out.delete("content-encoding");
+                  if (upstream.status === 401) out.set("x-magpie-sign-in", "expired");
+                  return new Response(text, { status: upstream.status, headers: out });
+                }
+
+                if (body.stream === true) {
+                  const stream = wrapStreamWithToolBridge(project(upstream, model), { model, hasTools: toolsActive });
+                  return new Response(stream, {
+                    status: 200,
+                    headers: { "content-type": "text/event-stream; charset=utf-8", "cache-control": "no-cache" },
+                  });
+                }
+
+                const state = await drain(upstream);
+                return Response.json(applyToolsToCompletion(completionBody(state, model), toolsActive));
               },
-              body: JSON.stringify(bodyOf(model, body?.messages)),
-              ...(request.signal ? { signal: request.signal } : {}),
-            });
-
-            if (!upstream.ok) {
-              const text = await upstream.text().catch(() => "");
-              const out = new Headers(upstream.headers);
-              out.delete("content-length");
-              out.delete("content-encoding");
-              return new Response(text, { status: upstream.status, headers: out });
-            }
-
-            if (body.stream === true) {
-              return new Response(project(upstream, model), {
-                status: 200,
-                headers: { "content-type": "text/event-stream; charset=utf-8", "cache-control": "no-cache" },
-              });
-            }
-
-            const state = await drain(upstream);
-            return Response.json(completionBody(state, model));
+            );
           } catch (error) {
             return errorResponse(error);
           }

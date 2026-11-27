@@ -18,10 +18,18 @@ import {
 } from "./constants.mjs";
 import { newState, foldEvent, drain, completionBody } from "./stream.mjs";
 import { webLoginMethod } from "../weblogin/index.mjs";
+import { accountKeyOf, webRiskGuard } from "../guard/riskGuard.mjs";
 
 function tokenOf(auth) {
   const value = auth?.key ?? auth?.access ?? auth?.token ?? auth?.sessionToken;
   return typeof value === "string" ? value.trim() : "";
+}
+
+function cookieHeaderOf(auth, token) {
+  const jar = typeof auth?.cookieJar === "string" ? auth.cookieJar.trim() : "";
+  if (jar) return jar;
+  if (token.includes("=")) return token;
+  return SESSION_COOKIE + "=" + token;
 }
 
 function expired() {
@@ -161,8 +169,10 @@ export const PerplexityPlugin = async () => ({
                 { status: 404 },
               );
             }
-            const token = tokenOf(await getAuth());
-            if (!token) throw expired();
+            const auth = await getAuth();
+            const token = tokenOf(auth);
+            const cookieHeader = cookieHeaderOf(auth, token);
+            if (!token && !cookieHeader) throw expired();
 
             const body = await request.json();
             const model = stripModel(body?.model) || "auto";
@@ -174,33 +184,39 @@ export const PerplexityPlugin = async () => ({
               throw Object.assign(new Error("perplexity: the request named no question"), { status: 400 });
             }
 
-            const upstream = await fetch(API_BASE + ASK_PATH, {
-              method: "POST",
-              headers: {
-                ...CLIENT_HEADERS,
-                "Content-Type": "application/json",
-                Cookie: SESSION_COOKIE + "=" + token,
+            return await webRiskGuard.run(
+              { key: accountKeyOf(ID, token || cookieHeader), signal: request.signal, label: NAME },
+              async () => {
+                const upstream = await fetch(API_BASE + ASK_PATH, {
+                  method: "POST",
+                  headers: {
+                    ...CLIENT_HEADERS,
+                    "Content-Type": "application/json",
+                    Cookie: cookieHeader,
+                  },
+                  body: JSON.stringify(requestBody(query, model)),
+                  ...(request.signal ? { signal: request.signal } : {}),
+                });
+
+                if (!upstream.ok) {
+                  const text = await upstream.text().catch(() => "");
+                  const out = new Headers(upstream.headers);
+                  out.delete("content-length");
+                  out.delete("content-encoding");
+                  if (upstream.status === 401) out.set("x-magpie-sign-in", "expired");
+                  return new Response(text, { status: upstream.status, headers: out });
+                }
+
+                if (body.stream === true) {
+                  return new Response(project(upstream, model), {
+                    status: 200,
+                    headers: { "content-type": "text/event-stream; charset=utf-8", "cache-control": "no-cache" },
+                  });
+                }
+                const state = await drain(upstream);
+                return Response.json(completionBody(state, model));
               },
-              body: JSON.stringify(requestBody(query, model)),
-              ...(request.signal ? { signal: request.signal } : {}),
-            });
-
-            if (!upstream.ok) {
-              const text = await upstream.text().catch(() => "");
-              const out = new Headers(upstream.headers);
-              out.delete("content-length");
-              out.delete("content-encoding");
-              return new Response(text, { status: upstream.status, headers: out });
-            }
-
-            if (body.stream === true) {
-              return new Response(project(upstream, model), {
-                status: 200,
-                headers: { "content-type": "text/event-stream; charset=utf-8", "cache-control": "no-cache" },
-              });
-            }
-            const state = await drain(upstream);
-            return Response.json(completionBody(state, model));
+            );
           } catch (error) {
             return errorResponse(error);
           }

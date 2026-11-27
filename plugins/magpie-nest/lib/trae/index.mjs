@@ -25,6 +25,7 @@ import {
 } from "./constants.mjs";
 import { fetchCatalog, pairFor } from "./catalog.mjs";
 import { resolveIdentity } from "./identity.mjs";
+import { exchangeTraeRefreshToken, traeOAuthMethod } from "./oauth.mjs";
 
 function tokenOf(auth) {
   const value = auth?.key ?? auth?.access ?? auth?.token;
@@ -414,7 +415,9 @@ function makePlugin(regionId) {
     auth: {
       provider: regionId,
       maxConcurrency: 2,
+      refreshLead: 5 * 60 * 1000,
       methods: [
+        traeOAuthMethod(regionId, region.name),
         {
           type: "api",
           label: "粘贴 IDE 令牌 + 设备身份",
@@ -422,6 +425,23 @@ function makePlugin(regionId) {
           prompts: PROMPTS[regionId],
         },
       ],
+
+      async refresh(auth) {
+        const refreshToken = String(auth?.refresh ?? "").trim();
+        if (!refreshToken) throw expired(region.name);
+        try {
+          const next = await exchangeTraeRefreshToken({ regionId, refreshToken });
+          return {
+            access: next.accessToken,
+            refresh: next.refreshToken,
+            key: next.accessToken,
+            expires: next.expires,
+          };
+        } catch (error) {
+          if (error?.signIn) throw expired(region.name);
+          throw error;
+        }
+      },
 
       async loader(getAuth) {
         return {
@@ -485,9 +505,23 @@ function makePlugin(regionId) {
                 const out = new Headers(upstream.headers);
                 out.delete("content-length");
                 out.delete("content-encoding");
-                // No refresh token to renew with: a 401 marks the account
-                // expired; any other status says the sign-in is fine to keep.
-                out.set("x-magpie-sign-in", upstream.status === 401 ? "expired" : "kept");
+                // Map TRAE SOLO business codes so magpie rotates accounts on quota/rate exhaustion
+                // and marks revoked sessions expired cleanly.
+                const isSessionDead =
+                  upstream.status === 401 ||
+                  /40100|40101|token rejected|session expired/i.test(text);
+                const isQuotaOrRate =
+                  upstream.status === 429 ||
+                  /"code"\s*:\s*(?:4008|4011|1005)\b|\b4008\b|\b4011\b|exceeded the quota/i.test(text);
+                if (isSessionDead) {
+                  out.set("x-magpie-sign-in", "expired");
+                  return new Response(text, { status: 401, headers: out });
+                }
+                out.set("x-magpie-sign-in", "kept");
+                if (isQuotaOrRate) {
+                  if (!out.get("retry-after")) out.set("retry-after", "300");
+                  return new Response(text, { status: 429, headers: out });
+                }
                 return new Response(text, { status: upstream.status, headers: out });
               }
 
