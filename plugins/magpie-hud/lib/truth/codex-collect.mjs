@@ -8,8 +8,7 @@
 import { readFileSync, statSync } from "node:fs";
 import { basename } from "node:path";
 import { codexFold, codexSummary } from "./codex-fold.mjs";
-
-const zstd = await import("fzstd").then((m) => m.decompress, () => null);
+import { hasZstd, zstdDecompress } from "../zstd.mjs";
 
 // 尾部窗口：只折叠末尾这么多行，足以判断 turn/工具是否开着。
 const TAIL_LINES = 400;
@@ -26,13 +25,13 @@ function codexSessionId(file) {
   }
 }
 
-// 解压：.zst/.zstd 用 fzstd 整帧解；明文直读。解压器不在/帧坏返回 ""。
+// 解压：.zst/.zstd 走统一 zstd 适配器；明文直读。解压器不在/帧坏返回 ""。
 function readText(file) {
   const raw = readFileSync(file);
   if (!/\.zst|\.zstd$/.test(file)) return raw.toString("utf8");
-  if (!zstd) return "";
+  if (!hasZstd) return "";
   try {
-    return new TextDecoder().decode(zstd(new Uint8Array(raw)));
+    return new TextDecoder().decode(zstdDecompress(new Uint8Array(raw)));
   } catch {
     return "";
   }

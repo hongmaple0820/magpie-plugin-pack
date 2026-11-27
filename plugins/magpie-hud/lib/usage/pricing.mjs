@@ -213,3 +213,18 @@ export function costOf(row, ts) {
     ((row?.cacheWrite ?? 0) / per) * (hit.rates.cacheWrite ?? hit.rates.input ?? 0);
   return { usd, quality: hit.quality, snapshotEffectiveFrom: hit.effectiveFrom };
 }
+
+/**
+ * 估算本条请求通过缓存读取节省的金额（仅当 input 单价高于 cacheRead 单价时有节省）。
+ * 缺价格表或无缓存读时返回 0（不编造）。
+ */
+export function cacheSavedOf(row, ts) {
+  const cr = row?.cacheRead ?? 0;
+  if (!(cr > 0)) return 0;
+  const hit = priceAt(row?.served ?? row?.model, ts);
+  if (!hit.rates) return 0;
+  const inputRate = hit.rates.input ?? 0;
+  const cacheRate = hit.rates.cacheRead ?? inputRate;
+  const diff = inputRate - cacheRate;
+  return diff > 0 ? (cr / 1e6) * diff : 0;
+}

@@ -78,7 +78,27 @@ export async function sessionDetail(id, hours = 24, sessionHint = null) {
   }
 
   return {
-    session: { id: session.id, client: session.client, title: session.title, project: session.project, state: session.state, reachable: session.reachable, notice: session.notice ?? null },
+    session: {
+      id: session.id,
+      client: session.client,
+      title: session.title,
+      project: session.project,
+      folder: session.folder ?? null,
+      state: session.state,
+      phase: session.phase ?? null,
+      reachable: session.reachable,
+      presence: session.presence ?? null,
+      source: session.source ?? null,
+      evidence: session.evidence ?? null,
+      pending: session.pending ?? null,
+      recent: session.recent ?? null,
+      unknown: session.unknown ?? null,
+      notice: session.notice ?? null,
+      capabilities: {
+        canPrompt: session.client === "dsh",
+        canSend: session.client === "claude" || session.client === "codex",
+      },
+    },
     messages,
     tokens,
   };

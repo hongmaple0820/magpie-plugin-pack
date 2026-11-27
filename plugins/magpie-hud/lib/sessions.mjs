@@ -18,12 +18,8 @@ import { lastCheckIn } from "./delivery/claude.mjs";
 import { presenceOf } from "./clients.mjs";
 import { sessionTruth } from "./truth/collect.mjs";
 import { codexTruth } from "./truth/codex-collect.mjs";
-
-// fzstd（纯 JS zstd 解压器，Bun 可跑）解 DSH 的 session.v4.jsonl.zstd。
-// 依赖缺失时为 null：压缩转录被跳过，其余客户端与工具不受影响。
-const fzstd = await import("fzstd").catch(() => null);
-const zstdDecompress = fzstd?.decompress ?? null;
-const ZstdStream = fzstd?.Decompress ?? null;
+import { decodeZstdStream, hasZstd, zstdDecompress } from "./zstd.mjs";
+import { extraAgentSessions } from "./scanners/extra.mjs";
 
 // 只读转录开头就够：会话头、标题、第一条用户输入都在头几十行/几百行里。
 // 整份解压的代价不可接受——本机最大一份 17.8MB，全解 9.6 秒，会把 HTTP
@@ -306,7 +302,7 @@ const CODEX_NAME = /\.jsonl(\.zst|\.zstd)?$/;
 // 中位数仅 54KB，整帧解一次是毫秒级；超过 FULL_OK 的才走 readHead 兜底。
 function codexHeadText(file) {
   if (!/\.zst|\.zstd$/.test(file)) return readHead(file);
-  if (!zstdDecompress) return "";
+  if (!hasZstd) return "";
   try {
     const raw = readFileSync(file);
     return new TextDecoder().decode(zstdDecompress(new Uint8Array(raw)));
@@ -459,30 +455,27 @@ function readHead(file, maxBytes = HEAD_BYTES) {
 // 个标题把 17MB 全部解开。
 function dshHead(file) {
   if (!file.endsWith(".zstd")) return readHead(file);
-  if (!ZstdStream) return "";
-  let text = "";
-  const dec = new ZstdStream((chunk) => {
-    text += Buffer.from(chunk).toString("utf8");
-  });
+  if (!hasZstd) return "";
   let fd = -1;
   try {
     fd = openSync(file, "r");
-    const size = statSync(file).size;
-    const buf = Buffer.alloc(256 * 1024);
+    const size = Math.min(statSync(file).size, HEAD_BYTES);
+    if (size <= 0) return "";
+    const buf = Buffer.alloc(size);
     let read = 0;
-    while (read < size && read < HEAD_BYTES && text.split("\n").length <= HEAD_LINES) {
-      const want = Math.min(buf.length, size - read, HEAD_BYTES - read);
-      const n = readSync(fd, buf, 0, want, read);
+    while (read < size) {
+      const n = readSync(fd, buf, read, size - read, read);
       if (!n) break;
       read += n;
-      try { dec.push(new Uint8Array(buf.subarray(0, n))); } catch { break; }
     }
+    const { text } = decodeZstdStream(buf.subarray(0, read), 0);
+    const lines = text.split("\n");
+    return lines.length > HEAD_LINES ? lines.slice(0, HEAD_LINES).join("\n") : text;
   } catch {
-    return text; // 帧坏了：有多少用多少
+    return "";
   } finally {
     if (fd >= 0) closeSync(fd);
   }
-  return text;
 }
 
 // DSH_HOME 是「DSH 的家目录」（lib/dsh-plugin.mjs:20 dshHome），转录在它下面的
@@ -739,11 +732,21 @@ function dedupeSessions(all) {
 
 export async function listSessions() {
   const now = Date.now();
+  const extra = await extraAgentSessions({
+    now,
+    home: homeDir(),
+    metaOf,
+    mtimeRow,
+    readHead,
+    parseLines,
+    TITLE_CHARS,
+  });
   const all = [
     ...claudeSessions(now),
     ...codexSessions(now),
     ...dshSessions(now),
     ...antigravitySessions(now),
+    ...extra,
   ];
   const { sessions: deduped, shellCount } = dedupeSessions(all);
   deduped.sort((a, b) => b.mtimeMs - a.mtimeMs);

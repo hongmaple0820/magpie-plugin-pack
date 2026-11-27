@@ -13,6 +13,7 @@ pub struct Tray {
     #[allow(dead_code)]
     pub icon: TrayIcon,
     pub toggle: MenuId,
+    pub switch_mode: MenuId,
     pub panel: MenuId,
     /// 点击穿透开关：HUD 挡住屏幕时让鼠标穿过去；再点一次恢复（只能从托盘点回来）
     pub through: MenuId,
@@ -65,10 +66,12 @@ fn make_icon() -> Icon {
 pub fn build() -> Option<Tray> {
     let menu = Menu::new();
     let toggle = MenuItem::new("显示 / 隐藏 HUD", true, None);
-    let panel = MenuItem::new("打开完整面板", true, None);
+    let switch_mode = MenuItem::new("切换形态（药丸 / 悬浮球）", true, None);
+    let panel = MenuItem::new("打开完整指挥台", true, None);
     let through = MenuItem::new("点击穿透（开 / 关）", true, None);
     let quit = MenuItem::new("退出", true, None);
     menu.append(&toggle).ok()?;
+    menu.append(&switch_mode).ok()?;
     menu.append(&panel).ok()?;
     menu.append(&through).ok()?;
     menu.append(&quit).ok()?;
@@ -81,6 +84,7 @@ pub fn build() -> Option<Tray> {
     Some(Tray {
         icon,
         toggle: toggle.id().clone(),
+        switch_mode: switch_mode.id().clone(),
         panel: panel.id().clone(),
         through: through.id().clone(),
         quit: quit.id().clone(),

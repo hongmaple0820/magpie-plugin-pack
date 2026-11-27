@@ -95,8 +95,23 @@ export function desktopStatus() {
 }
 
 /**
- * 用户点「重试」：清掉失败标记再拉一次。
- * 只清标记不重拉等于让用户自己去找 exe——这里一次做完，并把新结果返回给面板。
+ * 停止当前运行的桌面 HUD 进程（设置页关闭开关时即时生效，无需重启 magpie）。
+ */
+export function stopDesktop() {
+  const pid = lastLaunch?.pid ?? null;
+  let stopped = false;
+  if (pid && desktopAlive(pid)) {
+    try {
+      process.kill(pid);
+      stopped = true;
+    } catch { /* 已退出或无权 */ }
+  }
+  noteLaunch({ wanted: false, started: false, pid: null, reason: "已按设置关闭" });
+  return { stopped, status: desktopStatus() };
+}
+
+/**
+ * 用户点「重试」或设置页启停控制：清掉失败标记再拉一次，或按 action 启停。
  */
 export function retryDesktop({ port }) {
   const bin = desktopBinary();
@@ -105,6 +120,19 @@ export function retryDesktop({ port }) {
   process.env.MAGPIE_HUD_DESKTOP_RETRY = "1";
   const result = noteLaunch({ wanted: true, ...launchDesktop({ port }) });
   return { ...result, status: desktopStatus() };
+}
+
+export function controlDesktop({ port, action = "restart" } = {}) {
+  if (action === "stop") return stopDesktop();
+  if (action === "start") {
+    const st = desktopStatus();
+    if (st.alive) return { started: true, pid: st.pid, status: st };
+    return retryDesktop({ port });
+  }
+  if (lastLaunch?.pid && desktopAlive(lastLaunch.pid)) {
+    try { process.kill(lastLaunch.pid); } catch { /* ignore */ }
+  }
+  return retryDesktop({ port });
 }
 
 /** 进程还活着吗（Windows 上 Node 的 signal 0 走 OpenProcess）。

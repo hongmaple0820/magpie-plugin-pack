@@ -5,20 +5,55 @@
 //   events   —— 有事件流（transcript / tap），结论能被下一条事件证伪 → verified:true
 //   registry —— 只有签到（Claude Code 插件每 5s 写一次 sessions/<id>.json）：
 //               证明插件进程活着，不证明在跑还是在等人 → verified:false
-//   mtime    —— 只有文件写入时间：证明「最近写过」，别的都证明不了 → verified:false
+//   mtime    —— 只有文件/数据库写入时间：证明「最近写过」，别的都证明不了 → verified:false
 //   none     —— 什么都没有（客户端目录都不存在时）
 //
 // badge 是界面右侧的档位（v7 §5 P1 要求三档）：
 //   evidence —— 「证据」：phase 由事件决定，可被证伪
 //   online   —— 「在线」：只有签到能证明 presence，phase 仍是未知
 //   approx   —— 「近似」：只有 mtime，连 presence 都判不了
+const mtimeClient = (id, name) => Object.freeze({
+  id,
+  name,
+  stateSource: "mtime",
+  verified: false,
+  presenceSource: null,
+  badge: "approx",
+});
+
 export const CLIENTS = Object.freeze({
-  dsh: { id: "dsh", name: "DSH", stateSource: "events", verified: true, presenceSource: null, badge: "evidence" },
-  claude: { id: "claude", name: "Claude Code", stateSource: "registry", verified: false, presenceSource: "registry", badge: "online" },
+  // ── 事件真值 / 签到在线客户端 ──────────────────────────────────────────
+  dsh: Object.freeze({ id: "dsh", name: "DSH", stateSource: "events", verified: true, presenceSource: null, badge: "evidence" }),
+  claude: Object.freeze({ id: "claude", name: "Claude Code", stateSource: "registry", verified: false, presenceSource: "registry", badge: "online" }),
   // codex：v8 起有事件真值（lib/truth/codex-collect.mjs 折叠 task_started/
   // task_complete/工具调用），从 mtime 猜测升级为 events —— phase 可由事件证伪。
-  codex: { id: "codex", name: "Codex", stateSource: "events", verified: true, presenceSource: null, badge: "evidence" },
-  antigravity: { id: "antigravity", name: "Antigravity", stateSource: "mtime", verified: false, presenceSource: null, badge: "approx" },
+  codex: Object.freeze({ id: "codex", name: "Codex", stateSource: "events", verified: true, presenceSource: null, badge: "evidence" }),
+
+  // ── 转录文件 / 本地数据库扫描客户端（严格 mtime 口径，不猜 phase） ────
+  antigravity: mtimeClient("antigravity", "Antigravity"),
+  gemini: mtimeClient("gemini", "Gemini CLI"),
+  opencode: mtimeClient("opencode", "OpenCode"),
+  mimocode: mtimeClient("mimocode", "MiMo Code"),
+  kilo: mtimeClient("kilo", "Kilo Code"),
+  qwen: mtimeClient("qwen", "Qwen Code"),
+  codebuddy: mtimeClient("codebuddy", "CodeBuddy"),
+  workbuddy: mtimeClient("workbuddy", "WorkBuddy"),
+  "workbuddy-ai": mtimeClient("workbuddy-ai", "WorkBuddy AI"),
+  cline: mtimeClient("cline", "Cline"),
+  roo: mtimeClient("roo", "Roo Code"),
+  kimi: mtimeClient("kimi", "Kimi Code"),
+  qoder: mtimeClient("qoder", "Qoder"),
+  "qoder-cn": mtimeClient("qoder-cn", "Qoder CN"),
+  zcode: mtimeClient("zcode", "ZCode"),
+  openclaw: mtimeClient("openclaw", "OpenClaw"),
+  pi: mtimeClient("pi", "Pi"),
+  omp: mtimeClient("omp", "omp"),
+  goose: mtimeClient("goose", "Goose"),
+  hermes: mtimeClient("hermes", "Hermes Agent"),
+  droid: mtimeClient("droid", "Droid"),
+  copilot: mtimeClient("copilot", "Copilot CLI"),
+  cursor: mtimeClient("cursor", "Cursor"),
+  devin: mtimeClient("devin", "Devin"),
 });
 
 // 签到的有效期：插件每 5s 写一次，20s 没新写就认为进程没了（agent-hud 同口径）。

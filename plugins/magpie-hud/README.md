@@ -1,10 +1,10 @@
 # 鹊楼 (magpie-hud)
 
-本机 AI coding agent 的桌面 HUD，一个插件两半：给人看的面板 + 给 agent 用的五个 MCP 工具。数据引擎（会话扫描 / journal / 额度读取）在本插件自己的 lib 里，两半共用；引擎加载失败（通常是 fzstd 依赖损坏）只降级面板（API 返回 requires），工具半照常返回。
+本机 AI coding agent 的桌面 HUD，一个插件两半：给人看的面板 + 给 agent 用的七个 MCP 工具。数据引擎（会话扫描 / journal / 额度读取）在本插件自己的 lib 里，两半共用；引擎加载失败（通常是 fzstd 依赖损坏）只降级面板（API 返回 requires），工具半照常返回。
 
 ## 工具半（给 agent）
 
-五个 MCP 工具经 magpie 的插件工具 MCP 服务器（internal/gateway/tools_mcp.go，/mcp/magpie/tools）对所有能接 MCP 的 agent 可用：list_sessions / send_message / start_session / get_message / list_quotas。共享服务器上带 magpie-hud_ 前缀，插件专属服务器上是裸名。语义照 Agent HUD（F:/maple/agent-hud-open，仅参考不修改）的 messaging crate。
+七个 MCP 工具经 magpie 的插件工具 MCP 服务器（internal/gateway/tools_mcp.go，/mcp/magpie/tools）对所有能接 MCP 的 agent 可用：`list_sessions` / `send_message` / `start_session` / `get_message` / `list_quotas` / `get_usage_summary` / `update_hud_settings`。共享服务器上带 `magpie-hud_` 前缀，插件专属服务器上是裸名。
 
 ## 面板半（给人看）
 
@@ -89,14 +89,14 @@ magpie 的插件只有「页面」和「面板」两个呈现位，都**不能�
 
 一份设置两个消费者（桥读窗口几何、页面读外观），避免「窗口在左边、页面以为在顶部」的错位。
 
-## agent 支持面（30 个已知 / 已装自动判定）
+## agent 支持面（105+ 宿主全量对齐 + 动态同步 + 27 类会话扫描）
 
-- `lib/agents.mjs` 维护 **30 个 agent 的数据目录表**（claude、codex、dsh、gemini、cursor、opencode、
-  copilot、cline、kimi、qwen、zed、crush、goose、continue、aider、amp、kiro、trae、qoder、windsurf…）。
-- **已安装 = 数据目录存在；活跃 = 目录内有 7 天内文件**。实测本机：已知 30、已装 6、活跃 5。
-- 会话列表默认按「已装」过滤——**没装的 agent 不会出现在 HUD/面板里**（用户明确要求）。
-- 边界：已装 ≠ 可交互。能列会话与能发消息的仍是 claude / codex / dsh / antigravity 四种转录解析器；
-  其余 agent 只做到「知道你装了」与「账簿里有它的用量」。
+- `lib/agents.mjs` 与宿主 `magpie` 全量对齐：静态覆盖 **105 个主流与扩展 coding agent**（Claude Code / Codex / DeepSeek Harness / Antigravity / Gemini CLI / OpenCode / MiMo Code / Kilo Code / Qwen Code / CodeBuddy / WorkBuddy / WorkBuddy AI / ZCode / Grok / OpenClaw / Cline / Roo Code / Qoder / Qoder CN / TRAE / Pi / omp / Goose / Hermes / Droid / Copilot / Cursor / Devin / AstrBot / T3 Code / Cherry Studio / VS Code / Zed 等），并**自动同步** `~/.config/magpie/{applied.json,wsl.json}`（含 `claude@wsl:*`、`hermes@wsl:*`、`claude#mem` 及未来新版宿主新增的任意 agent）。
+- **已安装 = 数据目录存在或宿主已登记；活跃 = 目录内有 7 天内文件或近 7 天宿主写入**。
+- **会话扫描已扩展至 27 类客户端**（`lib/sessions.mjs` + `lib/scanners/extra.mjs`）：
+  - **事件真值 / 在线签到（3 类）**：DeepSeek Harness（事件/tap 真值 + 实时审批/对话通道）、Codex（事件真值 + 队列发消息/起会话）、Claude Code（20s 插件签到在线 + 队列发消息/起会话）。
+  - **转录文件 / 本地 SQLite 只读监控（24 类，严格 `source.kind="mtime"` + `phase="unknown"` 诚实口径）**：Antigravity、Gemini CLI、OpenCode、MiMo Code、Kilo Code、Qwen Code、CodeBuddy、WorkBuddy、WorkBuddy AI、Cline (v3/v4)、Roo Code、Qoder、Qoder CN、ZCode、Kimi Code、OpenClaw、Pi、omp、Goose、Hermes Agent、Factory Droid、Copilot CLI、Cursor、Devin。
+  - **其余已装宿主 Agent**：支持安装/活跃检测、宿主全渠道账簿用量（`usage.jsonl`）与全渠道额度监控（`quotas.json`）。
 
 ## 桌面 HUD：原生 GDI 实现（零浏览器依赖）
 

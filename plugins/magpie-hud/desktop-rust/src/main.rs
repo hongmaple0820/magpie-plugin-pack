@@ -28,8 +28,10 @@ use tao::window::{Window, WindowBuilder};
 use wry::WebViewBuilder;
 
 /// 收起态高度：一条状态栏。页面脚本量到真实高度后会立刻报一次，覆盖这个值。
-const BAR_H: f64 = 52.0;
-/// 高度上下限：小于它窗口就点不中，大于它一定超出任何工作区
+const BAR_H: f64 = 56.0;
+/// 尺寸上下限：小于它窗口就点不中，大于它一定超出任何工作区
+const MIN_W: f64 = 64.0;
+const MAX_W: f64 = 900.0;
 const MIN_H: f64 = 40.0;
 const MAX_H: f64 = 900.0;
 /// 拖动结束后这么久窗口坐标不再变化就算「松手了」，把落点写回设置
@@ -120,7 +122,7 @@ fn main() {
         .with_title("鹊楼")
         .with_decorations(false)
         .with_resizable(false)
-        .with_always_on_top(true)
+        .with_always_on_top(cfg.always_on_top)
         .with_transparent(true)
         // 先藏起来：摆好位置再显示，免得用户看到窗口从屏幕中间跳过去
         .with_visible(false)
@@ -139,14 +141,15 @@ fn main() {
         }
     };
 
-    // 页面报上来的高度：窗口高度以内容为准，设置里的 height 只当初始值
+    // 页面报上来的动态宽高：药丸/悬浮球/侧边条切换与展开收起均由页面量准后上报
+    let dyn_width = Rc::new(Cell::new(width));
     let height = Rc::new(Cell::new(BAR_H));
     // 页面点了拖动 → 记下开始时间；主循环看到它就装观察器。
     // 句柄由 main 建：观察器在事件循环里开，页面只负责写时间。
     let drag_request: Rc<Cell<Option<Instant>>> = Rc::new(Cell::new(None));
     let url = format!("http://127.0.0.1:{port}/hud.html");
     // 变量要活到事件循环结束：WebView 一 drop，窗口里就只剩一片空白
-    let _webview = match build_webview(&window, &height, &url, port, &drag_request) {
+    let _webview = match build_webview(&window, &dyn_width, &height, &url, port, &drag_request) {
         Ok(wv) => wv,
         Err(err) => {
             // WebView2 缺失/被策略禁用时如实退出：插件会落 .failed 标记并在面板里显示原因
@@ -157,7 +160,7 @@ fn main() {
 
     // 显示器清单上报给插件，页面才能渲染「显示器」选择器（>1 块屏时才显示）
     report_displays(port, &window);
-    apply_geometry(&window, &cfg, height.get());
+    apply_geometry(&window, &cfg, dyn_width.get(), height.get());
 
     // 托盘：Esc 隐藏之后还能从这里回来
     let tray = tray::build();
@@ -181,7 +184,7 @@ fn main() {
             Event::MainEventsCleared => {
                 // 首轮：窗口已经 map，这时设位置才算数（Windows 上建窗时的坐标会被忽略）
                 if !geometry_done {
-                    apply_geometry(&window, &cfg, height.get());
+                    apply_geometry(&window, &cfg, dyn_width.get(), height.get());
                     geometry_done = true;
                 }
 
@@ -191,6 +194,14 @@ fn main() {
                     if let Some(t) = &tray {
                         if ev.id == t.toggle {
                             user_hidden = !user_hidden;
+                        } else if ev.id == t.switch_mode {
+                            let next_mode = if cfg.hud_mode == "orb" { "bar" } else { "orb" };
+                            if settings::save_mode(port, next_mode) {
+                                cfg.hud_mode = next_mode.to_string();
+                                let (nw, _) = cfg.size_f();
+                                dyn_width.set(nw);
+                                apply_geometry(&window, &cfg, nw, height.get());
+                            }
                         } else if ev.id == t.panel {
                             open_url::panel(port);
                         } else if ev.id == t.through {
@@ -237,18 +248,35 @@ fn main() {
                     }
 
                     let next = settings::fetch(port);
-                    let changed = next.position != cfg.position
+                    if !next.enabled {
+                        *control_flow = ControlFlow::Exit;
+                        return;
+                    }
+                    if next.always_on_top != cfg.always_on_top {
+                        window.set_always_on_top(next.always_on_top);
+                    }
+                    let mode_changed = next.hud_mode != cfg.hud_mode;
+                    let changed = mode_changed
+                        || next.position != cfg.position
                         || next.notch != cfg.notch
                         || next.auto_shape != cfg.auto_shape
                         || next.width != cfg.width
                         || next.height != cfg.height
-                        // 拖完写回的落点也要认：否则面板里改了 x/y 或换了屏，窗口不动
                         || next.screen != cfg.screen
                         || next.x != cfg.x
                         || next.y != cfg.y;
                     if changed {
                         cfg = next;
-                        apply_geometry(&window, &cfg, height.get());
+                        let target_w = if mode_changed || cfg.auto_shape {
+                            let (nw, _) = cfg.size_f();
+                            dyn_width.set(nw);
+                            nw
+                        } else {
+                            dyn_width.get()
+                        };
+                        apply_geometry(&window, &cfg, target_w, height.get());
+                    } else {
+                        cfg.always_on_top = next.always_on_top;
                     }
                 }
             }
@@ -263,12 +291,14 @@ fn main() {
 /// 参数不合法时打印出来而不是静默丢弃——HUD 上出问题的时候，这行 stderr 是唯一线索。
 fn build_webview(
     window: &Rc<Window>,
+    dyn_width: &Rc<Cell<f64>>,
     height: &Rc<Cell<f64>>,
     url: &str,
     port: u16,
     started: &Rc<Cell<Option<Instant>>>,
 ) -> Result<wry::WebView, wry::Error> {
     let win = Rc::clone(window);
+    let dw = Rc::clone(dyn_width);
     let h = Rc::clone(height);
     let started_ipc = Rc::clone(started);
     WebViewBuilder::new()
@@ -290,10 +320,16 @@ fn build_webview(
                     }
                     started_ipc.set(Some(Instant::now()));
                 }
-                Ipc::Resize(want) => {
-                    h.set(want);
-                    let width = logical_width(&win);
-                    win.set_inner_size(LogicalSize::new(width, want));
+                Ipc::Resize { w, h: want_h } => {
+                    h.set(want_h);
+                    let width = match w {
+                        Some(want_w) => {
+                            dw.set(want_w);
+                            want_w
+                        }
+                        None => logical_width(&win),
+                    };
+                    win.set_inner_size(LogicalSize::new(width, want_h));
                 }
                 Ipc::Open(target) => open_url::open(&target),
                 Ipc::OpenSession(id) => open_url::session(port, &id),
@@ -307,13 +343,10 @@ fn build_webview(
 }
 
 /// 页面发来的一条 IPC 指令（已校验过来源与范围）。
-///
-/// 为什么单独抽出来：WebView 的 ipc 回调里拿不到单测，而这里有三条容易错的边界——
-/// 高度要 clamp、`open` 只许开本机这一个服务、非 JSON 不能当成「未知指令」静默吞掉。
 #[derive(Debug, PartialEq)]
 enum Ipc {
     Drag,
-    Resize(f64),
+    Resize { w: Option<f64>, h: f64 },
     Open(String),
     /// 点会话行：打开完整面板并定位到这条会话（id 由 Rust 侧编码，页面不用管转义）
     OpenSession(String),
@@ -333,12 +366,16 @@ fn parse_ipc(body: &str, port: u16) -> Option<Ipc> {
     Some(match cmd {
         Some("drag") => Ipc::Drag,
         Some("resize") => {
-            let want = msg
+            let want_h = msg
                 .get("h")
                 .and_then(|x| x.as_f64())
                 .unwrap_or(BAR_H)
                 .clamp(MIN_H, MAX_H);
-            Ipc::Resize(want)
+            let want_w = msg
+                .get("w")
+                .and_then(|x| x.as_f64())
+                .map(|x| x.clamp(MIN_W, MAX_W));
+            Ipc::Resize { w: want_w, h: want_h }
         }
         Some("open") if msg.get("id").and_then(|x| x.as_str()).is_some() => {
             Ipc::OpenSession(msg.get("id").and_then(|x| x.as_str()).unwrap_or("").to_string())
@@ -436,8 +473,13 @@ impl DragWatch {
 /// settings::place 求位置。
 ///
 /// 高度用页面报上来的值（height），不吃设置里的 height：窗口高度应当等于内容高度。
-fn apply_geometry(window: &Window, cfg: &settings::Settings, height: f64) {
-    let (w, _) = cfg.size_f();
+fn apply_geometry(window: &Window, cfg: &settings::Settings, dyn_width: f64, height: f64) {
+    let (cfg_w, _) = cfg.size_f();
+    let w = if cfg.hud_mode == "orb" || cfg.hud_mode == "dock" {
+        dyn_width.clamp(MIN_W, MAX_W)
+    } else {
+        cfg_w.clamp(MIN_W, MAX_W)
+    };
     let h = height.clamp(MIN_H, MAX_H);
     let picked = if cfg.screen.is_empty() {
         None
@@ -474,10 +516,9 @@ fn apply_geometry(window: &Window, cfg: &settings::Settings, height: f64) {
             settings::Rect { x: 0.0, y: 0.0, w: 1920.0, h: 1080.0 },
         ),
     };
-    // place() 用的是设置里的尺寸（含高度）；窗口实际高度跟着内容走，
-    // 所以按实际高度重新算一次垂直位置，别让「贴底」的两个坐标对不上。
     let mut probe = cfg.clone();
     probe.height = h.round() as i32;
+    probe.width = w.round() as i32;
     if !probe.auto_shape {
         probe.width = w.round() as i32;
     }
@@ -534,19 +575,22 @@ mod ipc_tests {
 
     #[test]
     fn resize_uses_page_height() {
-        assert_eq!(at(3477, r#"{"cmd":"resize","h":312.4}"#), Ipc::Resize(312.4));
+        assert_eq!(at(3477, r#"{"cmd":"resize","h":312.4}"#), Ipc::Resize { w: None, h: 312.4 });
+        assert_eq!(at(3477, r#"{"cmd":"resize","w":114,"h":114}"#), Ipc::Resize { w: Some(114.0), h: 114.0 });
     }
 
     #[test]
     fn resize_clamps_both_ends() {
-        assert_eq!(at(3477, r#"{"cmd":"resize","h":10}"#), Ipc::Resize(MIN_H));
-        assert_eq!(at(3477, r#"{"cmd":"resize","h":9000}"#), Ipc::Resize(MAX_H));
+        assert_eq!(at(3477, r#"{"cmd":"resize","h":10}"#), Ipc::Resize { w: None, h: MIN_H });
+        assert_eq!(at(3477, r#"{"cmd":"resize","h":9000}"#), Ipc::Resize { w: None, h: MAX_H });
+        assert_eq!(at(3477, r#"{"cmd":"resize","w":10,"h":100}"#), Ipc::Resize { w: Some(super::MIN_W), h: 100.0 });
+        assert_eq!(at(3477, r#"{"cmd":"resize","w":9999,"h":100}"#), Ipc::Resize { w: Some(super::MAX_W), h: 100.0 });
     }
 
     #[test]
     fn resize_falls_back_to_bar_height() {
-        assert_eq!(at(3477, r#"{"cmd":"resize"}"#), Ipc::Resize(BAR_H));
-        assert_eq!(at(3477, r#"{"cmd":"resize","h":"tall"}"#), Ipc::Resize(BAR_H));
+        assert_eq!(at(3477, r#"{"cmd":"resize"}"#), Ipc::Resize { w: None, h: BAR_H });
+        assert_eq!(at(3477, r#"{"cmd":"resize","h":"tall"}"#), Ipc::Resize { w: None, h: BAR_H });
     }
 
     #[test]

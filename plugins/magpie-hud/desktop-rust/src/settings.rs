@@ -10,10 +10,13 @@ use crate::http;
 
 #[derive(Debug, Clone)]
 pub struct Settings {
+    pub enabled: bool,
+    pub hud_mode: String,
     pub position: String,
     pub screen: String,
     pub notch: bool,
     pub auto_shape: bool,
+    pub always_on_top: bool,
     pub width: i32,
     pub height: i32,
     pub x: i32,
@@ -25,10 +28,13 @@ pub struct Settings {
 impl Default for Settings {
     fn default() -> Self {
         Self {
+            enabled: true,
+            hud_mode: "bar".into(),
             position: "top-center".into(),
             screen: String::new(),
             notch: false,
             auto_shape: true,
+            always_on_top: true,
             width: 560,
             height: 160,
             x: 0,
@@ -46,6 +52,10 @@ pub fn fetch(port: u16) -> Settings {
     let Ok(v) = serde_json::from_str::<serde_json::Value>(&body) else {
         return s;
     };
+    s.enabled = v.get("enabled").and_then(|x| x.as_bool()).unwrap_or(true);
+    if let Some(m) = v.get("hudMode").and_then(|x| x.as_str()) {
+        s.hud_mode = m.to_string();
+    }
     if let Some(p) = v.get("position").and_then(|x| x.as_str()) {
         s.position = p.to_string();
     }
@@ -54,6 +64,7 @@ pub fn fetch(port: u16) -> Settings {
     }
     s.notch = v.get("notch").and_then(|x| x.as_bool()).unwrap_or(false);
     s.auto_shape = v.get("autoShape").and_then(|x| x.as_bool()).unwrap_or(true);
+    s.always_on_top = v.get("alwaysOnTop").and_then(|x| x.as_bool()).unwrap_or(true);
     if let Some(w) = v.get("width").and_then(|x| x.as_i64()) {
         s.width = w as i32;
     }
@@ -76,9 +87,20 @@ pub fn fetch(port: u16) -> Settings {
     s
 }
 
+/// 切换形态（药丸 ↔ 悬浮球）写回设置
+pub fn save_mode(port: u16, mode: &str) -> bool {
+    let body = serde_json::json!({ "hudMode": mode }).to_string();
+    crate::http::post(port, "/api/settings", &body)
+}
 
 impl Settings {
     pub fn size(&self) -> (u32, u32) {
+        if self.hud_mode == "orb" {
+            return (114, 114);
+        }
+        if self.hud_mode == "dock" {
+            return (72, 300);
+        }
         if !self.auto_shape && self.width > 0 && self.height > 0 {
             return (self.width as u32, self.height as u32);
         }
@@ -89,7 +111,7 @@ impl Settings {
             return (560, 160);
         }
         if self.position == "left" || self.position == "right" {
-            return (240, 520);
+            return (72, 300);
         }
         (self.width.max(200) as u32, self.height.max(80) as u32)
     }

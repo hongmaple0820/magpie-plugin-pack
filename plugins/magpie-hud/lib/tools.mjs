@@ -6,6 +6,10 @@
 // （M-U2 已实现 Claude + Codex，协议照 agents crate 的 account 读取器）。
 import { listSessions } from "./sessions.mjs";
 import { listQuotas } from "./usage/index.mjs";
+import { tokenUsage } from "./usage/tokens.mjs";
+import { providerQuotas } from "./usage/provider-quotas.mjs";
+import { recommendQuotas } from "./usage/recommendations.mjs";
+import { readSettings, writeSettings, HUD_MODES, POSITIONS, POLARITIES, CURRENCIES } from "./settings.mjs";
 import { createMessaging } from "./messaging.mjs";
 
 const NO_ARGS = { type: "object", properties: {}, additionalProperties: false };
@@ -13,7 +17,7 @@ const NO_ARGS = { type: "object", properties: {}, additionalProperties: false };
 export const AGENTS_TOOLS = {
   list_sessions: {
     description:
-      "List the AI coding agent sessions on this computer that this plugin sees (Claude Code, Codex, DeepSeek Harness and Antigravity): id, client, title, project folder, state (idle or running, from how recently the transcript changed), reachable (Claude: whether its magpie-agents plugin checked in within 20 s; Codex: true, it takes messages through its own queue; others: false with the reason) and self. startFolders says where start_session can open a session for each client. Read-only.",
+      "List the AI coding agent sessions on this computer that this plugin sees across magpie-supported agents (Claude Code, Codex, DeepSeek Harness, Antigravity, Gemini CLI, OpenCode, MiMo Code, Kilo Code, Qwen Code, CodeBuddy, WorkBuddy, WorkBuddy AI, Cline, Roo Code, Qoder, Qoder CN, ZCode, Kimi Code, OpenClaw, Pi, omp, Goose, Hermes, Droid, Copilot CLI, Devin): id, client, title, project folder, state/phase, source honesty metadata, reachable (Claude: plugin check-in within 20 s; Codex: queue delivery; others: read-only) and self. startFolders says where start_session can open a session for each client. Read-only.",
     args: NO_ARGS,
     execute: async () => JSON.stringify(await listSessions(), null, 2),
   },
@@ -80,8 +84,62 @@ export const AGENTS_TOOLS = {
   },
   list_quotas: {
     description:
-      "Read the vendor-side usage quotas for this computer's AI coding agents (Claude Code and Codex now): the current plan's limits, what is used, and what is left. Read-only; lands in milestone M-U2.",
+      "Read usage quotas for both local coding agents (Claude Code, Codex) and all configured magpie providers (from ~/.config/magpie/quotas.json, including inkstone, gemini-code-assist, raccoon, loomy, qoder, etc.): plan limits, usage percentages, remaining balances, and reset times. Read-only.",
     args: NO_ARGS,
     execute: async () => JSON.stringify(await listQuotas(), null, 2),
+  },
+  get_usage_summary: {
+    description:
+      "Summarize local AI usage, estimated spend, cache hit rate & savings, gateway TTFT/error health, top providers/models, and smart quota recommendations for a time window (24h, 7d, 30d, or 90d). Read-only.",
+    args: {
+      type: "object",
+      properties: {
+        period: { type: "string", enum: ["24h", "7d", "30d", "90d"], description: "Time period to aggregate (default 24h)." },
+      },
+      additionalProperties: false,
+    },
+    execute: async (args = {}) => {
+      const period = ["24h", "7d", "30d", "90d"].includes(args?.period) ? args.period : "24h";
+      const usage = tokenUsage(period);
+      const wide = providerQuotas();
+      const recommendations = recommendQuotas({ providers: wide.providers });
+      return JSON.stringify({
+        period,
+        source: usage.source,
+        totals: usage.totals,
+        cost: usage.cost,
+        health: usage.health ?? null,
+        byProvider: usage.byProvider ?? {},
+        topModels: (usage.byModel ?? []).slice(0, 6),
+        recommendations,
+      }, null, 2);
+    },
+  },
+  update_hud_settings: {
+    description:
+      "Read or update Magpie HUD (鹊楼) desktop HUD & cockpit settings: switch HUD mode (bar, orb, dock), screen position, theme (auto, dark, light), opacity, quota polarity (remaining or used), currency (USD or CNY), privacy mode, or active-only filter. Call with empty object to read current settings.",
+    args: {
+      type: "object",
+      properties: {
+        enabled: { type: "boolean", description: "Enable or disable the desktop HUD window." },
+        hudMode: { type: "string", enum: HUD_MODES, description: "HUD layout mode: bar, orb, or dock." },
+        position: { type: "string", enum: POSITIONS, description: "Screen anchor position." },
+        theme: { type: "string", enum: ["auto", "dark", "light"], description: "Color theme." },
+        opacity: { type: "number", minimum: 0.4, maximum: 1, description: "HUD glass background opacity (0.4 to 1)." },
+        notch: { type: "boolean", description: "Flush top notch style in bar mode." },
+        alwaysOnTop: { type: "boolean", description: "Keep desktop HUD above other windows." },
+        quotaPolarity: { type: "string", enum: POLARITIES, description: "Show remaining (default) or used percentage." },
+        currency: { type: "string", enum: CURRENCIES, description: "Display currency: USD or CNY." },
+        privacyMode: { type: "boolean", description: "Blur sensitive costs, accounts, and paths." },
+        onlyActive: { type: "boolean", description: "Show only active/waiting sessions." },
+        showAllProviders: { type: "boolean", description: "Show all providers in quota view." },
+      },
+      additionalProperties: false,
+    },
+    execute: async (args = {}) => {
+      const hasPatch = args && typeof args === "object" && Object.keys(args).length > 0;
+      const next = hasPatch ? writeSettings(args) : readSettings();
+      return JSON.stringify({ updated: hasPatch, settings: next }, null, 2);
+    },
   },
 };

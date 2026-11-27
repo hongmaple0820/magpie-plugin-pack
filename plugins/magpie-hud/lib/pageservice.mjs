@@ -26,12 +26,14 @@
 import { createServer } from "node:http";
 import { burnRate } from "./usage/history.mjs";
 import { annotateProviders, arbitrateQuotas } from "./usage/arbitrate.mjs";
-import { desktopStatus, retryDesktop } from "./desktop.mjs";
+import { recommendQuotas } from "./usage/recommendations.mjs";
+import { controlDesktop, desktopStatus, retryDesktop } from "./desktop.mjs";
 import { readSettings, writeSettings } from "./settings.mjs";
 import { hostTheme } from "./theme.mjs";
+import { readNestHealth } from "./nest-health.mjs";
 import { activity, answerAsk, beat, channelRoot, channelStatus, liveSessions, pendingAsks, promptResult, promptSession } from "./channel.mjs";
 import { install as installDsh, status as dshStatus, uninstall as uninstallDsh } from "./dsh-plugin.mjs";
-import { readFileSync } from "node:fs";
+import { existsSync, readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 
@@ -44,8 +46,8 @@ const SESSIONS_CACHE_MS = 10_000;
 // 没有任何快照时，最多等扫描这么久；超时就先回空快照，别把面板/ HUD 拖死。
 const STATE_WAIT_MS = 1500;
 
-// 静态文件白名单：只认这几个名字，杜绝任何路径拼接。
-// hud.* 是桌面 HUD 窗口加载的紧凑视图（window.ipc → Rust 外壳）。
+// 静态文件白名单：只认显式登记的相对路径，杜绝任何路径穿越。
+// hud.* 与 hud/* 是桌面 HUD 窗口加载的紧凑视图（window.ipc → Rust 外壳）。
 const FILES = {
   "app.html": "text/html; charset=utf-8",
   "app.js": "text/javascript; charset=utf-8",
@@ -55,6 +57,23 @@ const FILES = {
   "hud.js": "text/javascript; charset=utf-8",
   "hud.css": "text/css; charset=utf-8",
   "icon.svg": "image/svg+xml",
+  "shared/tokens.css": "text/css; charset=utf-8",
+  "shared/icons.mjs": "text/javascript; charset=utf-8",
+  "shared/format.mjs": "text/javascript; charset=utf-8",
+  "shared/api.mjs": "text/javascript; charset=utf-8",
+  "shared/components.mjs": "text/javascript; charset=utf-8",
+  "shared/notify.mjs": "text/javascript; charset=utf-8",
+  "app/main.mjs": "text/javascript; charset=utf-8",
+  "app/view-overview.mjs": "text/javascript; charset=utf-8",
+  "app/view-sessions.mjs": "text/javascript; charset=utf-8",
+  "app/view-quotas.mjs": "text/javascript; charset=utf-8",
+  "app/view-usage.mjs": "text/javascript; charset=utf-8",
+  "app/view-messages.mjs": "text/javascript; charset=utf-8",
+  "app/view-settings.mjs": "text/javascript; charset=utf-8",
+  "hud/hud.mjs": "text/javascript; charset=utf-8",
+  "hud/mode-bar.mjs": "text/javascript; charset=utf-8",
+  "hud/mode-orb.mjs": "text/javascript; charset=utf-8",
+  "hud/mode-dock.mjs": "text/javascript; charset=utf-8",
 };
 
 // package.json 的 magpie.page.service：默认端口 + 可搬动的 option 名。
@@ -162,13 +181,22 @@ export function createPageService({ port = 0, engine = null, quotaCacheMs = QUOT
       send(403, "text/plain; charset=utf-8", "this is magpie-hud's page service: wrong host");
       return;
     }
-    // Origin 只许：缺失（导航）、"null"（沙箱帧的 fetch）、或桌面桥的 wails 资源源
-    // （http://wails.localhost —— 页面由 wails 服务时它就是这个源；该主机名只解析到
-    // 本机的 wails 应用，不是外部站点）。其余一律拒。
+    // Origin 只许：缺失（导航）、"null"（沙箱帧）、本机同源（HUD 的 ES module 与 fetch 会带
+    // Origin: http://127.0.0.1:<port>）、或桌面桥的 wails 资源源。其余外部站点一律 403。
     const heads = req.headers.origin;
     const originValue = Array.isArray(heads) ? heads.join(",") : heads;
+    const selfOrigins = new Set([
+      `http://127.0.0.1:${bound}`,
+      `http://localhost:${bound}`,
+      `http://[::1]:${bound}`,
+    ]);
     const wailsOrigin = /^https?:\/\/wails\.localhost(:\d+)?$/;
-    if (originValue != null && originValue !== "null" && !wailsOrigin.test(String(originValue))) {
+    if (
+      originValue != null &&
+      originValue !== "null" &&
+      !selfOrigins.has(String(originValue).toLowerCase()) &&
+      !wailsOrigin.test(String(originValue))
+    ) {
       send(403, "text/plain; charset=utf-8", "this is magpie-hud's page service: only its page asks it");
       return;
     }
@@ -206,9 +234,14 @@ export function createPageService({ port = 0, engine = null, quotaCacheMs = QUOT
     }
     if (FILES[path.slice(1)] && path.startsWith("/")) {
       const name = path.slice(1);
+      const full = join(WEBAPP, ...name.split("/"));
+      if (!existsSync(full)) {
+        send(404, "text/plain; charset=utf-8", "not found");
+        return;
+      }
       // no-store：插件更新后必须立刻生效。否则用户会看到旧界面，
       // 而且「我改了怎么没变」这种问题极难自查。
-      send(200, FILES[name], readFileSync(join(WEBAPP, name)), { "Cache-Control": "no-store" });
+      send(200, FILES[name], readFileSync(full), { "Cache-Control": "no-store" });
       return;
     }
     // 面板发消息：body 是 {to, text, replyTo}，human 旗标由服务端定死
@@ -314,11 +347,19 @@ export function createPageService({ port = 0, engine = null, quotaCacheMs = QUOT
       send(200, "application/json; charset=utf-8", JSON.stringify(display ?? { screens: [], current: "", at: null }));
       return;
     }
-    // 桌面 HUD 的存活与失败原因：面板设置页要能回答「HUD 怎么没出来」。
-    // 重试会把 .failed 标记删掉再拉一次，否则用户只能自己去找那个隐藏文件。
+    // 桌面 HUD 的存活与启停控制：支持 { action: "start" | "stop" | "restart" }，
+    // 空 body 兼容旧行为（清 .failed 标记并重启）。
     if (path === "/api/desktop") {
       if (req.method === "POST") {
-        send(200, "application/json; charset=utf-8", JSON.stringify(retryDesktop({ port: server.listening ? server.address().port : port })));
+        (async () => {
+          const body = await readBody(req);
+          const action = typeof body?.value?.action === "string" ? body.value.action : "restart";
+          const boundPort = server.listening ? server.address().port : port;
+          const out = action === "start" || action === "stop"
+            ? controlDesktop({ port: boundPort, action })
+            : retryDesktop({ port: boundPort });
+          send(200, "application/json; charset=utf-8", JSON.stringify(out));
+        })();
         return;
       }
       send(200, "application/json; charset=utf-8", JSON.stringify(desktopStatus()));
@@ -445,6 +486,10 @@ export function createPageService({ port = 0, engine = null, quotaCacheMs = QUOT
       send(204, null, null);
       return;
     }
+    if (path === "/api/nest-health") {
+      send(200, "application/json; charset=utf-8", JSON.stringify({ at: Date.now(), ...readNestHealth() }));
+      return;
+    }
     if (path === "/api/state") {
       (async () => {
         if (!engine) {
@@ -466,6 +511,7 @@ export function createPageService({ port = 0, engine = null, quotaCacheMs = QUOT
             refreshing: !!sessionsInflight,
             sessions,
             messages: [...log.messages].reverse(),
+            nestHealth: readNestHealth(),
           }));
         } catch (error) {
           send(500, "application/json; charset=utf-8", JSON.stringify({ error: String(error?.message ?? error) }));
@@ -500,6 +546,38 @@ export function createPageService({ port = 0, engine = null, quotaCacheMs = QUOT
             };
           }
           send(200, "application/json; charset=utf-8", JSON.stringify({ at: quotaCache.at, ...quotaCache.value }));
+        } catch (error) {
+          send(500, "application/json; charset=utf-8", JSON.stringify({ error: String(error?.message ?? error) }));
+        }
+      })();
+      return;
+    }
+    // 智能额度防爆与备用渠道建议
+    if (path === "/api/recommendations") {
+      (async () => {
+        if (!engine) {
+          send(200, "application/json; charset=utf-8", JSON.stringify({ at: Date.now(), requires: "engine" }));
+          return;
+        }
+        try {
+          if (!quotaCache || Date.now() - quotaCache.at > quotaCacheMs) {
+            const own = await engine.listQuotas().catch(() => ({ clients: [] }));
+            const wide = typeof engine.providerQuotas === "function" ? engine.providerQuotas() : null;
+            const at = Date.now();
+            const arbitration = arbitrateQuotas({ clients: own?.clients, providers: wide?.providers, at });
+            quotaCache = {
+              at,
+              value: {
+                ...own,
+                providers: annotateProviders(wide?.providers ?? [], arbitration.windows),
+                providerTotals: wide?.totals ?? null,
+                providerAt: wide?.at ?? null,
+                windows: arbitration.windows,
+                arbitration: { sources: arbitration.sources, conflicts: arbitration.conflicts },
+              },
+            };
+          }
+          send(200, "application/json; charset=utf-8", JSON.stringify({ at: Date.now(), ...recommendQuotas(quotaCache.value) }));
         } catch (error) {
           send(500, "application/json; charset=utf-8", JSON.stringify({ error: String(error?.message ?? error) }));
         }

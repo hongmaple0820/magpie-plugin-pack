@@ -25,13 +25,13 @@ import { isAbsolute, join } from "node:path";
 import { homedir } from "node:os";
 import { agentsRoot, atomicWriteJson } from "../delivery/claude.mjs";
 import { ledgerRows } from "./ledger.mjs";
+import { hasZstd, zstdDecompress } from "../zstd.mjs";
 
-const zstd = await import("fzstd").then((m) => m.decompress, () => null);
 const HOUR = 3_600_000;
 // 单个转录超过这个（压缩后）就跳过：34 秒的解压换一次性统计不值，宁可报 partial。
 const MAX_BYTES = Number(process.env.MAGPIE_HUD_TOKEN_MAX_BYTES || 2 * 1024 * 1024);
 
-export const PERIODS = { "24h": 24 * HOUR, "7d": 7 * 24 * HOUR, "30d": 30 * 24 * HOUR };
+export const PERIODS = { "24h": 24 * HOUR, "7d": 7 * 24 * HOUR, "30d": 30 * 24 * HOUR, "90d": 90 * 24 * HOUR };
 
 function homeDir() {
   return process.env.MAGPIE_AGENTS_HOME || homedir();
@@ -64,8 +64,8 @@ function saveCache() {
 function readText(file) {
   const raw = readFileSync(file);
   if (!/\.zst|\.zstd$/.test(file)) return raw.toString("utf8");
-  if (!zstd) return "";
-  try { return new TextDecoder().decode(zstd(new Uint8Array(raw))); } catch { return ""; }
+  if (!hasZstd) return "";
+  try { return new TextDecoder().decode(zstdDecompress(new Uint8Array(raw))); } catch { return ""; }
 }
 
 const num = (v) => (typeof v === "number" && Number.isFinite(v) ? v : 0);
@@ -214,6 +214,20 @@ function aggregate(period, files) {
 
 // 从 magpie 的请求账簿聚合：快（纯 JSONL）、准（上游回报的 token）、能算钱。
 // 只覆盖经 magpie 的流量；调用方用 rows.length 判断要不要回落到转录。
+function percentile(sorted, p) {
+  if (!sorted.length) return null;
+  const idx = Math.min(sorted.length - 1, Math.max(0, Math.ceil(sorted.length * p) - 1));
+  return Math.round(sorted[idx]);
+}
+
+function dayKey(ms) {
+  const d = new Date(ms);
+  const y = d.getFullYear();
+  const m = String(d.getMonth() + 1).padStart(2, "0");
+  const day = String(d.getDate()).padStart(2, "0");
+  return `${y}-${m}-${day}`;
+}
+
 function fromLedger(period) {
   const span = PERIODS[period] ?? PERIODS["24h"];
   const now = Date.now();
@@ -223,12 +237,20 @@ function fromLedger(period) {
   const fromBucket = Math.floor(from / bucketMs) * bucketMs;
 
   const buckets = new Map();
+  const dailyMap = new Map();
   const byClient = Object.create(null);
   const byModel = new Map();
   const byProvider = Object.create(null);
-  const totals = { in: 0, out: 0, cacheRead: 0, total: 0, events: 0 };
+  const providerTtft = new Map();
+  const totals = { in: 0, out: 0, cacheRead: 0, cacheWrite: 0, total: 0, events: 0 };
   let cost = 0;
+  let cacheSavedUsd = 0;
   let internal = 0;
+  const ttfts = [];
+  let msSum = 0;
+  let msCount = 0;
+  let statusCount = 0;
+  let errorCount = 0;
   // 三档质量各自一个桶：将来接上带金额的源，面板就能把「上游的账」与
   // 「本地按快照折算」分栏显示，不相加（§4.3）。
   const costQuality = { exact: 0, backfilled: 0, approximate: 0, unknown: 0 };
@@ -242,25 +264,56 @@ function fromLedger(period) {
     const row = buckets.get(b);
     row.in += r.in; row.out += r.out; row.cacheRead += r.cacheRead;
 
-    const cl = byClient[r.agent] ?? (byClient[r.agent] = { in: 0, out: 0, cacheRead: 0, total: 0, cost: 0, requests: 0 });
-    cl.in += r.in; cl.out += r.out; cl.cacheRead += r.cacheRead; cl.total += r.in + r.out; cl.requests++;
+    const dk = dayKey(r.at);
+    const drow = dailyMap.get(dk) ?? (dailyMap.set(dk, { day: dk, in: 0, out: 0, cacheRead: 0, total: 0, cost: 0, requests: 0 }), dailyMap.get(dk));
+    drow.in += r.in; drow.out += r.out; drow.cacheRead += r.cacheRead; drow.total += r.in + r.out; drow.requests++;
+    if (r.cost != null) drow.cost += r.cost;
+
+    const cl = byClient[r.agent] ?? (byClient[r.agent] = { in: 0, out: 0, cacheRead: 0, cacheWrite: 0, total: 0, cost: 0, requests: 0 });
+    cl.in += r.in; cl.out += r.out; cl.cacheRead += r.cacheRead; cl.cacheWrite += r.cacheWrite ?? 0; cl.total += r.in + r.out; cl.requests++;
     if (r.cost != null) cl.cost += r.cost;
 
     const key = r.model;
-    const m = byModel.get(key) ?? (byModel.set(key, { model: key, client: r.agent, provider: r.provider, in: 0, out: 0, cost: 0 }), byModel.get(key));
-    m.in += r.in; m.out += r.out;
+    const m = byModel.get(key) ?? (byModel.set(key, { model: key, client: r.agent, provider: r.provider, in: 0, out: 0, cacheRead: 0, cost: 0, requests: 0 }), byModel.get(key));
+    m.in += r.in; m.out += r.out; m.cacheRead += r.cacheRead; m.requests++;
     if (r.cost != null) m.cost += r.cost;
 
     const pk = r.provider || "unknown";
-    const pv = byProvider[pk] ?? (byProvider[pk] = { provider: pk, in: 0, out: 0, cacheRead: 0, total: 0, requests: 0, cost: 0 });
-    pv.in += r.in; pv.out += r.out; pv.cacheRead += r.cacheRead; pv.total += r.in + r.out; pv.requests++;
+    const pv = byProvider[pk] ?? (byProvider[pk] = { provider: pk, in: 0, out: 0, cacheRead: 0, cacheWrite: 0, total: 0, requests: 0, cost: 0, errors: 0, statusSamples: 0 });
+    pv.in += r.in; pv.out += r.out; pv.cacheRead += r.cacheRead; pv.cacheWrite += r.cacheWrite ?? 0; pv.total += r.in + r.out; pv.requests++;
     if (r.cost != null) pv.cost += r.cost;
+    if (r.status != null) {
+      statusCount++;
+      pv.statusSamples++;
+      if (r.status >= 400) { errorCount++; pv.errors++; }
+    }
+    if (r.ttftMs != null && r.ttftMs > 0) {
+      ttfts.push(r.ttftMs);
+      let arr = providerTtft.get(pk);
+      if (!arr) providerTtft.set(pk, (arr = []));
+      arr.push(r.ttftMs);
+    }
+    if (r.ms != null && r.ms > 0) { msSum += r.ms; msCount++; }
 
-    totals.in += r.in; totals.out += r.out; totals.cacheRead += r.cacheRead;
+    totals.in += r.in; totals.out += r.out; totals.cacheRead += r.cacheRead; totals.cacheWrite += r.cacheWrite ?? 0;
     totals.total += r.in + r.out; totals.events++;
     if (r.cost != null) cost += r.cost;
+    if (r.cacheSavedUsd > 0) cacheSavedUsd += r.cacheSavedUsd;
     if (r.costQuality in costQuality) costQuality[r.costQuality]++;
   }
+
+  for (const [pk, pv] of Object.entries(byProvider)) {
+    const arr = providerTtft.get(pk) ?? [];
+    pv.avgTtftMs = arr.length ? Math.round(arr.reduce((a, b) => a + b, 0) / arr.length) : null;
+    pv.errorRate = pv.statusSamples > 0 ? pv.errors / pv.statusSamples : null;
+    const denom = pv.in + pv.cacheRead;
+    pv.cacheHitRate = denom > 0 ? pv.cacheRead / denom : null;
+    delete pv.statusSamples;
+  }
+
+  ttfts.sort((a, b) => a - b);
+  const cacheDenom = totals.in + totals.cacheRead;
+  totals.cacheHitRate = cacheDenom > 0 ? totals.cacheRead / cacheDenom : null;
 
   const list = [];
   for (let at = fromBucket; at <= now; at += bucketMs) list.push(buckets.get(at) ?? { at, in: 0, out: 0, cacheRead: 0 });
@@ -268,10 +321,19 @@ function fromLedger(period) {
   return {
     period, from, to: now, bucketMs,
     buckets: list,
+    daily: [...dailyMap.values()].sort((a, b) => a.day.localeCompare(b.day)),
     byClient,
-    byModel: [...byModel.values()].sort((a, b) => b.in + b.out - (a.in + a.out)).slice(0, 8),
+    byModel: [...byModel.values()].sort((a, b) => b.in + b.out - (a.in + a.out)).slice(0, 12),
     totals,
     byProvider,
+    health: {
+      requests: totals.events,
+      errors: errorCount,
+      errorRate: statusCount > 0 ? errorCount / statusCount : null,
+      avgTtftMs: ttfts.length ? Math.round(ttfts.reduce((a, b) => a + b, 0) / ttfts.length) : null,
+      p95TtftMs: percentile(ttfts, 0.95),
+      avgMs: msCount > 0 ? Math.round(msSum / msCount) : null,
+    },
     internal,
     source: "ledger",
     ledger: path,
@@ -279,7 +341,16 @@ function fromLedger(period) {
     parsed: rows.length,
     total: rows.length,
     skipped: 0,
-    cost: { usd: cost, priced, unpriced, unpricedModels, currency: "USD", quality: costQuality, basis: "价格快照（按事件时刻生效）；models.dev 每百万 token 单价" },
+    cost: {
+      usd: cost,
+      cacheSavedUsd,
+      priced,
+      unpriced,
+      unpricedModels,
+      currency: "USD",
+      quality: costQuality,
+      basis: "价格快照（按事件时刻生效）；models.dev 每百万 token 单价",
+    },
   };
 }
 

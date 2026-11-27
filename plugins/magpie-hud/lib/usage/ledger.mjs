@@ -12,11 +12,11 @@
 import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { homedir } from "node:os";
-import { bootstrapFromModels, costOf as snapshotCost, snapshots } from "./pricing.mjs";
+import { bootstrapFromModels, cacheSavedOf, costOf as snapshotCost, snapshots } from "./pricing.mjs";
 
 const HOUR = 3_600_000;
 
-export const PERIODS = { "24h": 24 * HOUR, "7d": 7 * 24 * HOUR, "30d": 30 * 24 * HOUR };
+export const PERIODS = { "24h": 24 * HOUR, "7d": 7 * 24 * HOUR, "30d": 30 * 24 * HOUR, "90d": 90 * 24 * HOUR };
 
 function homeDir() {
   return process.env.MAGPIE_AGENTS_HOME || homedir();
@@ -75,12 +75,16 @@ export function ledgerRows(fromMs) {
       { model: j.model, served: j.served, in: j.in, out: j.out, cacheRead: j.cache_read, cacheWrite: j.cache_write, amount: j.amount },
       at,
     );
+    const cacheSavedUsd = cacheSavedOf({ model: j.model, served: j.served, cacheRead: j.cache_read }, at);
     const cost = pricedRow.usd;
     if (cost == null) {
       unpriced++;
       const name = j.served ?? j.model ?? "unknown";
       miss.set(name, (miss.get(name) ?? 0) + 1);
     } else priced++;
+    const ms = typeof j.ms === "number" && Number.isFinite(j.ms) && j.ms >= 0 ? j.ms : null;
+    const ttftMs = typeof j.ttft_ms === "number" && Number.isFinite(j.ttft_ms) && j.ttft_ms >= 0 ? j.ttft_ms : null;
+    const status = typeof j.status === "number" && Number.isFinite(j.status) ? j.status : null;
     rows.push({
       at,
       agent: j.agent ?? "unknown",
@@ -89,7 +93,12 @@ export function ledgerRows(fromMs) {
       in: j.in ?? 0,
       out: j.out ?? 0,
       cacheRead: j.cache_read ?? 0,
+      cacheWrite: j.cache_write ?? 0,
+      ms,
+      ttftMs,
+      status,
       cost,
+      cacheSavedUsd,
       costQuality: pricedRow.quality,
       costSnapshot: pricedRow.snapshotEffectiveFrom,
     });

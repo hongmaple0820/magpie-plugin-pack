@@ -1,96 +1,52 @@
 <!doctype html>
-<html lang="zh">
+<html lang="zh" data-theme="dark">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>鹊楼</title>
-<link rel="stylesheet" href="app.css">
+<title>鹊楼 · AI 指挥台</title>
+<link rel="icon" href="/icon.svg" type="image/svg+xml">
+<link rel="stylesheet" href="/shared/tokens.css">
+<link rel="stylesheet" href="/app.css">
 </head>
 <body>
-
-<header class="top">
-  <div class="brand">
-    <span class="pulse" id="pulse" aria-hidden="true"></span>
-    <h1>鹊楼</h1>
-  </div>
-  <div class="meta">
-    <span id="busy" class="chip"></span>
-    <span id="updated" class="muted"></span>
-  </div>
-</header>
-
-<div id="banner" class="banner" hidden></div>
-
-<!-- 四块瓦片：一眼看完全局 -->
-<div id="tiles" class="tiles" role="list">
-  <div class="tile plain" aria-hidden="true"><div class="k">最紧额度</div><div class="skel" style="width:60%"></div></div>
-  <div class="tile plain" aria-hidden="true"><div class="k">24h 花费</div><div class="skel" style="width:45%"></div></div>
-  <div class="tile plain" aria-hidden="true"><div class="k">在跑</div><div class="skel" style="width:30%"></div></div>
-  <div class="tile plain" aria-hidden="true"><div class="k">等你</div><div class="skel" style="width:30%"></div></div>
-</div>
-
-<!-- 宽屏两栏：左「烧得怎么样」，右「谁在等我」；窄屏自动单列 -->
-<div class="grid">
-  <div class="col col-a">
-    <section class="sec" data-sec="quotas">
-      <div class="sec-head"><h2>额度</h2><span class="hint" id="quota-hint"></span></div>
-      <div id="quota-cards" class="cards"></div>
-    </section>
-    <section class="sec" data-sec="tokens">
-      <div class="sec-head">
-        <h2>用量</h2>
-        <div class="tabs" id="token-tabs" role="tablist">
-          <button type="button" class="tab on" data-period="24h" role="tab" aria-selected="true">24h</button>
-          <button type="button" class="tab" data-period="7d" role="tab" aria-selected="false">7d</button>
-          <button type="button" class="tab" data-period="30d" role="tab" aria-selected="false">30d</button>
-        </div>
-        <span class="hint" id="token-hint"></span>
+<div id="shell" class="shell">
+  <aside id="sidebar" class="sidebar" aria-label="导航">
+    <div class="sb-brand">
+      <span class="sb-logo" id="sb-logo" aria-hidden="true"></span>
+      <div class="sb-title">
+        <strong>鹊楼</strong>
+        <span id="sb-status" class="sb-sub">连接中…</span>
       </div>
-      <div id="token-chart" class="chart"></div>
-    </section>
-    <section class="sec" data-sec="providers">
-      <div class="sec-head"><h2>按 provider</h2><span class="hint" id="provider-hint"></span></div>
-      <div id="by-provider" class="providers"></div>
-    </section>
-  </div>
-  <div class="col col-b">
-    <section class="sec" data-sec="asks">
-      <div class="sec-head"><h2>待你处理</h2><span class="hint" id="ask-hint"></span></div>
-      <div id="ask-list" class="asks"></div>
-    </section>
-    <section class="sec" data-sec="sessions">
-      <div class="sec-head"><h2>会话</h2><span class="hint" id="session-hint"></span></div>
-      <div id="session-search" class="search"></div>
-      <div id="session-list" class="rows"></div>
-      <div id="session-pager" class="pager"></div>
-    </section>
-    <section class="sec" data-sec="journal">
-      <div class="sec-head"><h2>消息</h2><span class="hint" id="journal-hint"></span></div>
-      <div id="journal-list" class="rows"></div>
-    </section>
-  </div>
+    </div>
+    <nav id="sb-nav" class="sb-nav"></nav>
+    <div class="sb-foot">
+      <div class="sb-tools">
+        <button type="button" id="btn-privacy" class="sb-icon-btn" title="隐私脱敏开关"></button>
+        <button type="button" id="btn-currency" class="sb-icon-btn" title="切换美元/人民币">$</button>
+        <button type="button" id="btn-polarity" class="sb-icon-btn" title="切换剩余/已用">剩</button>
+        <button type="button" id="btn-refresh" class="sb-icon-btn" title="立即刷新"></button>
+      </div>
+      <div class="sb-meta">
+        <span id="sb-updated" class="tabular">—</span>
+      </div>
+    </div>
+  </aside>
+
+  <main class="main">
+    <header id="topbar" class="topbar">
+      <div class="tb-left">
+        <h1 id="view-title">总览</h1>
+        <span id="view-sub" class="tb-sub"></span>
+      </div>
+      <div id="view-actions" class="tb-right"></div>
+    </header>
+    <div id="banner" class="banner" hidden></div>
+    <div id="view-body" class="view-body"></div>
+  </main>
 </div>
 
-<section class="sec" data-sec="settings">
-  <div class="sec-head"><h2>桌面 HUD 设置</h2><span class="hint" id="settings-hint">改完即时生效</span></div>
-  <div id="settings" class="settings"></div>
-</section>
+<div id="toasts" class="toasts" aria-live="polite"></div>
 
-<!-- HUD 视图（桌面桥 ?hud=1）：一屏看完全局，双击标题在紧凑/完整之间切换 -->
-<div id="hud">
-  <div class="hud-head">
-    <span class="pulse" id="hud-pulse" aria-hidden="true"></span>
-    <b>鹊楼</b>
-    <span id="hud-busy" class="hud-chip"></span>
-    <button type="button" id="hud-full" class="hud-btn" title="打开完整面板">⤢</button>
-  </div>
-  <div id="hud-rings" class="hud-rings"></div>
-  <div id="hud-stats" class="hud-stats"></div>
-  <div id="hud-line" class="hud-line"></div>
-</div>
-
-<div id="toasts" aria-live="polite"></div>
-
-<script type="module" src="app.js"></script>
+<script type="module" src="/app.js"></script>
 </body>
 </html>

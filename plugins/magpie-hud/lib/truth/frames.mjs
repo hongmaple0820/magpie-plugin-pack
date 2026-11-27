@@ -14,9 +14,9 @@
 //
 // 本模块只读字节，不判断业务含义（那是 lib/truth/fold.mjs 的事）。
 import { closeSync, fstatSync, openSync, readSync } from "node:fs";
-import { decompress, Decompress } from "fzstd";
+import { decodeZstdStream, MAGIC } from "../zstd.mjs";
 
-export const MAGIC = Uint8Array.from([0x28, 0xb5, 0x2f, 0xfd]);
+export { MAGIC };
 
 export function isZstd(name) {
   return name.endsWith(".zstd");
@@ -35,17 +35,7 @@ export function frameCandidates(buf) {
 
 // 从 offset 开始流式解码：出错时保留已经解出的前缀（one-shot decompress 会整块丢失）。
 export function decodeFrom(raw, offset = 0) {
-  let text = "";
-  let error = null;
-  const dec = new Decompress((chunk) => {
-    text += Buffer.from(chunk).toString("utf8");
-  });
-  try {
-    dec.push(raw.subarray(offset));
-  } catch (e) {
-    error = String(e?.message ?? e);
-  }
-  return { text, error };
+  return decodeZstdStream(raw, offset);
 }
 
 // 行 → 事件。返回 {events, badLines, carry}：carry 是最后一段没有换行结尾的
@@ -357,19 +347,7 @@ export function readAll(file) {
     const parsed = parseLines(raw.toString("utf8"));
     return { ...parsed, bytes: raw.length, error: null };
   }
-  let text = "";
-  let error = null;
-  const dec = new Decompress((chunk) => {
-    text += Buffer.from(chunk).toString("utf8");
-  });
-  const CHUNK = 256 * 1024;
-  try {
-    for (let i = 0; i < raw.length; i += CHUNK) {
-      dec.push(new Uint8Array(raw.subarray(i, Math.min(raw.length, i + CHUNK))));
-    }
-  } catch (e) {
-    error = String(e?.message ?? e);
-  }
+  const { text, error } = decodeZstdStream(raw, 0);
   const parsed = parseLines(text);
   return { ...parsed, bytes: raw.length, error };
 }
