@@ -1,13 +1,17 @@
 {
   "name": "magpie-plugin-pack",
-  "version": "0.2.0",
+  "version": "0.3.1",
   "private": true,
-  "description": "Two magpie plugins: magpie-nest — 27 web-session AI channels in one install; magpie-hud — a desktop HUD for the local AI coding agents (panel + five MCP tools).",
+  "description": "Two magpie plugins: magpie-nest — 27 web-session AI channels in one install; magpie-hud — a desktop HUD for local AI coding agents (105+ host-aligned agents, 27 session scanners, panel + seven MCP tools).",
   "license": "MIT",
   "workspaces": [
     "plugins/*"
   ],
   "scripts": {
-    "test": "node scripts/test-all.mjs"
+    "test": "node scripts/test-all.mjs",
+    "pack:nest": "npm pack --workspace=plugins/magpie-nest",
+    "pack:hud": "npm pack --workspace=plugins/magpie-hud",
+    "publish:nest": "npm publish --workspace=plugins/magpie-nest",
+    "publish:hud": "npm publish --workspace=plugins/magpie-hud"
   }
 }

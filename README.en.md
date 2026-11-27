@@ -26,21 +26,32 @@ Everything lives in [plugins/magpie-nest](./plugins/magpie-nest). Each channel's
 | Provider id | Channel | Sign-in |
 | --- | --- | --- |
 | `inkstone` | Shusheng Inkstone (Discovery): Orbit Agent + TokenPlan API, credit usage | Windows desktop client import (one click, no browser), or web SSO |
-| `lobsterai` | Youdao LobsterAI: 18 models, SSE-only endpoints, daily check-in | Browser login + paste redirect URL |
-| `zai-web` | Z.ai web: GLM-5.3 / 5.2 / 5.1 / 5, OpenAI-compatible passthrough | Paste web token (eyJ…) |
+| `lobsterai` | Youdao LobsterAI: 18 models, SSE-only endpoints, daily check-in | One-click loopback OAuth (recommended), or paste redirect URL / token |
+| `zai-web` | Z.ai web: GLM-5.3 / 5.2 / 5.1 / 5, OpenAI-compatible passthrough | One-click browser login (recommended), or paste web token |
 | `opencode-free` | OpenCode free anonymous pool: 9 models, no account | One click, no input |
-| `glm` | Zhipu ChatGLM web: signed requests + cumulative shard stream | Paste `chatglm_refresh_token` |
-| `qwen-ai` | Qwen AI web (chat.qwen.ai): 10 models, session-then-message protocol | Paste web token |
-| `perplexity` | Perplexity web: 11 models, SSE differential patch stream | Paste session cookie |
-| `kimi-web` | Kimi web: K3 / K2.7-Code / K2.6 / K2.5, gRPC-Web framing | Paste access token |
-| `qwen-web` | Tongyi Qianwen web: 9 Qwen3 models | Paste `tongyi_sso_ticket` |
-| `doubao` | Doubao web: samantha completion stream | Paste `sessionid` |
-| `loomy` | iFlytek Loomy: 8 models, OpenAI-compatible | Paste session token |
-| `gemini-code-assist` | Gemini Code Assist: v1internal envelope, 4 tiers | Paste full Google credential JSON |
-| `raccoon` | SenseTime Raccoon Work: 6 models, OpenAI-compatible + org code | Paste web access token |
+| `glm` | Zhipu ChatGLM web: signed requests + cumulative shard stream + tool bridge | One-click browser login (recommended), or paste `chatglm_refresh_token` |
+| `qwen-ai` | Qwen AI web (chat.qwen.ai): 10 models, session-then-message + tool bridge | One-click browser login (recommended), or paste web token |
+| `perplexity` | Perplexity web: 11 models, SSE differential patch stream | One-click browser login (recommended), or paste session cookie |
+| `kimi-web` | Kimi web: K3 / K2.7-Code / K2.6 / K2.5, gRPC-Web framing + tool bridge | One-click browser login (recommended), or paste access token |
+| `qwen-web` | Tongyi Qianwen web: 9 Qwen3 models, full multi-turn memory + tool bridge | One-click browser login (recommended), or paste cookie / ticket |
+| `doubao` | Doubao web: real-browser `pageStream`/`pageRequest` + multi-turn + tool bridge | One-click browser login (recommended), or paste cookie |
+| `loomy` | iFlytek Loomy: 8 models + dynamic catalog + points quota + daily check-in | SMS verification login (recommended), or paste session token |
+| `gemini-code-assist` | Gemini Code Assist: v1internal native tool calling (`thoughtSignature`) + 5h/7d quota | Google loopback OAuth (recommended), or paste credential JSON |
+| `raccoon` | SenseTime Raccoon Work: dynamic catalog + points balance + auto-refresh | WeChat QR pure-API polling (recommended), browser login, or paste token |
 | `agnes` | Agnes AI text models (image/video not implemented) | Paste API key |
-| `deepseek-web` | DeepSeek web: sha3 PoW (wasm bundled) + per-turn session + patch stream | Paste token or credential JSON |
-| `chatgpt-web` | ChatGPT web (**experimental**): sentinel handshake + local PoW/turnstile + patch stream; may be blocked by TLS fingerprinting | Paste access token or credential JSON |
+| `deepseek-web` | DeepSeek web: sha3 PoW (wasm bundled) + deferred cleanup + tool bridge | One-click browser login (recommended), or paste token / JSON |
+| `chatgpt-web` | ChatGPT web (**experimental**): sentinel + PoW/turnstile + `/f/conversation` + tool bridge | One-click browser login (recommended), or paste token / JSON |
+| `qoder` | Alibaba Qoder **Global** (qoder.com): 17 models, COSY encrypted envelope | Device-code OAuth, or PAT |
+| `qoder-cn` | Alibaba Qoder **China** (qoder.cn): 11 models | Device-code OAuth, or PAT |
+| `trae-global` | ByteDance TRAE **Global** (trae.ai): ~67 models, SOLO protocol + auto-refresh | One-click loopback OAuth (recommended), or paste IDE token |
+| `trae-cn` | ByteDance TRAE **China** (trae.cn): ~88 models, SOLO protocol + auto-refresh | One-click loopback OAuth (recommended), or paste IDE token |
+| `workbuddy-ai` | Tencent WorkBuddy **Global** (workbuddy.ai): 21 models, OpenAI-compatible | One-click OAuth, or paste token |
+| `workbuddy` | Tencent WorkBuddy **China** (workbuddy.cn): 17 models | One-click OAuth, or paste token |
+| `codebuddy` | Tencent CodeBuddy **China** (copilot.tencent.com) | One-click OAuth, or paste token |
+| `autoclaw` | Zhipu AutoClaw **Global** (autoglm.ai): 4 models | One-click OAuth, or paste token |
+| `autoclaw-cn` | Zhipu AutoClaw **China** (zhipuai.cn): 4 models | SMS login, or paste token |
+| `cline` | Cline: OpenAI-compatible, dynamic remote catalog | Device-code OAuth (recommended), or paste `workos:` token |
+| `minimax` | MiniMax Code (China): Anthropic Messages bridge, 4 models | Device-code OAuth |
 
 > ⚠️ All channels are reverse-engineered web protocols, not official APIs: upstream changes can break them at any time, and accounts risk rate limits — don't use a primary account. When a channel id collides with an existing community plugin (`inkstone`/`deepseek-web`/`chatgpt-web`/`qoder`/`qoder-cn`/`trae-cn`/`trae-global`/`workbuddy`/`workbuddy-ai`/`autoclaw`/`autoclaw-cn`), pick the owner with `magpie plugin use <plugin> <id>`; this pack never steals a signed-in account.
 >
@@ -87,8 +98,8 @@ git pull
 
 Two halves sharing one data engine (session scan / journal / quota read):
 
-- **Panel half**: one quota card per client (ring of the fullest window, per-window progress / reset countdown / 24h sparkline / burn rate), 24h/7d/30d usage with real token and **cost** per provider — requests whose model has no price are listed separately as `unpriced` instead of being silently counted; session list (client color tag + state pill, installed agents only by default); message delivery with 15-second reminder cards. Works both as a plugin page and inside magpie's panel slot.
-- **Tool half**: five MCP tools available to any MCP-capable agent — `list_sessions` / `send_message` / `start_session` / `get_message` / `list_quotas`.
+- **Panel half**: full parity with host `magpie` (105+ built-in agent definitions + dynamic sync from `applied.json` / `wsl.json` including WSL instances, plus **27 local session scanners** with strict honesty invariants); quota ring cards across local & host providers (progress, reset countdown, 24h sparkline, burn rate, smart recommendations), 24h/7d/30d/90d usage and cost (`unpriced` separated honestly); message delivery with 15-second reminder cards. Works both as a plugin page and inside magpie's panel slot.
+- **Tool half**: seven MCP tools available to any MCP-capable agent — `list_sessions` / `send_message` / `start_session` / `get_message` / `list_quotas` / `get_usage_summary` / `update_hud_settings`.
 - **Desktop HUD** (Windows): an always-on-top native window spawned as soon as the plugin loads. Default is the **Rust + WebView2 shell with the real page** (`desktop-rust/`, sharing the panel's tokens: a 52px status bar, double-click to expand for running sessions, pending approvals with approve/deny, and totals); the **Go + Win32 GDI** build (`desktop-native/`) is the fallback that needs no WebView2. With neither present the plugin just skips it and the page keeps working.
 - **Answer for you**: approvals and questions live in the agent client's process memory, unreachable from a plugin hook, so a small companion plugin is installed into DSH from the settings page ("Install to DSH", restart to apply) that captures approval / user-question requests and lets you answer from the panel.
 - **Platform boundary**: full functionality on Windows; the macOS / Linux desktop window is not built yet (a stub exits and the plugin skips it) while the page and MCP tools keep working. See [plugins/magpie-hud/README.md](./plugins/magpie-hud/README.md).

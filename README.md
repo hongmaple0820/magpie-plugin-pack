@@ -10,8 +10,8 @@
 
 | 插件 | 是什么 | 安装 |
 | --- | --- | --- |
-| **`magpie-nest`** | 一个合订包，27 家网页版 AI 渠道（`config` / `auth` / `provider`）；入口导出 27 个插件函数，宿主把每个函数当独立插件运行——**一次安装，27 个渠道各自登录、互不影响** | `magpie plugin add <仓库>/plugins/magpie-nest` |
-| **`magpie-hud`** | 本机 AI coding agent 的桌面 HUD：一个插件两半——**面板**（会话、厂商额度、用量花费、消息投递链）+ **五个 MCP 工具**（`list_sessions` / `send_message` / `start_session` / `get_message` / `list_quotas`）；Windows 上装好即拉起常驻桌面窗口 | `magpie plugin add <仓库>/plugins/magpie-hud` |
+| **`magpie-nest`** | 一个合订包，27 家网页版 / IDE AI 渠道（`config` / `auth` / `provider`）；入口导出 27 个插件函数，内置 **Coding-Agent 工具调用桥**、**RiskGuard v2 防封护栏**与 **一键 OAuth / 浏览器登录**——**一次安装，27 个渠道各自登录、互不影响** | `magpie plugin add magpie-nest`（或本地路径 `plugins/magpie-nest`） |
+| **`magpie-hud`** | 本机 AI coding agent 的桌面 HUD：一个插件两半——**面板**（会话、全量厂商额度、用量花费、风控冷却状态、消息投递链）+ **五个 MCP 工具**（`list_sessions` / `send_message` / `start_session` / `get_message` / `list_quotas`）；Windows 装好即拉起常驻桌面窗口 | `magpie plugin add magpie-hud`（或本地路径 `plugins/magpie-hud`） |
 
 多账号、故障切换、额度展示、自动更新都由 magpie 负责。
 
@@ -26,25 +26,25 @@
 | 供应商 id | 渠道 | 登录方式 |
 | --- | --- | --- |
 | `inkstone` | 书生·端砚（Discovery）云端模型：Orbit Agent + TokenPlan API 双通道、墨点用量 | Windows 本机端砚客户端一键导入（无需浏览器、无需任何输入），或网页 SSO |
-| `lobsterai` | 有道 LobsterAI：18 个模型（DeepSeek V4 / Kimi K2.x / Qwen3.x / MiniMax M3 / Doubao Seed 2.x / GLM-5.x）、SSE-only 端点聚合、每日签到带积分 | 浏览器登录 + 粘贴回跳地址（可选手动粘 token） |
-| `zai-web` | Z.ai 网页版：GLM-5.3 / 5.2 / 5.1 / 5，OpenAI 兼容端点直通 | 粘贴网页令牌（eyJ…） |
+| `lobsterai` | 有道 LobsterAI：18 个模型（DeepSeek V4 / Kimi K2.x / Qwen3.x / MiniMax M3 / Doubao Seed 2.x / GLM-5.x）、SSE-only 端点聚合、每日签到带积分 | 一键本地回调 OAuth（推荐），或手动粘贴回跳地址 / Token |
+| `zai-web` | Z.ai 网页版：GLM-5.3 / 5.2 / 5.1 / 5，OpenAI 兼容端点直通 | 浏览器一键登录（推荐），或粘贴网页令牌 |
 | `opencode-free` | OpenCode 免密免费通道：9 个匿名池模型，无需账号与密钥 | 一键启用（无输入） |
-| `glm` | 智谱清言网页版：GLM-5.3 / 5.2 / 5，签名请求 + 累积式分片流 | 粘贴 `chatglm_refresh_token` |
-| `qwen-ai` | Qwen AI 网页版（chat.qwen.ai）：10 个模型，先建会话再发消息的协议 | 粘贴网页令牌 |
-| `perplexity` | Perplexity 网页版：11 个模型（auto/sonar/pplx_pro/GPT-5.4/Claude/Gemini/Grok），SSE 差分补丁流 | 粘贴会话 Cookie |
-| `kimi-web` | Kimi 网页版：K3 / K2.7-Code / K2.6 / K2.5，gRPC-Web 帧封装 | 粘贴访问令牌 |
-| `qwen-web` | 通义千问网页版：9 个 Qwen3 模型，SSE 回合与思考分片 | 粘贴 `tongyi_sso_ticket` |
-| `doubao` | 豆包网页版：samantha 补全流与编号事件协议 | 粘贴 `sessionid` |
-| `loomy` | 讯飞 Loomy：8 个模型，OpenAI 兼容直通，模型名带计费倍率 | 粘贴会话令牌 |
-| `gemini-code-assist` | Gemini Code Assist：v1internal 信封 + antigravity 客户端身份，4 个 tier | 粘贴整份 Google 凭据 JSON |
-| `raccoon` | 商汤 Raccoon Work：6 个模型，OpenAI 兼容 + 组织码 | 粘贴网页访问令牌 |
+| `glm` | 智谱清言网页版：GLM-5.3 / 5.2 / 5，签名请求 + 累积式分片流 + 工具调用桥 | 浏览器一键登录（推荐），或粘贴 `chatglm_refresh_token` |
+| `qwen-ai` | Qwen AI 网页版（chat.qwen.ai）：10 个模型，先建会话再发消息 + 工具调用桥 | 浏览器一键登录（推荐），或粘贴网页令牌 |
+| `perplexity` | Perplexity 网页版：11 个模型（auto/sonar/pplx_pro/GPT-5.4/Claude/Gemini/Grok），SSE 差分补丁流 | 浏览器一键登录（推荐），或粘贴会话 Cookie |
+| `kimi-web` | Kimi 网页版：K3 / K2.7-Code / K2.6 / K2.5，gRPC-Web 帧封装 + 工具调用桥 | 浏览器一键登录（推荐），或粘贴访问令牌 |
+| `qwen-web` | 通义千问网页版：9 个 Qwen3 模型，完整多轮记忆 + 思考分片 + 工具调用桥 | 浏览器一键登录（推荐），或粘贴 Cookie / `tongyi_sso_ticket` |
+| `doubao` | 豆包网页版：真浏览器 `pageStream` / `pageRequest` 通道 + 完整多轮记忆 + 工具调用桥 | 浏览器一键登录（推荐），或粘贴 Cookie |
+| `loomy` | 讯飞 Loomy：8 个模型 + 动态模型目录 + 每日/永久积分额度 + 每日自动签到 | 手机短信验证码登录（推荐），或粘贴会话令牌 |
+| `gemini-code-assist` | Gemini Code Assist：v1internal 原生 Function Calling（含 `thoughtSignature` 续传）+ 5h/7d 额度 | Google OAuth 一键本地回调（推荐），或粘贴凭据 JSON |
+| `raccoon` | 商汤 Raccoon Work：动态模型目录 + 积分余额额度 + 自动续期 | 微信扫码纯 API 轮询（推荐）、浏览器一键登录或粘贴令牌 |
 | `agnes` | Agnes AI 文本模型（图像/视频未实现） | 粘贴 API Key |
-| `deepseek-web` | DeepSeek 网页版：sha3 PoW（wasm 随包）+ 每轮会话 + 补丁流投影 | 粘贴 token 或凭据 JSON |
-| `chatgpt-web` | ChatGPT 网页版（**实验性**）：sentinel 握手 + 本地 PoW/turnstile + 补丁流；可能被 TLS 指纹拦截 | 粘贴 access token 或凭据 JSON |
+| `deepseek-web` | DeepSeek 网页版：sha3 PoW（wasm 随包）+ 延迟会话清理 + 工具调用桥 | 浏览器一键登录（推荐），或粘贴 token / 凭据 JSON |
+| `chatgpt-web` | ChatGPT 网页版（**实验性**）：sentinel 握手 + 本地 PoW/turnstile + `/f/conversation` 协议 + 可选真浏览器通道 + 工具调用桥 | 浏览器一键登录（推荐），或粘贴 access token / 凭据 JSON |
 | `qoder` | 阿里 Qoder **国际版**（qoder.com）：17 个模型，COSY 加密信封 | 设备码 OAuth，或粘贴 PAT |
 | `qoder-cn` | 阿里 Qoder **中国版**（qoder.cn）：11 个模型，模型 key 与国际版不同（`qmodel_*` 族） | 设备码 OAuth，或粘贴 PAT |
-| `trae-global` | 字节 TRAE **国际版**（trae.ai）：账号目录实测 67 个模型，SOLO 协议 | 粘贴 IDE 令牌 + UID / 设备标识 |
-| `trae-cn` | 字节 TRAE **中国版**（trae.cn）：账号目录实测 88 个模型 | 粘贴 IDE 令牌 + UID / 设备标识 |
+| `trae-global` | 字节 TRAE **国际版**（trae.ai）：账号目录实测 67 个模型，SOLO 协议 + 自动续期 | 一键本地回调 OAuth（推荐），或粘贴 IDE 令牌 |
+| `trae-cn` | 字节 TRAE **中国版**（trae.cn）：账号目录实测 88 个模型，SOLO 协议 + 自动续期 | 一键本地回调 OAuth（推荐），或粘贴 IDE 令牌 |
 | `workbuddy-ai` | 腾讯 WorkBuddy **国际版**（workbuddy.ai）：21 个模型，OpenAI 兼容 + UA 分档 | OAuth 一键登录，或粘贴访问令牌 |
 | `workbuddy` | 腾讯 WorkBuddy **中国版**（workbuddy.cn，走 copilot.tencent.com）：17 个模型 | OAuth 一键登录，或粘贴访问令牌 |
 | `codebuddy` | 腾讯 CodeBuddy **中国版**（copilot.tencent.com）：与中国版 WorkBuddy 同协议不同产品 | OAuth 一键登录，或粘贴访问令牌 |
@@ -81,11 +81,12 @@ magpie quota                     # 看墨点余额与 5h/7d 窗口
 magpie plugin                    # 看插件 / 账号 / 模型列表
 ```
 
-### 浏览器一键登录（无需复制粘贴）
+### 浏览器一键登录 & 防风控护栏（v0.3.0）
 
-8 个网页会话渠道支持**弹出浏览器自动抓取令牌**：插件会拉起你本机的 Chrome/Edge（独立配置目录，按渠道分开，所以登录一次会记住会话），你在窗口里正常登录（扫码 / 账号密码 / 手机验证码都行），插件通过 DevTools 协议盯着该渠道的 cookie / localStorage / 请求头，拿到令牌就自动关窗、完成登录。全程不复制粘贴任何东西。
-
-覆盖：`zai-web`、`glm`、`qwen-web`、`qwen-ai`、`kimi-web`、`doubao`、`perplexity`、`raccoon`。每个渠道的「一键登录」都是登录方式里的**第一项**（GUI 默认选中），原来的粘贴方式依然保留作后备。
+- **10 家网页会话渠道支持弹出浏览器自动抓取令牌**：覆盖 `zai-web`、`glm`、`qwen-web`、`qwen-ai`、`kimi-web`、`doubao`、`perplexity`、`raccoon`、`deepseek-web`、`chatgpt-web`。跨平台自动发现 Chrome/Edge（Windows / macOS / Linux），透传代理环境变量（`MAGPIE_NEST_PROXY` / `HTTPS_PROXY`），自动拒收旧过期 JWT、手动关窗立即结束，并从邮箱 / JWT / 指纹派生独立 `accountId` 以支持**同渠道多账号池**。
+- **5 家纯 API 自动化 OAuth / 扫码 / 短信登录**：`gemini-code-assist`、`trae-cn` / `trae-global`、`lobsterai`（本地自动回调），`raccoon`（微信扫码轮询 + 自动续期），`loomy`（HMAC-SHA1 短信验证码 + 额度 + 每日签到）。
+- **Coding-Agent 工具调用桥（`lib/bridge/toolBridge.mjs`）**：让所有网页逆向渠道真正具备 OpenCode / DSH / Claude Code 所需的 `tools` / `tool_calls` 与完整多轮上下文能力；`gemini-code-assist` 原生支持 `functionDeclarations` + `thoughtSignature` 续传。
+- **RiskGuard v2 防封护栏 & 鹊楼联动**：单账号严格串行（`maxConcurrency: 1`）+ 拟人化随机抖动 + HTTP 200/4xx 业务风控与 402 额度耗尽识别 + 指数退避本地熔断（返回 `429 + Retry-After` 触发宿主自动切号），并将脱敏冷却状态同步展示到 `magpie-hud` 桌面悬浮栏。
 
 已验证（2026-11-10，真实账号逐条跑通）：
 
@@ -115,8 +116,8 @@ magpie plugin                    # 看插件 / 账号 / 模型列表
 
 一个插件两半，数据引擎（会话扫描 / journal / 额度读取）共用：
 
-- **面板半**（给人看）：每客户端一张额度环卡（最满窗口百分比 + 每窗口进度/重置倒计时 + 24h 走势 + 烧录率）、24h/7d/30d 用量（输入/输出/token/花费，按 provider 明细），**对不上价的请求单列 `unpriced`，不假装完整**；会话列表（客户端色标 + 状态 pill，默认只列**已装**的 agent）；消息投递与 15 秒提醒卡。插件的「页面」与 magpie 的「面板」两个呈现位都能用。
-- **工具半**（给 agent）：五个 MCP 工具对所有能接 MCP 的 agent 可用——`list_sessions` / `send_message` / `start_session` / `get_message` / `list_quotas`。
+- **面板半**（给人看）：与宿主 `magpie` 全量对齐（静态 105+ agent + 动态同步 `applied.json`/`wsl.json` 含 WSL 变体，**27 类主流 agent 本地会话扫描**，严格遵守 `mtime` 诚实口径）；每客户端/全渠道额度环卡（最满窗口百分比 + 重置倒计时 + 24h 走势 + 烧录率 + 智能切号推荐）、24h/7d/30d/90d 用量花费（**对不上价的请求单列 `unpriced`**）；消息投递与 15 秒提醒卡。插件的「页面」与 magpie 的「面板」两个呈现位都能用。
+- **工具半**（给 agent）：七个 MCP 工具对所有能接 MCP 的 agent 可用——`list_sessions` / `send_message` / `start_session` / `get_message` / `list_quotas` / `get_usage_summary` / `update_hud_settings`。
 - **桌面 HUD**（Windows）：装插件即自动拉起一个常驻桌面的原生窗口。默认 **Rust + WebView2 壳 + 真页面**（`desktop-rust/`，界面和面板共用同一套 token，一条 52px 状态栏，双击展开：在跑会话、待批审批的批准/拒绝、汇总）；**Go + Win32 GDI 手绘版**（`desktop-native/`）作兜底，不依赖 WebView2；两种都缺则静默跳过，页面功能不受影响。
 - 能**替你答**：审批与提问是 agent 客户端进程内存里的事，插件带一小段装进 DSH 的通道插件（设置页「回话通道」一行点「装到 DSH」，重启 DSH 生效），把 approval / user-question 抢过来，等你从面板侧作答。
 - 自述**平台边界**：Windows 全功能；macOS / Linux 的桌面窗口还没做（占位退出，插件自动跳过），页面与 MCP 工具照常可用。详见 [plugins/magpie-hud/README.md](./plugins/magpie-hud/README.md)。
