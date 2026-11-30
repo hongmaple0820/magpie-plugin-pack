@@ -96,7 +96,7 @@ export async function sessionDetail(id, hours = 24, sessionHint = null) {
       notice: session.notice ?? null,
       capabilities: {
         canPrompt: session.client === "dsh",
-        canSend: session.client === "claude" || session.client === "codex",
+        canSend: ["claude", "codex", "opencode", "mimocode", "gemini", "qwen"].includes(session.client),
       },
     },
     messages,

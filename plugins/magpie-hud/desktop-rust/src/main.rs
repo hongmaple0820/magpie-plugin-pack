@@ -133,6 +133,11 @@ fn main() {
         use tao::platform::windows::WindowBuilderExtWindows;
         builder = builder.with_skip_taskbar(true);
     }
+    #[cfg(target_os = "macos")]
+    {
+        use tao::platform::macos::WindowBuilderExtMacOS;
+        builder = builder.with_has_shadow(false);
+    }
     let window: Rc<Window> = match builder.build(&event_loop) {
         Ok(w) => Rc::new(w),
         Err(err) => {
@@ -301,7 +306,7 @@ fn build_webview(
     let dw = Rc::clone(dyn_width);
     let h = Rc::clone(height);
     let started_ipc = Rc::clone(started);
-    WebViewBuilder::new()
+    let builder = WebViewBuilder::new()
         .with_url(url)
         .with_transparent(true)
         .with_background_color((0, 0, 0, 0))
@@ -338,8 +343,18 @@ fn build_webview(
                 Ipc::Log(text) => eprintln!("HUD 页面：{text}"),
                 Ipc::Unknown(other) => eprintln!("未知 IPC 指令：{other:?}"),
             }
-        })
-        .build(&**window)
+        });
+    #[cfg(target_os = "linux")]
+    {
+        use tao::platform::unix::WindowExtUnix;
+        use wry::WebViewBuilderExtUnix;
+        let vbox = window.default_vbox().ok_or_else(|| wry::Error::InitScriptError)?;
+        builder.build_gtk(vbox)
+    }
+    #[cfg(not(target_os = "linux"))]
+    {
+        builder.build(&**window)
+    }
 }
 
 /// 页面发来的一条 IPC 指令（已校验过来源与范围）。

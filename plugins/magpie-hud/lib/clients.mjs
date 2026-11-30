@@ -21,21 +21,32 @@ const mtimeClient = (id, name) => Object.freeze({
   badge: "approx",
 });
 
+const eventsClient = (id, name) => Object.freeze({
+  id,
+  name,
+  stateSource: "events",
+  verified: true,
+  presenceSource: null,
+  badge: "evidence",
+});
+
 export const CLIENTS = Object.freeze({
   // ── 事件真值 / 签到在线客户端 ──────────────────────────────────────────
-  dsh: Object.freeze({ id: "dsh", name: "DSH", stateSource: "events", verified: true, presenceSource: null, badge: "evidence" }),
+  dsh: eventsClient("dsh", "DSH"),
   claude: Object.freeze({ id: "claude", name: "Claude Code", stateSource: "registry", verified: false, presenceSource: "registry", badge: "online" }),
   // codex：v8 起有事件真值（lib/truth/codex-collect.mjs 折叠 task_started/
   // task_complete/工具调用），从 mtime 猜测升级为 events —— phase 可由事件证伪。
-  codex: Object.freeze({ id: "codex", name: "Codex", stateSource: "events", verified: true, presenceSource: null, badge: "evidence" }),
+  codex: eventsClient("codex", "Codex"),
+  // OpenCode / MiMo Code / Gemini CLI / Qwen Code：支持 SQLite message+part 或
+  // 结构化转录尾部事件折叠（lib/truth/extra-truth.mjs）+ 无头 CLI 双向投递。
+  opencode: eventsClient("opencode", "OpenCode"),
+  mimocode: eventsClient("mimocode", "MiMo Code"),
+  gemini: eventsClient("gemini", "Gemini CLI"),
+  qwen: eventsClient("qwen", "Qwen Code"),
 
   // ── 转录文件 / 本地数据库扫描客户端（严格 mtime 口径，不猜 phase） ────
   antigravity: mtimeClient("antigravity", "Antigravity"),
-  gemini: mtimeClient("gemini", "Gemini CLI"),
-  opencode: mtimeClient("opencode", "OpenCode"),
-  mimocode: mtimeClient("mimocode", "MiMo Code"),
   kilo: mtimeClient("kilo", "Kilo Code"),
-  qwen: mtimeClient("qwen", "Qwen Code"),
   codebuddy: mtimeClient("codebuddy", "CodeBuddy"),
   workbuddy: mtimeClient("workbuddy", "WorkBuddy"),
   "workbuddy-ai": mtimeClient("workbuddy-ai", "WorkBuddy AI"),

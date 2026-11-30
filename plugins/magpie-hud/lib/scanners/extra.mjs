@@ -13,6 +13,8 @@
 // 保证 tools/check/honesty.mjs 零违例。
 import { existsSync, readdirSync, readFileSync, statSync } from "node:fs";
 import { basename, join } from "node:path";
+import { foldGeminiSession, foldOpenCodeDbTruth, foldQwenTranscript } from "../truth/extra-truth.mjs";
+import { CLI_AGENT_SPECS, isCliAvailable } from "../delivery/cli-agents.mjs";
 
 const DB_SESSION_LIMIT = 25;
 const sqliteCache = new Map(); // dbPath → { key, rows }
@@ -108,9 +110,22 @@ function dbStatKey(dbFile) {
   };
 }
 
-function makeMtimeEntry(ctx, { client, id, file, title, project, mtimeMs, reason }) {
+function cliReachability(client, fallbackReason) {
+  const spec = CLI_AGENT_SPECS[client];
+  if (!spec) {
+    return { reachable: false, reason: fallbackReason || `${client} 暂未接入消息投递通道（只读监控）。` };
+  }
+  if (isCliAvailable(client)) {
+    return { reachable: true, reason: `${spec.name} CLI 已就绪，支持发消息与继续会话。` };
+  }
+  return { reachable: false, reason: `未在本机 PATH 找到 ${spec.defaultBin} 命令（只读监控）。` };
+}
+
+function makeMtimeEntry(ctx, { client, id, file, title, project, mtimeMs, reason, truth = null }) {
   const cleanProject = typeof project === "string" ? project.trim() : "";
   const folder = cleanProject ? basename(cleanProject.replace(/[\\/]+$/, "")) : "";
+  const statusFields = truth ?? ctx.mtimeRow(mtimeMs || 0, ctx.now);
+  const reach = cliReachability(client, reason);
   return {
     mtimeMs: mtimeMs || 0,
     session: {
@@ -120,9 +135,9 @@ function makeMtimeEntry(ctx, { client, id, file, title, project, mtimeMs, reason
       title: cleanPromptText(title || "", ctx.TITLE_CHARS),
       project: cleanProject,
       folder,
-      ...ctx.mtimeRow(mtimeMs || 0, ctx.now),
-      reachable: false,
-      reason: reason || `${client} 暂未接入消息投递通道（只读监控）。`,
+      ...statusFields,
+      reachable: reach.reachable,
+      reason: reach.reason,
       self: null,
     },
   };
@@ -158,9 +173,10 @@ function scanGemini(ctx) {
               id: j?.sessionId || f.name.replace(/\.json$/i, ""),
               title: cleanPromptText(j?.title || text, ctx.TITLE_CHARS),
               mtimeMs: toMs(j?.lastUpdated || j?.startTime) || st.mtimeMs,
+              truth: foldGeminiSession(j, st.mtimeMs, ctx.now),
             };
           } catch {
-            return { id: f.name.replace(/\.json$/i, ""), title: "", mtimeMs: st.mtimeMs };
+            return { id: f.name.replace(/\.json$/i, ""), title: "", mtimeMs: st.mtimeMs, truth: null };
           }
         });
         const sid = meta?.id || f.name.replace(/\.json$/i, "");
@@ -171,6 +187,7 @@ function scanGemini(ctx) {
           title: meta?.title || "",
           project: projectRoot,
           mtimeMs: meta?.mtimeMs || st.mtimeMs,
+          truth: meta?.truth ?? null,
         }));
       }
     }
@@ -247,7 +264,7 @@ function scanQwen(ctx) {
           }
           if (title && cwd) break;
         }
-        return { title, cwd };
+        return { title, cwd, truth: foldQwenTranscript(p, ctx.now, st.mtimeMs) };
       });
       out.push(makeMtimeEntry(ctx, {
         client: "qwen",
@@ -256,6 +273,7 @@ function scanQwen(ctx) {
         title: meta?.title || "",
         project: meta?.cwd || proj.name,
         mtimeMs: st.mtimeMs,
+        truth: meta?.truth ?? null,
       }));
     }
   }
@@ -596,15 +614,23 @@ async function scanSqliteFamily(ctx) {
               updatedCol ? `${updatedCol} AS updated` : "0 AS updated",
             ].join(", ");
 
+            const hasMsgTable =
+              (client === "opencode" || client === "mimocode") &&
+              Boolean(db.prepare("SELECT name FROM sqlite_master WHERE type='table' AND name='message'").get());
             const rawRows = db.prepare(`SELECT ${sel} FROM ${table} ${whereSql} ${orderSql} LIMIT ${DB_SESSION_LIMIT}`).all();
             rows = rawRows
               .filter((r) => r?.id)
-              .map((r) => ({
-                id: String(r.id),
-                title: cleanPromptText(String(r.title ?? ""), ctx.TITLE_CHARS),
-                cwd: String(r.dir ?? ""),
-                mtimeMs: toMs(r.updated) || st.mtimeMs,
-              }));
+              .map((r) => {
+                const sid = String(r.id);
+                const updatedMs = toMs(r.updated) || st.mtimeMs;
+                return {
+                  id: sid,
+                  title: cleanPromptText(String(r.title ?? ""), ctx.TITLE_CHARS),
+                  cwd: String(r.dir ?? ""),
+                  mtimeMs: updatedMs,
+                  truth: hasMsgTable ? foldOpenCodeDbTruth(db, sid, ctx.now, updatedMs) : null,
+                };
+              });
           }
         }
       } catch {
@@ -623,6 +649,7 @@ async function scanSqliteFamily(ctx) {
         title: r.title,
         project: r.cwd,
         mtimeMs: r.mtimeMs || st.mtimeMs,
+        truth: r.truth ?? null,
       }));
     }
   }

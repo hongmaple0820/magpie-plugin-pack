@@ -23,7 +23,7 @@ export const AGENTS_TOOLS = {
   },
   send_message: {
     description:
-      "Send text to another agent session on this computer (an id from list_sessions). It never interrupts a turn in progress: a Claude Code recipient with the magpie-agents plugin installed takes it as a new turn once it is idle; a Codex recipient takes it through its own queue once it opens the thread. Returns at once with a message id and state queued, or refused with the reason; read the answer later with get_message. Pass reply_to with the id of a message you received to answer it: the reply goes back to its sender. After a number of passes back and forth with no word from the user (10 unless changed), further messages are refused until the user steps in.",
+      "Send text to another agent session on this computer (an id from list_sessions). Supports Claude Code (plugin queue), Codex (app-server queue), and headless CLI delivery for OpenCode, MiMo Code, Gemini CLI, and Qwen Code. Returns at once with a message id and state queued/started, or refused with the reason; read the answer later with get_message. Pass reply_to with the id of a message you received to answer it.",
     args: {
       type: "object",
       properties: {
@@ -47,11 +47,11 @@ export const AGENTS_TOOLS = {
   },
   start_session: {
     description:
-      "Start a new Claude Code or Codex session with text as its first user prompt, and return the new session's id. The folder argument opens it in a project folder that exists on this computer; without one it starts in its own task folder. Counts as one pass, like send_message. Returns a message id with state started; get_message gives the new session's id and its first answer. Besides started it answers state refused with a reason (no text, unknown client, the client's folder does not exist, the per-user message limit is reached) or state uncertain with a reason (the client's command could not be run, or it ran without reporting a job id) — uncertain means the turn may or may not have started, check list_sessions before retrying.",
+      "Start a new session for Claude Code, Codex, OpenCode, MiMo Code, Gemini CLI, or Qwen Code with text as its first user prompt, and return the new session's id. The folder argument opens it in a project folder that exists on this computer; without one it starts in its own task folder. Returns a message id with state started; get_message gives the new session's id and its first answer.",
     args: {
       type: "object",
       properties: {
-        client: { type: "string", description: "Which client to start: claude or codex." },
+        client: { type: "string", description: "Which client to start: claude, codex, opencode, mimocode, gemini, or qwen." },
         folder: { type: "string", description: "Project folder to open the session in (optional)." },
         text: { type: "string", description: "The first prompt for the new session." },
         withoutFolder: { type: "boolean", description: "Start without a folder even when folder is given." },

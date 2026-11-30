@@ -14,6 +14,7 @@ import { join } from "node:path";
 import { homedir } from "node:os";
 import { randomUUID } from "node:crypto";
 import { queueAdd, startThread, wakeThread } from "./delivery/codex.mjs";
+import { isCliAgent, startCliAgent } from "./delivery/cli-agents.mjs";
 import { texts } from "./words.mjs";
 
 const CLAUDE_TIMEOUT_MS = 30_000;
@@ -136,7 +137,7 @@ export async function startSession(args, { caller, limit = 10, count = 1, startF
   if (!text) return { refused: texts.start.noText() };
   if (text.startsWith("/")) return { refused: texts.slash() };
   if (text.length > 1024 * 1024) return { refused: texts.start.noText() };
-  if (client !== "claude" && client !== "codex") {
+  if (client !== "claude" && client !== "codex" && !isCliAgent(client)) {
     return { refused: texts.start.unsupportedClient(client) };
   }
   if (count > limit) {
@@ -168,7 +169,12 @@ export async function startSession(args, { caller, limit = 10, count = 1, startF
   const started =
     client === "claude"
       ? await startClaude(folder, text)
-      : await startCodex(folder, text, title, clientMessageId);
+      : client === "codex"
+        ? await startCodex(folder, text, title, clientMessageId)
+        : (() => {
+            const r = startCliAgent({ client, requestId, folder, text, title });
+            return r.ok ? { sessionId: r.sessionId } : { reason: r.reason };
+          })();
 
   if (started.reason) {
     return {

@@ -39,9 +39,33 @@ pub fn set_click_through(window: &Window, on: bool) -> bool {
     ((after & WS_EX_TRANSPARENT) != 0) == on
 }
 
-#[cfg(not(windows))]
+#[cfg(target_os = "macos")]
+pub fn set_click_through(window: &Window, on: bool) -> bool {
+    use core::ffi::{c_char, c_void};
+    use tao::platform::macos::WindowExtMacOS;
+
+    #[link(name = "objc")]
+    extern "C" {
+        fn sel_registerName(name: *const c_char) -> *const c_void;
+        fn objc_msgSend();
+    }
+
+    let ns_window = window.ns_window();
+    if ns_window.is_null() {
+        return false;
+    }
+    unsafe {
+        let sel = sel_registerName(b"setIgnoresMouseEvents:\0".as_ptr() as *const c_char);
+        let send: extern "C" fn(*mut c_void, *const c_void, i8) =
+            std::mem::transmute(objc_msgSend as *const ());
+        send(ns_window, sel, if on { 1 } else { 0 });
+    }
+    true
+}
+
+#[cfg(all(not(windows), not(target_os = "macos")))]
 pub fn set_click_through(_window: &Window, _on: bool) -> bool {
-    false // X11/Wayland 没有统一的「整窗穿透」开关；HUD 在那边本来也不是主路径
+    false // X11/Wayland 没有统一的「整窗穿透」开关
 }
 
 /// 系统当前是否处于「不该打扰」的状态（全屏 / 演示）。
@@ -110,9 +134,22 @@ pub fn work_area(monitor: &tao::monitor::MonitorHandle) -> Option<(i32, i32, u32
     Some((info.rc_work.left, info.rc_work.top, w as u32, h as u32))
 }
 
-#[cfg(not(windows))]
+#[cfg(target_os = "macos")]
+pub fn work_area(monitor: &tao::monitor::MonitorHandle) -> Option<(i32, i32, u32, u32)> {
+    // macOS 主屏顶部菜单栏约占 25 逻辑像素；按 scale_factor 换算成物理像素扣除。
+    let scale = monitor.scale_factor().max(1.0);
+    let pos = monitor.position();
+    let siz = monitor.size();
+    let menubar_px = (25.0 * scale).round() as i32;
+    if siz.height as i32 <= menubar_px {
+        return None;
+    }
+    Some((pos.x, pos.y + menubar_px, siz.width, siz.height - menubar_px as u32))
+}
+
+#[cfg(all(not(windows), not(target_os = "macos")))]
 pub fn work_area(_monitor: &tao::monitor::MonitorHandle) -> Option<(i32, i32, u32, u32)> {
-    None // X11 没有「工作区」的通用答案，用整屏
+    None // Linux/Wayland 无统一工作区查询，回退到整屏
 }
 
 /// 已经有 HUD 在跑时，把那个窗口提到前面——第二实例自己退出，用户看到的是同一个窗口。
@@ -163,9 +200,34 @@ pub fn claim_single_instance(port: u16) -> bool {
     unsafe { GetLastError() != ERROR_ALREADY_EXISTS }
 }
 
-#[cfg(not(windows))]
+#[cfg(unix)]
+pub fn claim_single_instance(port: u16) -> bool {
+    use std::fs::OpenOptions;
+    use std::os::unix::io::AsRawFd;
+
+    const LOCK_EX: i32 = 2;
+    const LOCK_NB: i32 = 4;
+    extern "C" {
+        fn flock(fd: i32, operation: i32) -> i32;
+    }
+
+    let path = std::env::temp_dir().join(format!("magpie-hud-{port}.lock"));
+    let Ok(file) = OpenOptions::new().create(true).read(true).write(true).open(&path) else {
+        return true; // 打开锁文件失败不拦用户
+    };
+    let rc = unsafe { flock(file.as_raw_fd(), LOCK_EX | LOCK_NB) };
+    if rc == 0 {
+        // 保持文件描述符存活到进程退出，进程崩溃后内核自动释放 flock
+        std::mem::forget(file);
+        true
+    } else {
+        false
+    }
+}
+
+#[cfg(all(not(windows), not(unix)))]
 pub fn claim_single_instance(_port: u16) -> bool {
-    true // TODO: Linux 抽象 socket / macOS flock（后续，先只保证 Windows 不重复起）
+    true
 }
 
 /// 判定逻辑单独抽出来，方便单测（不依赖 Windows）

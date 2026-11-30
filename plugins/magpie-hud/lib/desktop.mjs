@@ -20,14 +20,24 @@ import { fileURLToPath } from "node:url";
 
 const HERE = dirname(fileURLToPath(import.meta.url)); // lib/
 
-export function desktopBinary() {
-  // 优先原生 GDI 版：零 WebView2 依赖，用户机器上不会因为运行时版本而失败。
-  // wails/WebView2 版只作为历史实现保留，不再被自动拉起。
-  // 顺序即优先级：Rust 版（跨平台、几百 KB）→ Go GDI 版（Windows 兜底）
-  for (const [dir, names] of [
-    ["desktop-rust", ["magpie-hud-native.exe", "magpie-hud-native"]],
-    ["desktop-native", ["magpie-hud-native.exe", "magpie-hud-native"]],
-  ]) {
+export function desktopBinary(platform = process.platform, arch = process.arch) {
+  // 严格按当前 OS / 架构选二进制：macOS / Linux 绝不误选 Windows 的 .exe。
+  // 优先平台+架构精准命名（支持同目录共存多平台产物），再回落通用名。
+  const candidates =
+    platform === "win32"
+      ? [
+          ["desktop-rust", [`magpie-hud-native-win32-${arch}.exe`, "magpie-hud-native.exe"]],
+          ["desktop-native", [`magpie-hud-native-win32-${arch}.exe`, "magpie-hud-native.exe"]],
+        ]
+      : platform === "darwin"
+        ? [
+            ["desktop-rust", [`magpie-hud-native-darwin-${arch}`, "magpie-hud-native-darwin", "magpie-hud-native"]],
+          ]
+        : [
+            ["desktop-rust", [`magpie-hud-native-${platform}-${arch}`, `magpie-hud-native-${platform}`, "magpie-hud-native"]],
+          ];
+
+  for (const [dir, names] of candidates) {
     for (const name of names) {
       const p = join(HERE, "..", dir, name);
       if (existsSync(p)) return p;
@@ -84,6 +94,8 @@ export function desktopStatus() {
   const pid = lastLaunch?.pid ?? null;
   return {
     wanted: lastLaunch?.wanted ?? true,
+    platform: process.platform,
+    arch: process.arch,
     binary: bin ? basename(bin) : null,
     started: !!lastLaunch?.started,
     pid,

@@ -15,6 +15,7 @@ import { createHash } from "node:crypto";
 import { homeDir, loaded as claudeLoaded } from "./delivery/claude.mjs";
 import * as channel from "./delivery/claude.mjs";
 import { queueAdd, wakeThread } from "./delivery/codex.mjs";
+import { isCliAgent, isCliAvailable, readDeliveryReceipt, sendToCliAgent } from "./delivery/cli-agents.mjs";
 import { startSession } from "./start.mjs";
 import { Journal, newMessage } from "./journal.mjs";
 import { compose, texts } from "./words.mjs";
@@ -225,6 +226,11 @@ export function createMessaging() {
           // Codex 经自家队列收消息（M5），无需装任何插件
           session.reachable = true;
           session.reason = "Codex 经自身队列收消息，无需插件。";
+        } else if (isCliAgent(session.client)) {
+          session.reachable = isCliAvailable(session.client);
+          session.reason = session.reachable
+            ? `${session.client} CLI 已就绪，支持发消息与继续会话。`
+            : `未在本机 PATH 找到 ${session.client} 命令（只读监控）。`;
         }
       }
       return rows;
@@ -347,6 +353,55 @@ export function createMessaging() {
         journal.add(message);
         return { id, state: "queued", reason: "已入 Codex 队列，等它打开该线程。", pass: count };
       }
+      if (isCliAgent(recipient.client)) {
+        if (trimmed.startsWith("/")) {
+          return { state: "refused", reason: texts.slash() };
+        }
+        const chain = replied ? replied.chain : null;
+        const count = replied ? replied.count + 1 : 1;
+        if (count > limit) {
+          return { state: "refused", reason: texts.limit(limit) };
+        }
+        const form = process.env.MAGPIE_AGENTS_AS_USER === "1" ? "own" : "labelled";
+        const id = messageId();
+        const delivered = compose({ form, from: sender, toClient: recipient.client, id, replyTo: replyTo ?? undefined, text: trimmed });
+        const sent = sendToCliAgent({
+          client: recipient.client,
+          requestId: id,
+          sessionId: toId,
+          sessionFile: recipient.file ?? null,
+          project: recipient.project ?? "",
+          text: delivered,
+        });
+        if (!sent.ok) {
+          return { state: "refused", reason: sent.reason };
+        }
+        const message = newMessage({
+          id,
+          kind: "send",
+          chain: chain ?? id,
+          count,
+          from: sender,
+          to: { client: recipient.client, sessionId: toId, title: recipient.title ?? "" },
+          form,
+          replyTo: replyTo ?? null,
+          requestId: id,
+          sentAtMs: Date.now(),
+          fingerprint: fingerprintOf(delivered),
+          state: "started",
+          reason: null,
+        });
+        if (replied) {
+          const parent = journal.find(replied.id);
+          if (parent) {
+            parent.answered = true;
+            parent.repliedBy = id;
+            journal.replace(parent);
+          }
+        }
+        journal.add(message);
+        return { id, state: "started", reason: `已通过 ${recipient.client} CLI 投递，稍后可用 get_message 读取回答。`, pass: count };
+      }
       return { state: "refused", reason: texts.otherClient() };
     },
     start: async ({ client, folder, text }, { allSessions, limit = DEFAULT_LIMIT } = {}) => {
@@ -399,7 +454,16 @@ export function createMessaging() {
         }
       }
       let answer = null;
-      if (message.to.sessionId && !["refused", "expired"].includes(state)) {
+      if (isCliAgent(message.to.client)) {
+        const receipt = readDeliveryReceipt(message.to.client, message.requestId);
+        if (receipt) {
+          state = receipt.state ?? state;
+          reason = receipt.reason ?? reason;
+          if (receipt.answer != null) answer = receipt.answer;
+          if (receipt.sessionId && !message.to.sessionId) message.to.sessionId = receipt.sessionId;
+        }
+      }
+      if (answer == null && message.to.sessionId && !["refused", "expired"].includes(state)) {
         const found = findAnswer(message);
         if (found?.done) {
           state = "done";

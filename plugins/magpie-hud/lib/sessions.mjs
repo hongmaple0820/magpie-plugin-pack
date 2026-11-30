@@ -672,7 +672,7 @@ function antigravitySessions(now) {
 // 本机会话里收项目夹，去重封顶；withoutFolder 一律 true（任务夹自建）。
 function startFoldersOf(sessions) {
   const out = {};
-  for (const client of ["claude", "codex"]) {
+  for (const client of ["claude", "codex", "opencode", "mimocode", "gemini", "qwen"]) {
     const folders = [];
     for (const session of sessions) {
       if (session.client !== client || !session.project) continue;
