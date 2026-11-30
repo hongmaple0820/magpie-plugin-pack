@@ -37,7 +37,9 @@
     "node": ">=22"
   },
   "scripts": {
-    "test": "node --test test/*.test.mjs"
+    "test": "node --test test/*.test.mjs",
+    "smoke": "node tools/smoke-channels.mjs",
+    "smoke:live": "node tools/smoke-channels.mjs --mode=live"
   },
   "publishConfig": {
     "registry": "https://registry.npmjs.org/",

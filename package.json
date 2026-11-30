@@ -9,6 +9,8 @@
   ],
   "scripts": {
     "test": "node scripts/test-all.mjs",
+    "smoke:nest": "node plugins/magpie-nest/tools/smoke-channels.mjs",
+    "smoke:nest:live": "node plugins/magpie-nest/tools/smoke-channels.mjs --mode=live",
     "pack:nest": "npm pack --workspace=plugins/magpie-nest",
     "pack:hud": "npm pack --workspace=plugins/magpie-hud",
     "publish:nest": "npm publish --workspace=plugins/magpie-nest",
