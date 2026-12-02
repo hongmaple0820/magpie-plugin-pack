@@ -98,6 +98,7 @@ fn main() {
     // 自检：显隐切换后仍保持纯粹 WS_POPUP 无边框（WS_CAPTION=0 且 win == client），并验证可收缩至 70×260 侧边竖条
     if std::env::args().any(|a| a == "--selftest-chrome") {
         let mut el = EventLoop::new();
+        #[allow(unused_mut)]
         let mut b = WindowBuilder::new()
             .with_title("鹊楼自检")
             .with_decorations(false)

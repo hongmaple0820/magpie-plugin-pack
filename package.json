@@ -21,6 +21,10 @@
     "pack:nest": "npm pack --workspace=plugins/magpie-nest",
     "pack:hud": "npm pack --workspace=plugins/magpie-hud",
     "publish:nest": "npm publish --workspace=plugins/magpie-nest",
-    "publish:hud": "npm publish --workspace=plugins/magpie-hud"
+    "publish:hud": "npm publish --workspace=plugins/magpie-hud",
+    "release": "node scripts/release.mjs",
+    "release:local": "node scripts/release.mjs --mode local",
+    "release:pack": "node scripts/release.mjs --mode pack",
+    "release:dry": "node scripts/release.mjs --mode local --dry-run"
   }
 }

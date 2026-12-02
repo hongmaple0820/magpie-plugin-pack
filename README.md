@@ -166,6 +166,22 @@ magpie plugin                         # 看插件 / 账号 / 模型列表
 - 通过 `npm` 或 `github:` 托管安装的插件，还可在鹊楼设置页开启**自动检查 / 自动静默更新**并同步设置 `magpie plugin autoupdate`。
 - 本地文件夹加载的插件在 GUI「插件 → 已安装」重载或重启 Magpie 后生效。
 
+### 维护者打包与发布到 npm
+
+```powershell
+# 1. 推荐（CI 模式）：本机编验 Windows Rust + 跑全测 → 推送 main & hud-v<ver> 标签
+#    触发 GitHub Actions 编译 Win/macOS(arm64+x64)/Linux 全 4 平台 Rust → 下载完整包 → 交互式授权登录 npm 发布
+.\release.ps1
+
+# 2. 本机极速发版（仅含本机 OS 的 Rust 二进制，适合紧急热修）
+.\release.ps1 -Mode local
+
+# 3. 仅校验并打包到 dist\（不推 Git、不发 npm）
+.\release.ps1 -Mode pack
+```
+
+- 发版脚本强制使用 `--registry=https://registry.npmjs.org/`，避免误连本地只读镜像（如 `npmmirror`）；首次未登录时会自动调起 `npm login` 交互授权。
+
 ---
 
 ## 在线静态官网

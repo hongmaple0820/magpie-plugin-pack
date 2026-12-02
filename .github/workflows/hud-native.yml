@@ -99,6 +99,25 @@ jobs:
           mkdir -p "$GITHUB_WORKSPACE/dist"
           npm pack --pack-destination "$GITHUB_WORKSPACE/dist"
           ls -lh "$GITHUB_WORKSPACE/dist"
+      - name: Verify 4-platform tarball and tag version
+        run: |
+          tgz="$(ls dist/magpie-hud-*.tgz | head -n 1)"
+          test -f "$tgz"
+          tag_ver="${GITHUB_REF_NAME#hud-v}"
+          pkg_ver="$(node -p "require('./plugins/magpie-hud/package.json').version")"
+          echo "tag=$tag_ver pkg=$pkg_ver tgz=$tgz"
+          test "$tag_ver" = "$pkg_ver"
+          list="$(tar -tzf "$tgz")"
+          for req in \
+            package/desktop-rust/WebView2Loader.dll \
+            package/desktop-rust/magpie-hud-native.exe \
+            package/desktop-rust/magpie-hud-native-darwin-arm64 \
+            package/desktop-rust/magpie-hud-native-darwin-x64 \
+            package/desktop-rust/magpie-hud-native-linux-x64
+          do
+            echo "$list" | grep -qx "$req" || { echo "Missing in tarball: $req" >&2; exit 1; }
+          done
+          echo "Verified all 4 platform Rust binaries + WebView2Loader.dll in $tgz"
       - uses: softprops/action-gh-release@v2
         with:
           files: |
