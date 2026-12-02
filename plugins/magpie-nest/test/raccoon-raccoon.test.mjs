@@ -26,6 +26,6 @@ test("the client headers the gateway fingerprints are present", () => {
 });
 
 test("a provider-qualified model name is stripped", () => {
-  assert.equal(ID, "raccoon");
+  assert.equal(ID, "nest-raccoon");
   assert.equal(stripModel(ID + "/sn-glm-5-3"), "sn-glm-5-3");
 });

@@ -4,8 +4,8 @@
 // string the official client sends. The two X-LobsterAI-Client-* headers are
 // load-bearing, not metadata -- see CAPABILITIES below.
 
-export const ID = "lobsterai";
-export const NAME = "LobsterAI";
+export const ID = "nest-lobsterai";
+export const NAME = "鹊巢 · LobsterAI";
 export const NPM = "@ai-sdk/openai-compatible";
 
 /** Chat and account endpoints. */

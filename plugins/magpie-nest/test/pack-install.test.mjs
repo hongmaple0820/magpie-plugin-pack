@@ -98,7 +98,7 @@ async function smoke(dir, label) {
 
   const cfg = {};
   await hooks.config(cfg);
-  assert.equal(cfg.provider.inkstone.npm, "@ai-sdk/openai-compatible");
+  assert.equal(cfg.provider["nest-inkstone"].npm, "@ai-sdk/openai-compatible");
 
   // 网页登录走第二项（第一项会读真实桌面凭据，本地冒烟不跑）
   const authorize = await hooks.auth.methods[1].authorize(undefined, {});

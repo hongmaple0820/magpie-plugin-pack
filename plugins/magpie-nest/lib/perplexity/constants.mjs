@@ -2,8 +2,8 @@
 
 import { randomUUID } from "node:crypto";
 
-export const ID = "perplexity";
-export const NAME = "Perplexity 网页版";
+export const ID = "nest-perplexity";
+export const NAME = "鹊巢 · Perplexity 网页版";
 export const NPM = "@ai-sdk/openai-compatible";
 export const API_BASE = "https://www.perplexity.ai";
 export const ASK_PATH = "/rest/sse/perplexity_ask";

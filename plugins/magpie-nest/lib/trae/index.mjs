@@ -364,13 +364,14 @@ const PROMPTS = {
 
 function makePlugin(regionId) {
   const region = regionOf(regionId);
+  const ID = region.id;
   const rows = modelRows(regionId);
 
   return async () => ({
     async config(cfg) {
       cfg.provider ??= {};
-      cfg.provider[regionId] ??= {};
-      const provider = cfg.provider[regionId];
+      cfg.provider[ID] ??= {};
+      const provider = cfg.provider[ID];
       provider.name ??= region.name;
       provider.npm ??= region.npm;
       provider.api ??= region.chatBase;
@@ -380,7 +381,7 @@ function makePlugin(regionId) {
     },
 
     provider: {
-      id: regionId,
+      id: ID,
       async models(provider, { auth } = {}) {
         const fallback = provider?.models ?? rows;
         const token = tokenOf(auth);
@@ -413,7 +414,7 @@ function makePlugin(regionId) {
     },
 
     auth: {
-      provider: regionId,
+      provider: ID,
       maxConcurrency: 2,
       refreshLead: 5 * 60 * 1000,
       methods: [
@@ -453,7 +454,7 @@ function makePlugin(regionId) {
               const path = new URL(request.url).pathname;
               if (request.method !== "POST" || !path.endsWith("/chat/completions")) {
                 throw Object.assign(
-                  new Error(regionId + ": " + request.method + " " + path + " is not served by this provider"),
+                  new Error(ID + ": " + request.method + " " + path + " is not served by this provider"),
                   { status: 404 },
                 );
               }
@@ -473,7 +474,7 @@ function makePlugin(regionId) {
               }
 
               const body = await request.json();
-              const model = stripModel(regionId, body?.model);
+              const model = stripModel(ID, body?.model);
               // 静态表只用于展示：账号真实目录随订阅变（trae-cn 实测 90 个），
               // 未枚举的模型放行给上游判断，本地 404 会让新模型永远不可用。
               body.model = model;

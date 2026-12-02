@@ -103,21 +103,21 @@ globalThis.fetch = async (url, init = {}) => {
 
 const hooks = await InkstoneAuthPlugin({}, undefined);
 assert.ok(hooks.config && hooks.auth && hooks.provider);
-assert.equal(hooks.auth.provider, "inkstone");
+assert.equal(hooks.auth.provider, "nest-inkstone");
 assert.equal(hooks.auth.methods.length, 2);
 
 /* ---- 1) config ---- */
 {
   const cfg = {};
   await hooks.config(cfg);
-  const provider = cfg.provider.inkstone;
+  const provider = cfg.provider["nest-inkstone"];
   assert.equal(provider.npm, "@ai-sdk/openai-compatible");
   assert.equal(provider.api, "https://discovery-api.intern-ai.org.cn/v1");
   assert.ok(Object.keys(provider.models).length >= 8);
   // 不覆盖用户已有配置
-  const cfg2 = { provider: { inkstone: { name: "自定义" } } };
+  const cfg2 = { provider: { "nest-inkstone": { name: "自定义" } } };
   await hooks.config(cfg2);
-  assert.equal(cfg2.provider.inkstone.name, "自定义");
+  assert.equal(cfg2.provider["nest-inkstone"].name, "自定义");
   ok("config: 供应商声明 + 静态模型 + ??= 不覆盖用户配置");
 }
 

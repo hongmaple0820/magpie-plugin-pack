@@ -112,8 +112,8 @@ function rowsOf(rows) {
 // client_id 归属以 ChatLink qoder.ts:50-62 为准（CN asar 实测佐证）。
 export const REGIONS = {
   qoder: {
-    id: "qoder",
-    name: "Qoder",
+    id: "nest-qoder",
+    name: "鹊巢 · Qoder",
     authBase: "https://qoder.com",
     openApi: "https://openapi.qoder.sh",
     api: "https://api3.qoder.sh",
@@ -123,8 +123,8 @@ export const REGIONS = {
     models: rowsOf(INTL_ROWS),
   },
   "qoder-cn": {
-    id: "qoder-cn",
-    name: "Qoder CN",
+    id: "nest-qoder-cn",
+    name: "鹊巢 · Qoder CN",
     authBase: "https://qoder.cn",
     openApi: "https://openapi.qoder.com.cn",
     api: "https://gateway.qoder.com.cn",
@@ -158,11 +158,11 @@ export function fallbackEntry(id) {
 }
 
 export function regionOf(id) {
-  return REGIONS[id] ?? null;
+  return REGIONS[id] ?? REGIONS[String(id ?? "").replace(/^nest-/, "")] ?? null;
 }
 
 export function modelRows(regionId = "qoder") {
-  return (REGIONS[regionId] ?? REGIONS.qoder).models;
+  return (regionOf(regionId) ?? REGIONS.qoder).models;
 }
 
 /** magpie 可能把模型写成 "qoder/qfmodel"；上游只要裸 key。 */

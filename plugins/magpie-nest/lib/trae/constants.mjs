@@ -29,8 +29,8 @@ export const FUNCTIONS = ["chat_v3", "solo_work_lite", "solo_agent", "solo_agent
 // (community index.mjs:34-88 CN, :153-199 global)
 export const REGIONS = {
   "trae-global": {
-    id: "trae-global",
-    name: "Trae Global",
+    id: "nest-trae-global",
+    name: "鹊巢 · Trae Global",
     npm: "@ai-sdk/openai-compatible",
     site: "https://www.trae.ai",
     // api-sg-central / api-us-east serve usage (dollar entitlements);
@@ -55,8 +55,8 @@ export const REGIONS = {
     ],
   },
   "trae-cn": {
-    id: "trae-cn",
-    name: "Trae CN",
+    id: "nest-trae-cn",
+    name: "鹊巢 · Trae CN",
     npm: "@ai-sdk/openai-compatible",
     site: "https://www.trae.cn",
     // api.trae.cn / api.trae.com.cn serve auth, credits and the daily
@@ -77,12 +77,12 @@ export const REGIONS = {
 };
 
 export function regionOf(id) {
-  return REGIONS[id];
+  return REGIONS[id] ?? REGIONS[String(id ?? "").replace(/^nest-/, "")];
 }
 
 /** The model rows this plugin serves for one region. */
 export function modelRows(regionId) {
-  const region = REGIONS[regionId];
+  const region = regionOf(regionId);
   const out = {};
   for (const [id, name] of region?.models ?? []) {
     out[id] = { name, tool_call: true, reasoning: true, limit: { context: 128_000 } };

@@ -4,7 +4,7 @@
 // 用法：
 //   node tools/smoke-channels.mjs                             # 默认 probe 模式：校验全部 27 渠道契约、登录态与风控态
 //   node tools/smoke-channels.mjs --mode=live                 # 实号冒烟：对所有已登录渠道发最小推理请求，测延迟与协议漂移
-//   node tools/smoke-channels.mjs --mode=live --channels=chatgpt-web,doubao,perplexity
+//   node tools/smoke-channels.mjs --mode=live --channels=nest-chatgpt-web,nest-doubao,nest-perplexity
 //   node tools/smoke-channels.mjs --mode=live --stream --report=smoke-report.md
 //   node tools/smoke-channels.mjs --json
 //
@@ -163,7 +163,7 @@ export async function inspectChannels({
     }
 
     const providerId = plugin?.auth?.provider || plugin?.provider?.id || Object.keys(cfg.provider)[0] || exportName;
-    if (filterSet && !filterSet.has(providerId.toLowerCase())) continue;
+    if (filterSet && !filterSet.has(providerId.toLowerCase()) && !filterSet.has(providerId.replace(/^nest-/, "").toLowerCase())) continue;
 
     const providerCfg = cfg.provider[providerId] || {};
     const modelIds = Object.keys(providerCfg.models || {});

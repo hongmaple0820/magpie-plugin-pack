@@ -75,7 +75,7 @@ test("the nonce is twelve lowercase alphanumerics", () => {
 });
 
 test("models are known and qualified names stripped", () => {
-  assert.equal(ID, "qwen-web");
+  assert.equal(ID, "nest-qwen-web");
   assert.equal(stripModel(ID + "/qwen3-flash"), "qwen3-flash");
   assert.equal(Boolean(modelRows()["qwen3-flash"]), true);
   assert.equal(Boolean(modelRows()["nope"]), false);

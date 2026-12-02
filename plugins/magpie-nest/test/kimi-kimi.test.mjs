@@ -74,7 +74,7 @@ test("the request body is this scenario with one user block", () => {
 });
 
 test("model names are known and qualified names stripped", () => {
-  assert.equal(stripModel("kimi-web/kimi-k3"), "kimi-k3");
+  assert.equal(stripModel("nest-kimi-web/kimi-k3"), "kimi-k3");
   assert.equal(Boolean(modelRows()["kimi-k3"]), true);
   assert.equal(Boolean(modelRows()["nope"]), false);
 });

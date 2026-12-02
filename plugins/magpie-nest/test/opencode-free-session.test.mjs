@@ -24,7 +24,7 @@ test("a random uuid is not a canonical session", () => {
 });
 
 test("model names are reduced to their bare id", () => {
-  assert.equal(baseModelId("opencode-free/big-pickle"), "big-pickle");
+  assert.equal(baseModelId("nest-opencode-free/big-pickle"), "big-pickle");
   assert.equal(baseModelId("Big Pickle (Free)"), "Big Pickle");
   assert.equal(baseModelId(undefined), "");
 });
@@ -32,7 +32,7 @@ test("model names are reduced to their bare id", () => {
 test("only the nine free ids are accepted", () => {
   assert.equal(Object.keys(modelRows()).length, 9);
   assert.equal(isKnownModel("big-pickle"), true);
-  assert.equal(isKnownModel("opencode-free/glm-5.3-flash-free"), true);
+  assert.equal(isKnownModel("nest-opencode-free/glm-5.3-flash-free"), true);
   assert.equal(isKnownModel("gpt-5.4"), false);
 });
 

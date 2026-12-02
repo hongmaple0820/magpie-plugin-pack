@@ -114,7 +114,7 @@ test("two messages become two conversation entries", () => {
 });
 
 test("models are known and qualified names stripped", () => {
-  assert.equal(ID, "chatgpt-web");
+  assert.equal(ID, "nest-chatgpt-web");
   assert.equal(Object.keys(modelRows()).length, 4);
   assert.equal(stripModel(ID + "/gpt-5"), "gpt-5");
 });

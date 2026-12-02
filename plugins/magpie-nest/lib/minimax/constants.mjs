@@ -186,16 +186,17 @@ export function fallbackEntry(id) {
   };
 }
 
-/** magpie 可能把模型写成 "minimax/MiniMax-M3"；上游只要裸 key。 */
+/** magpie 可能把模型写成 "nest-minimax/MiniMax-M3"；上游只要裸 key。 */
 export function stripModel(value) {
   const id = typeof value === "string" ? value.trim() : "";
+  if (id.startsWith(SITE.id + "/")) return id.slice(SITE.id.length + 1);
   return id.startsWith("minimax/") ? id.slice("minimax/".length) : id;
 }
 
 /** 站点配置（单版本，无 region 分裂）。 */
 export const SITE = {
-  id: "minimax",
-  name: "MiniMax Code",
+  id: "nest-minimax",
+  name: "鹊巢 · MiniMax Code",
   authBase: "https://account.minimax.cn",
   api: "https://agent.minimax.cn",
   clientId: "mcode-public",

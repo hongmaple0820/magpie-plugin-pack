@@ -71,12 +71,13 @@ test("指纹 query 抄自登录，可变参数每次生成", () => {
 
 test("端点是新版 /chat/completion 而不是废弃的 samantha", () => {
   assert.equal(CHAT_PATH, "/chat/completion");
-  assert.equal(CONST_ID, "doubao");
+  assert.equal(CONST_ID, "nest-doubao");
   assert.equal(API_BASE, "https://www.doubao.com");
 });
 
 test("模型表与去前缀", () => {
   assert.ok(modelRows().doubao);
+  assert.equal(stripModel("nest-doubao/doubao"), "doubao");
   assert.equal(stripModel("doubao/doubao"), "doubao");
   assert.equal(stripModel("doubao"), "doubao");
 });

@@ -61,7 +61,7 @@ test("a completion body carries the answer", () => {
 });
 
 test("named models are known and qualified names are stripped", () => {
-  assert.equal(ID, "qwen-ai");
+  assert.equal(ID, "nest-qwen-ai");
   assert.equal(stripModel(ID + "/qwen3-max-2026-01-23"), "qwen3-max-2026-01-23");
   assert.equal(Boolean(modelRows()["qwen3-max-2026-01-23"]), true);
   assert.equal(Boolean(modelRows()["nope"]), false);

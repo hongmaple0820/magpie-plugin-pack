@@ -162,5 +162,6 @@ export function modelRows() {
 
 export function stripModel(value) {
   const id = typeof value === "string" ? value.trim() : "";
+  if (id.startsWith("nest-doubao/")) return id.slice("nest-doubao/".length);
   return id.startsWith("doubao/") ? id.slice("doubao/".length) : id;
 }

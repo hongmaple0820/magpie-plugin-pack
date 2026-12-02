@@ -10,7 +10,7 @@ test("the eight models keep their billing multiplier in the name", () => {
 });
 
 test("a provider-qualified model name is stripped", () => {
-  assert.equal(ID, "loomy");
+  assert.equal(ID, "nest-loomy");
   assert.equal(stripModel(ID + "/MiniMax-M3"), "MiniMax-M3");
   assert.equal(stripModel("MiniMax-M3"), "MiniMax-M3");
   assert.equal(stripModel(undefined), "");

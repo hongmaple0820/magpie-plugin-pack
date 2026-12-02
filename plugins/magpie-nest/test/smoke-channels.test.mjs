@@ -12,15 +12,15 @@ test("probe mode inspects all 27 magpie-nest channels without leaking credential
   writeFileSync(
     authFile,
     JSON.stringify({
-      "chatgpt-web": { access: "SECRET_SHOULD_NEVER_APPEAR", expires: Date.now() + 3600_000 },
-      doubao: { access: "SECRET_EXPIRED", expires: Date.now() - 10_000 },
+      "nest-chatgpt-web": { access: "SECRET_SHOULD_NEVER_APPEAR", expires: Date.now() + 3600_000 },
+      "nest-doubao": { access: "SECRET_EXPIRED", expires: Date.now() - 10_000 },
     }),
   );
   writeFileSync(
     healthFile,
     JSON.stringify({
       accounts: {
-        "perplexity:acc1": { cooldownUntilMs: Date.now() + 120_000 },
+        "nest-perplexity:acc1": { cooldownUntilMs: Date.now() + 120_000 },
       },
     }),
   );
@@ -30,9 +30,9 @@ test("probe mode inspects all 27 magpie-nest channels without leaking credential
     assert.equal(out.summary.total, 27, "应覆盖全部 27 个导出渠道");
     assert.equal(out.summary.drift, 0, "所有 27 个渠道契约均应健康");
     const byId = new Map(out.results.map((r) => [r.id, r]));
-    assert.equal(byId.get("chatgpt-web")?.authStatus, "signed-in");
-    assert.equal(byId.get("doubao")?.authStatus, "expired");
-    assert.match(byId.get("perplexity")?.riskStatus ?? "", /^cooldown\(/);
+    assert.equal(byId.get("nest-chatgpt-web")?.authStatus, "signed-in");
+    assert.equal(byId.get("nest-doubao")?.authStatus, "expired");
+    assert.match(byId.get("nest-perplexity")?.riskStatus ?? "", /^cooldown\(/);
 
     const md = formatMarkdownReport(out);
     assert.ok(!md.includes("SECRET_SHOULD_NEVER_APPEAR"), "报告中绝不能泄露凭据");

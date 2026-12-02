@@ -5,8 +5,8 @@
 // client shape -- a v2 user agent, four session headers that must all carry
 // one canonical session id, and the CLI's own read/shell tool definitions.
 
-export const ID = "opencode-free";
-export const NAME = "OpenCode Free";
+export const ID = "nest-opencode-free";
+export const NAME = "鹊巢 · OpenCode Free";
 export const NPM = "@ai-sdk/openai-compatible";
 export const API_BASE = "https://opencode.ai/inference/v1";
 export const CHAT_PATH = "/chat/completions";

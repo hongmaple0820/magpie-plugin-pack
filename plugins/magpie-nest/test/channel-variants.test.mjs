@@ -76,3 +76,21 @@ test("跨渠道：variants 必须是「键=梯队档位词」的对象，不能�
   }
   assert.deepEqual(problems, []);
 });
+
+test("跨渠道：27 个渠道统一使用 nest- 命名空间前缀且带「鹊巢 · 」显示名（零冲突守卫）", async () => {
+  const seen = new Set();
+  for (const [name, factory] of Object.entries(nest)) {
+    if (typeof factory !== "function") continue;
+    const hooks = await factory();
+    const cfg = { provider: {} };
+    await hooks.config?.(cfg);
+    const id = hooks.auth?.provider;
+    assert.ok(id && id.startsWith("nest-"), `${name}: auth.provider 必须以 nest- 开头，实得 ${id}`);
+    assert.equal(hooks.provider?.id, id, `${name}: provider.id 必须与 auth.provider 一致`);
+    assert.ok(!seen.has(id), `${name}: 重复的 provider id ${id}`);
+    seen.add(id);
+    const displayName = cfg.provider?.[id]?.name ?? "";
+    assert.ok(displayName.startsWith("鹊巢 · "), `${name}: 显示名必须以「鹊巢 · 」开头，实得 ${displayName}`);
+  }
+  assert.equal(seen.size, 27);
+});

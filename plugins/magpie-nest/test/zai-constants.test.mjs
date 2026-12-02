@@ -8,7 +8,7 @@ test("the model list is the four GLM chat models", () => {
 });
 
 test("a provider-qualified model name is stripped", () => {
-  assert.equal(ID, "zai-web");
+  assert.equal(ID, "nest-zai-web");
   assert.equal(stripModel(ID + "/glm-5.3"), "glm-5.3");
   assert.equal(stripModel("glm-5.3"), "glm-5.3");
   assert.equal(stripModel(" other/glm-5.3 "), " other/glm-5.3 ".trim());

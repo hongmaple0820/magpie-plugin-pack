@@ -55,8 +55,8 @@ import {
 // ---------- 常量与站点 ----------
 
 test("cline constants: 实测端点与头族", () => {
-  assert.equal(SITE.id, "cline");
-  assert.equal(SITE.name, "Cline");
+  assert.equal(SITE.id, "nest-cline");
+  assert.equal(SITE.name, "鹊巢 · Cline");
   assert.equal(SITE.api, "https://api.cline.bot");
   assert.equal(API_BASE, "https://api.cline.bot");
   assert.equal(CHAT_PATH, "/api/v1/chat/completions");
@@ -145,7 +145,7 @@ test("cline constants: modelEntry 命中兜底表，未枚举给中性项", () =
 });
 
 test("cline constants: stripModel 只剥自己的前缀", () => {
-  assert.equal(stripModel("cline/cline-free/solar-mini4"), "cline-free/solar-mini4");
+  assert.equal(stripModel("nest-cline/cline-free/solar-mini4"), "cline-free/solar-mini4");
   assert.equal(stripModel("cline-free/solar-mini4"), "cline-free/solar-mini4");
   assert.equal(stripModel(undefined), "");
 });
@@ -513,7 +513,7 @@ test("cline chat: ask 发 workos: 前缀的 Bearer + Cline 头族，并清洗工
   try {
     const res = await ask(
       {
-        model: "cline/cline-free/solar-mini4",
+        model: "nest-cline/cline-free/solar-mini4",
         stream: false,
         messages: [{ role: "user", content: "hi" }],
         tools: [{ type: "function", function: { name: "f", parameters: { type: "object", properties: { e: { type: "string", enum: ["", "a"] } } } } }],

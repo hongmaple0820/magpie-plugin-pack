@@ -3,8 +3,8 @@
 // The host serves an OpenAI-compatible API under /v1. Without that prefix the
 // request hits the bare host, which Cloudflare answers with a 403 HTML page.
 
-export const ID = "agnes";
-export const NAME = "Agnes AI";
+export const ID = "nest-agnes";
+export const NAME = "鹊巢 · Agnes AI";
 export const NPM = "@ai-sdk/openai-compatible";
 export const API_BASE = "https://api.agnes-ai.cn/v1";
 export const CHAT_PATH = "/chat/completions";

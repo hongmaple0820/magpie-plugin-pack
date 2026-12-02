@@ -28,7 +28,8 @@ const OAUTH_REALMS = {
 };
 
 export function oauthRealmOf(regionId) {
-  return OAUTH_REALMS[regionId] ?? OAUTH_REALMS["trae-cn"];
+  const key = String(regionId ?? "").replace(/^nest-/, "");
+  return OAUTH_REALMS[key] ?? OAUTH_REALMS["trae-cn"];
 }
 
 export function generateTraeMachineId() {

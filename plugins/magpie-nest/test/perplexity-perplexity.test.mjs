@@ -71,7 +71,7 @@ test("a completion body carries the answer", () => {
 });
 
 test("model names are known and qualified names are stripped", () => {
-  assert.equal(ID, "perplexity");
+  assert.equal(ID, "nest-perplexity");
   assert.equal(stripModel(ID + "/pplx_pro"), "pplx_pro");
   assert.equal(Boolean(modelRows()["pplx_pro"]), true);
   assert.equal(Boolean(modelRows()["nope"]), false);

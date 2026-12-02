@@ -54,7 +54,7 @@ test("usage is mapped to OpenAI names", () => {
 });
 
 test("the provider id does not collide with the built-in gemini subscription", () => {
-  assert.equal(ID, "gemini-code-assist");
+  assert.equal(ID, "nest-gemini-code-assist");
 });
 
 test("only a tiered model name is accepted", () => {

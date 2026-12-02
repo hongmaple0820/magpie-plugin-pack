@@ -17,6 +17,6 @@ test("the base keeps its /v1 prefix", () => {
 });
 
 test("a provider-qualified model name is stripped", () => {
-  assert.equal(ID, "agnes");
+  assert.equal(ID, "nest-agnes");
   assert.equal(stripModel(ID + "/agnes-2.5-flash"), "agnes-2.5-flash");
 });

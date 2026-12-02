@@ -79,7 +79,7 @@ test("the thinking switch is the model", () => {
 });
 
 test("two models, and a qualified name is stripped", () => {
-  assert.equal(ID, "deepseek-web");
+  assert.equal(ID, "nest-deepseek-web");
   assert.equal(Object.keys(modelRows()).length, 2);
   assert.equal(stripModel(ID + "/deepseek-chat"), "deepseek-chat");
 });

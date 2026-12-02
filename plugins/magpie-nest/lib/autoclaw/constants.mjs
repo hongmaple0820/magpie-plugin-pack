@@ -4,8 +4,8 @@
 // must carry the official AutoClaw client fingerprint headers, a mandatory
 // system-prompt prefix and no max_tokens, or the gateway answers 406.
 
-export const OVERSEAS_ID = "autoclaw";
-export const CN_ID = "autoclaw-cn";
+export const OVERSEAS_ID = "nest-autoclaw";
+export const CN_ID = "nest-autoclaw-cn";
 export const NPM = "@ai-sdk/openai-compatible";
 
 // --- hosts and chat paths (reference index.mjs:57-62) ---
@@ -53,7 +53,7 @@ const CN_ROWS = {
 export const REGIONS = {
   [OVERSEAS_ID]: {
     id: OVERSEAS_ID,
-    name: "AutoClaw (Zhipu)",
+    name: "鹊巢 · AutoClaw (Zhipu)",
     api: GLOBAL_HOST,
     chatHost: GLOBAL_HOST,
     chatPath: OVERSEAS_CHAT_PATH,
@@ -63,7 +63,7 @@ export const REGIONS = {
   },
   [CN_ID]: {
     id: CN_ID,
-    name: "AutoClaw 国内 (Zhipu)",
+    name: "鹊巢 · AutoClaw 国内 (Zhipu)",
     api: CN_HOST,
     chatHost: MANAGED_HOST,
     chatPath: CN_CHAT_PATH,

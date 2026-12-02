@@ -35,8 +35,8 @@ import {
 // ---------- 常量与站点 ----------
 
 test("minimax constants: 站点常量（实测确定的端点）", () => {
-  assert.equal(SITE.id, "minimax");
-  assert.equal(SITE.name, "MiniMax Code");
+  assert.equal(SITE.id, "nest-minimax");
+  assert.equal(SITE.name, "鹊巢 · MiniMax Code");
   assert.equal(SITE.authBase, "https://account.minimax.cn");
   // ⚠️ 不要改成 api.minimaxi.com —— 那是开放平台 API-key 产品，不是本渠道。
   assert.equal(SITE.api, "https://agent.minimax.cn");
@@ -127,7 +127,8 @@ test("minimax constants: fallbackEntry 给中性目录项", () => {
   assert.equal(e.tool_call, true);
 });
 
-test("minimax constants: stripModel 去掉 'minimax/' 前缀", () => {
+test("minimax constants: stripModel 去掉 'nest-minimax/' 前缀", () => {
+  assert.equal(stripModel("nest-minimax/MiniMax-M3"), "MiniMax-M3");
   assert.equal(stripModel("minimax/MiniMax-M3"), "MiniMax-M3");
   assert.equal(stripModel("MiniMax-M3"), "MiniMax-M3");
   assert.equal(stripModel(""), "");

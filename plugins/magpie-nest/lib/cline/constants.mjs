@@ -18,8 +18,8 @@
 //   - POST https://api.cline.bot/api/v1/auth/register      → 500 failed to refresh tokens（会真去刷一次）
 //   ⚠️ 没有 404 类客户端错误；Bearer 必须先过鉴权层，被拒就说明只是凭证假。
 
-export const ID = "cline";
-export const NAME = "Cline";
+export const ID = "nest-cline";
+export const NAME = "鹊巢 · Cline";
 // 上游本来就是 OpenAI Chat Completions + 标准 SSE，本插件只做透传与两处补丁
 // （reasoning → reasoning_content、工具 schema 空 enum 清洗）。
 export const NPM = "@ai-sdk/openai-compatible";

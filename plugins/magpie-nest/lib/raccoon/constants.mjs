@@ -3,8 +3,8 @@
 // Plain OpenAI chat completions with standard SSE: the plugin is a credential
 // swap plus the client headers the gateway expects.
 
-export const ID = "raccoon";
-export const NAME = "Raccoon Work";
+export const ID = "nest-raccoon";
+export const NAME = "鹊巢 · Raccoon Work";
 export const NPM = "@ai-sdk/openai-compatible";
 export const API_BASE = "https://xiaohuanxiong.com";
 export const CHAT_PATH = "/api/web/llm/v2/chat/completions";
