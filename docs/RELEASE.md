@@ -53,8 +53,8 @@
 2. **轨道 B — Rust 原生轨（GitHub Actions 云端编发）**：
    - `.github/workflows/hud-native.yml` 监听 `hud-v*` 标签推送（或手动 `workflow_dispatch`），在 GitHub Hosted Runners 上并行执行：
      - `windows-latest` (`x86_64-pc-windows-msvc`)：`cargo test` + `cargo build --release` → `magpie-hud-native.exe` + `WebView2Loader.dll`
-     - `macos-14` (`aarch64-apple-darwin`)：`cargo test` + `cargo build --release` → `magpie-hud-native-darwin-arm64`
-     - `macos-14` (`x86_64-apple-darwin`)：`cargo build --release` → `magpie-hud-native-darwin-x64`
+     - `macos-15` (`aarch64-apple-darwin`)：`cargo test` + `cargo build --release` → `magpie-hud-native-darwin-arm64`
+     - `macos-15` (`x86_64-apple-darwin`)：`cargo build --release` → `magpie-hud-native-darwin-x64`
      - `ubuntu-24.04` (`x86_64-unknown-linux-gnu`)：安装 GTK3 / WebKit2GTK 依赖后 `cargo test` + `cargo build --release` → `magpie-hud-native-linux-x64`
    - 构建结束后自动汇总并计算 `SHA256SUMS.txt`，发布 6 个产物到对应的 GitHub Release `hud-v<ver>`。
 3. **运行时按需拉取与版本化缓存（`plugins/magpie-hud/lib/desktop.mjs`）**：

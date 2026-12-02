@@ -70,7 +70,7 @@ test("launchDesktop 没端口时不 spawn，如实拒绝", () => {
   process.env.MAGPIE_HUD_DESKTOP_RETRY = "1";
   try {
     let spawned = false;
-    const result = launchDesktop({ port: 0, spawnImpl: () => { spawned = true; } });
+    const result = launchDesktop({ port: 0, bin: "C:/fake/magpie-hud-native.exe", spawnImpl: () => { spawned = true; } });
     assert.equal(result.started, false);
     assert.match(result.reason, /no service port/);
     assert.equal(spawned, false);

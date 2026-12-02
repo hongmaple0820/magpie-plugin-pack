@@ -23,12 +23,12 @@ jobs:
             bin: magpie-hud-native.exe
             staged: magpie-hud-native.exe
             run_tests: true
-          - os: macos-14
+          - os: macos-15
             target: aarch64-apple-darwin
             bin: magpie-hud-native
             staged: magpie-hud-native-darwin-arm64
             run_tests: true
-          - os: macos-14
+          - os: macos-15
             target: x86_64-apple-darwin
             bin: magpie-hud-native
             staged: magpie-hud-native-darwin-x64
