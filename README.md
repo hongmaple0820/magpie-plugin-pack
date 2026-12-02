@@ -166,21 +166,24 @@ magpie plugin                         # 看插件 / 账号 / 模型列表
 - 通过 `npm` 或 `github:` 托管安装的插件，还可在鹊楼设置页开启**自动检查 / 自动静默更新**并同步设置 `magpie plugin autoupdate`。
 - 本地文件夹加载的插件在 GUI「插件 → 已安装」重载或重启 Magpie 后生效。
 
-### 维护者打包与发布到 npm
+### 维护者打包与双轨发布（npm 本地直发 + GitHub 云端编发 Rust）
 
 ```powershell
-# 1. 推荐（CI 模式）：本机编验 Windows Rust + 跑全测 → 推送 main & hud-v<ver> 标签
-#    触发 GitHub Actions 编译 Win/macOS(arm64+x64)/Linux 全 4 平台 Rust → 下载完整包 → 交互式授权登录 npm 发布
+# 1. 默认（split 双轨）：本地打包授权直发轻量 npm 包 + 自动推 main 与 hud-v<ver> 标签交由 GitHub 云端编发 4 平台 Rust
 .\release.ps1
 
-# 2. 本机极速发版（仅含本机 OS 的 Rust 二进制，适合紧急热修）
-.\release.ps1 -Mode local
+# 2. 只发布 npm（不推标签）
+.\release.ps1 -Mode npm-only
 
-# 3. 仅校验并打包到 dist\（不推 Git、不发 npm）
+# 3. 只触发 GitHub 云端编译 4 平台 Rust 与 Release
+.\release.ps1 -Mode rust-only
+
+# 4. 仅检验并打包到 dist\（不推 Git、不发 npm）
 .\release.ps1 -Mode pack
 ```
 
-- 发版脚本强制使用 `--registry=https://registry.npmjs.org/`，避免误连本地只读镜像（如 `npmmirror`）；首次未登录时会自动调起 `npm login` 交互授权。
+- **npm 包体积轻量化**：`magpie-hud` 的 npm 包只含纯 JS/WebApp/MCP，不再内嵌多平台原生二进制；用户首次运行会自动从 GitHub Releases 按需拉取自己平台的单一 Rust 二进制并校验 SHA-256 存入 `~/.magpie-agents/bin/v<ver>/`（彻底消除 Windows 文件锁）。
+- 发版脚本强制使用 `--registry=https://registry.npmjs.org/`，未登录时会自动调起交互式 `npm login`。
 
 ---
 

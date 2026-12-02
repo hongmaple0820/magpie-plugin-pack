@@ -27,7 +27,7 @@ import { createServer } from "node:http";
 import { burnRate } from "./usage/history.mjs";
 import { annotateProviders, arbitrateQuotas } from "./usage/arbitrate.mjs";
 import { recommendQuotas } from "./usage/recommendations.mjs";
-import { controlDesktop, desktopStatus, retryDesktop } from "./desktop.mjs";
+import { controlDesktop, desktopStatus, ensureAndLaunchDesktop, retryDesktop } from "./desktop.mjs";
 import { readSettings, resetSettings, writeSettings } from "./settings.mjs";
 import { hostTheme } from "./theme.mjs";
 import { readNestHealth } from "./nest-health.mjs";
@@ -516,7 +516,7 @@ export function createPageService({ port = 0, engine = null, quotaCacheMs = QUOT
       send(200, "application/json; charset=utf-8", JSON.stringify(display ?? { screens: [], current: "", at: null }));
       return;
     }
-    // 桌面 HUD 的存活与启停控制：支持 { action: "start" | "stop" | "restart" }，
+    // 桌面 HUD 的存活与启停控制：支持 { action: "start" | "stop" | "restart" | "download" }，
     // 空 body 兼容旧行为（清 .failed 标记并重启）。
     if (path === "/api/desktop") {
       if (req.method === "POST") {
@@ -524,9 +524,14 @@ export function createPageService({ port = 0, engine = null, quotaCacheMs = QUOT
           const body = await readBody(req);
           const action = typeof body?.value?.action === "string" ? body.value.action : "restart";
           const boundPort = server.listening ? server.address().port : port;
-          const out = action === "start" || action === "stop"
-            ? controlDesktop({ port: boundPort, action })
-            : retryDesktop({ port: boundPort });
+          let out;
+          if (action === "download") {
+            out = await ensureAndLaunchDesktop({ port: boundPort, force: true });
+          } else {
+            out = action === "start" || action === "stop"
+              ? controlDesktop({ port: boundPort, action })
+              : retryDesktop({ port: boundPort });
+          }
           send(200, "application/json; charset=utf-8", JSON.stringify(out));
         })();
         return;

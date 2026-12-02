@@ -500,7 +500,7 @@ function dirSizeStats(dir) {
 
 export function getDataStats(env = process.env) {
   const dir = agentsRoot(env);
-  const managedNames = ["hud-settings.json", "update-cache.json", "quota-history.jsonl", "intel-cache.json", "channel"];
+  const managedNames = ["hud-settings.json", "update-cache.json", "quota-history.jsonl", "intel-cache.json", "channel", "bin"];
   const managedFiles = [];
   let fileCount = 0;
   let totalBytes = 0;

@@ -5,26 +5,30 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import {
   DEFAULT_REGISTRY,
-  HUD_REQUIRED_TAR_ENTRIES,
-  inspectHudTarballEntries,
+  inspectLightweightHudTarball,
   parseArgs,
   readRepoVersions,
   syncRepoVersions,
   validateVersionSync,
 } from "./release.mjs";
 
-test("parseArgs parses release flags and rejects invalid values", () => {
+test("parseArgs parses split-track release flags, aliases and rejects invalid values", () => {
   const def = parseArgs([]);
-  assert.equal(def.mode, "ci");
+  assert.equal(def.mode, "split");
   assert.equal(def.target, "all");
   assert.equal(def.registry, DEFAULT_REGISTRY);
 
-  const custom = parseArgs(["--mode=local", "--target", "hud", "--version", "v0.3.2", "--dry-run", "--skip-rust", "--otp=123456"]);
-  assert.equal(custom.mode, "local");
+  assert.equal(parseArgs(["--mode=ci"]).mode, "split");
+  assert.equal(parseArgs(["--mode", "local"]).mode, "npm-only");
+  assert.equal(parseArgs(["--mode=rust-only"]).mode, "rust-only");
+
+  const custom = parseArgs(["--mode=npm-only", "--target", "hud", "--version", "v0.3.2", "--dry-run", "--build-rust", "--wait-ci", "--otp=123456"]);
+  assert.equal(custom.mode, "npm-only");
   assert.equal(custom.target, "hud");
   assert.equal(custom.version, "0.3.2");
   assert.equal(custom.dryRun, true);
-  assert.equal(custom.skipRust, true);
+  assert.equal(custom.buildRust, true);
+  assert.equal(custom.waitCi, true);
   assert.equal(custom.otp, "123456");
 
   assert.throws(() => parseArgs(["--mode", "nope"]));
@@ -55,17 +59,19 @@ test("readRepoVersions, validateVersionSync and syncRepoVersions operate cleanly
   }
 });
 
-test("inspectHudTarballEntries verifies all 4 platform Rust binaries vs single-platform pack", () => {
-  const partial = inspectHudTarballEntries([
-    "package/desktop-rust/WebView2Loader.dll",
-    "package/desktop-rust/magpie-hud-native.exe",
-    "package/index.mjs",
-  ]);
-  assert.equal(partial.okAllPlatforms, false);
-  assert.equal(partial.present.length, 2);
-  assert.equal(partial.missing.length, 3);
+test("inspectLightweightHudTarball enforces small npm package without prebuilt binaries", () => {
+  const light = inspectLightweightHudTarball(
+    ["package/index.mjs", "package/lib/desktop.mjs", "package/desktop-rust/src/main.rs"],
+    260 * 1024,
+  );
+  assert.equal(light.ok, true);
+  assert.deepEqual(light.heavy, []);
 
-  const full = inspectHudTarballEntries([...HUD_REQUIRED_TAR_ENTRIES, "package/index.mjs"]);
-  assert.equal(full.okAllPlatforms, true);
-  assert.deepEqual(full.missing, []);
+  const heavy = inspectLightweightHudTarball(
+    ["package/index.mjs", "package/lib/desktop.mjs", "package/desktop-rust/magpie-hud-native.exe"],
+    3400 * 1024,
+  );
+  assert.equal(heavy.ok, false);
+  assert.equal(heavy.heavy.length, 1);
+  assert.equal(heavy.sizeOk, false);
 });

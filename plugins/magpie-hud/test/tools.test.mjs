@@ -256,11 +256,9 @@ test("package.json keeps the magpie manifest and the test script", () => {
     assert.ok(pkg.files.includes(p), "files 缺 " + p);
   }
   assert.ok(!pkg.files.includes("desktop"), "已弃用的 wails 目录不该再发布");
-  // 桌面桥：desktopBinary() 只认这两个目录（lib/desktop.mjs），漏发等于装完 HUD 静默失效。
-  for (const dir of ["desktop-rust", "desktop-native"]) {
-    assert.ok(pkg.files.some((f) => f.startsWith(dir + "/")), "files 缺 " + dir + "/");
-  }
-  assert.ok(pkg.files.some((f) => f.startsWith("desktop-rust/") && f.endsWith(".exe")), "Rust 桥的二进制要进包");
+  // 双轨解耦：npm 包保持轻量（只带 desktop-rust 源码参考），预编译原生二进制改由 GitHub Releases 按需下发。
+  assert.ok(pkg.files.some((f) => f.startsWith("desktop-rust/")), "files 含 desktop-rust/");
+  assert.ok(!pkg.files.some((f) => /\.(exe|dll)$/.test(f)), "npm 包不再内嵌大体积 .exe/.dll 二进制");
   // dsh/ 是装到 DSH 侧的那段插件，漏发就没人能替你回答审批。
   assert.ok(existsSync(join(here, "..", "dsh", "magpie-hud.mjs")), "dsh/magpie-hud.mjs ships");
   assert.match(pkg.scripts.test, /node --test/);

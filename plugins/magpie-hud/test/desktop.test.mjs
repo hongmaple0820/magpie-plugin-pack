@@ -1,6 +1,20 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { desktopAlive, desktopBinary, desktopWanted, launchDesktop } from "../lib/desktop.mjs";
+import { createHash } from "node:crypto";
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import {
+  desktopAlive,
+  desktopAssetSpec,
+  desktopBinary,
+  desktopCacheDir,
+  desktopWanted,
+  ensureDesktopBinary,
+  launchDesktop,
+  parseSha256Sums,
+  resolveDesktopBinary,
+} from "../lib/desktop.mjs";
 
 test("the desktop binary is discovered when present", () => {
   const bin = desktopBinary();
@@ -112,5 +126,126 @@ test("retryDesktop 先清失败标记，再拉起一次，并把新状态带回�
     if (before == null) fs.rmSync(mark, { force: true });
     else fs.writeFileSync(mark, before);
     delete process.env.MAGPIE_HUD_DESKTOP_RETRY;
+  }
+});
+
+test("desktopAssetSpec resolves supported platforms and returns null for unsupported ones", () => {
+  assert.deepEqual(desktopAssetSpec("win32", "x64"), { binName: "magpie-hud-native.exe", extras: ["WebView2Loader.dll"] });
+  assert.deepEqual(desktopAssetSpec("darwin", "arm64"), { binName: "magpie-hud-native-darwin-arm64", extras: [] });
+  assert.deepEqual(desktopAssetSpec("darwin", "x64"), { binName: "magpie-hud-native-darwin-x64", extras: [] });
+  assert.deepEqual(desktopAssetSpec("linux", "x64"), { binName: "magpie-hud-native-linux-x64", extras: [] });
+  assert.equal(desktopAssetSpec("freebsd", "x64"), null);
+});
+
+test("ensureDesktopBinary downloads, verifies SHA-256, falls back on 404, and respects offline", async () => {
+  const home = mkdtempSync(join(tmpdir(), "mh-dl-"));
+  const emptyPluginDir = join(home, "empty-plugin");
+  mkdirSync(emptyPluginDir, { recursive: true });
+  writeFileSync(join(emptyPluginDir, "package.json"), JSON.stringify({ name: "magpie-hud", version: "0.3.1" }));
+
+  try {
+    // 1) Offline skips network
+    let calls = 0;
+    const off = await ensureDesktopBinary({
+      version: "0.3.1",
+      platform: "win32",
+      arch: "x64",
+      pluginDir: emptyPluginDir,
+      env: { MAGPIE_AGENTS_HOME: home, MAGPIE_HUD_OFFLINE: "1" },
+      fetchFn: async () => { calls++; throw new Error("offline must not fetch"); },
+    });
+    assert.equal(off.ok, false);
+    assert.equal(off.offline, true);
+    assert.equal(calls, 0);
+
+    // 2) Valid download + SHA-256 verification writes into versioned ~/.magpie-agents/bin/v0.3.1/
+    const exeBytes = Buffer.from("MZ-fake-hud-binary-payload-v0.3.1");
+    const dllBytes = Buffer.from("MZ-fake-webview2loader-dll-payload");
+    const shaExe = createHash("sha256").update(exeBytes).digest("hex");
+    const shaDll = createHash("sha256").update(dllBytes).digest("hex");
+    const sumsTxt = `${shaExe}  magpie-hud-native.exe\n${shaDll}  WebView2Loader.dll\n`;
+    const parsed = parseSha256Sums(sumsTxt);
+    assert.equal(parsed.get("magpie-hud-native.exe"), shaExe);
+
+    const okFetch = async (url) => {
+      const s = String(url);
+      if (s.includes("SHA256SUMS.txt")) return { ok: true, status: 200, text: async () => sumsTxt };
+      if (s.endsWith("/magpie-hud-native.exe")) return { ok: true, status: 200, arrayBuffer: async () => exeBytes };
+      if (s.endsWith("/WebView2Loader.dll")) return { ok: true, status: 200, arrayBuffer: async () => dllBytes };
+      return { ok: false, status: 404, text: async () => "" };
+    };
+
+    const res = await ensureDesktopBinary({
+      version: "0.3.1",
+      platform: "win32",
+      arch: "x64",
+      pluginDir: emptyPluginDir,
+      env: { MAGPIE_AGENTS_HOME: home },
+      fetchFn: okFetch,
+    });
+    assert.equal(res.ok, true);
+    assert.equal(res.downloaded, true);
+    assert.equal(res.verified, true);
+    assert.equal(res.source, "cache");
+    const cacheDir = desktopCacheDir("0.3.1", { MAGPIE_AGENTS_HOME: home });
+    assert.equal(res.bin, join(cacheDir, "magpie-hud-native.exe"));
+    assert.equal(existsSync(join(cacheDir, "WebView2Loader.dll")), true);
+    assert.equal(readFileSync(res.bin).toString(), exeBytes.toString());
+
+    // resolveDesktopBinary locates cached binary without touching repo desktop-rust/
+    const resolved = resolveDesktopBinary("win32", "x64", { MAGPIE_AGENTS_HOME: home }, { pluginDir: emptyPluginDir, version: "0.3.1" });
+    assert.deepEqual(resolved, { path: res.bin, source: "cache" });
+
+    // 3) SHA-256 mismatch rejects and deletes temp file without corrupting destination
+    const homeBad = mkdtempSync(join(tmpdir(), "mh-dl-bad-"));
+    try {
+      const badRes = await ensureDesktopBinary({
+        version: "0.3.9",
+        platform: "linux",
+        arch: "x64",
+        pluginDir: emptyPluginDir,
+        env: { MAGPIE_AGENTS_HOME: homeBad },
+        fetchFn: async (url) => {
+          if (String(url).includes("SHA256SUMS.txt")) {
+            return { ok: true, status: 200, text: async () => `${"0".repeat(64)}  magpie-hud-native-linux-x64\n` };
+          }
+          return { ok: true, status: 200, arrayBuffer: async () => Buffer.from("tampered-linux-elf-payload") };
+        },
+      });
+      assert.equal(badRes.ok, false);
+      assert.match(badRes.error, /SHA-256/);
+      assert.equal(existsSync(join(desktopCacheDir("0.3.9", { MAGPIE_AGENTS_HOME: homeBad }), "magpie-hud-native-linux-x64")), false);
+    } finally {
+      rmSync(homeBad, { recursive: true, force: true });
+    }
+
+    // 4) Exact tag 404 falls back to latest hud-v* GitHub Release
+    const homeFb = mkdtempSync(join(tmpdir(), "mh-dl-fb-"));
+    try {
+      const elfBytes = Buffer.from("\x7fELF-fake-linux-x64-binary-payload");
+      const shaElf = createHash("sha256").update(elfBytes).digest("hex");
+      const fbRes = await ensureDesktopBinary({
+        version: "0.3.2",
+        platform: "linux",
+        arch: "x64",
+        pluginDir: emptyPluginDir,
+        env: { MAGPIE_AGENTS_HOME: homeFb },
+        fetchFn: async (url) => {
+          const s = String(url);
+          if (s.includes("/download/hud-v0.3.2/")) return { ok: false, status: 404 };
+          if (s.includes("api.github.com")) return { ok: true, status: 200, json: async () => [{ tag_name: "hud-v0.3.1", draft: false }] };
+          if (s.includes("/download/hud-v0.3.1/SHA256SUMS.txt")) return { ok: true, status: 200, text: async () => `${shaElf}  magpie-hud-native-linux-x64\n` };
+          if (s.includes("/download/hud-v0.3.1/magpie-hud-native-linux-x64")) return { ok: true, status: 200, arrayBuffer: async () => elfBytes };
+          return { ok: false, status: 404 };
+        },
+      });
+      assert.equal(fbRes.ok, true);
+      assert.equal(fbRes.tag, "hud-v0.3.1");
+      assert.equal(fbRes.verified, true);
+    } finally {
+      rmSync(homeFb, { recursive: true, force: true });
+    }
+  } finally {
+    rmSync(home, { recursive: true, force: true });
   }
 });

@@ -15,7 +15,16 @@
 import { AGENTS_TOOLS } from "./lib/tools.mjs";
 import { startPageService, stopPageServices } from "./lib/pageservice.mjs";
 import { bridgeEngine, startQuotaSampler } from "./lib/engine.mjs";
-import { desktopAlive, desktopStatus, desktopWanted, launchDesktop, noteLaunch, stopDesktop } from "./lib/desktop.mjs";
+import {
+  desktopAlive,
+  desktopBinary,
+  desktopStatus,
+  desktopWanted,
+  ensureAndLaunchDesktop,
+  launchDesktop,
+  noteLaunch,
+  stopDesktop,
+} from "./lib/desktop.mjs";
 
 let shutdownHooked = false;
 function registerShutdownCleanup() {
@@ -45,20 +54,34 @@ export const MagpieHudPlugin = async (input, options) => {
     hudSettings = readSettings();
   } catch { /* 设置读不到就当没关 */ }
   if (service?.port && !service?.error && desktopWanted(options, hudSettings)) {
-    const hud = noteLaunch({ wanted: true, ...launchDesktop({ port: service.port }) });
-    if (hud.started) {
-      console.error("magpie-hud desktop: started pid " + hud.pid + " (" + hud.bin + ")");
-      // 创建了进程 ≠ 窗口出现了：2 秒后回看一眼；单实例复用已有 HUD 时会以 exit 0 退出且无 failMark，不误报。
-      setTimeout(() => {
-        const st = desktopStatus();
-        if (!desktopAlive(hud.pid) && st.failMark) {
-          console.error(
-            "magpie-hud desktop: process exited abnormally (code " + (st.failMark.code ?? "?") + "); check the .failed mark beside the plugin",
-          );
-        }
-      }, 2000).unref?.();
-    } else if (/no binary/.test(hud.reason ?? "")) { /* 没装桥，静默 */ }
-    else console.error("magpie-hud desktop: " + hud.reason);
+    if (desktopBinary()) {
+      const hud = noteLaunch({ wanted: true, ...launchDesktop({ port: service.port }) });
+      if (hud.started) {
+        console.error("magpie-hud desktop: started pid " + hud.pid + " (" + hud.bin + ")");
+        // 创建了进程 ≠ 窗口出现了：2 秒后回看一眼；单实例复用已有 HUD 时会以 exit 0 退出且无 failMark，不误报。
+        setTimeout(() => {
+          const st = desktopStatus();
+          if (!desktopAlive(hud.pid) && st.failMark) {
+            console.error(
+              "magpie-hud desktop: process exited abnormally (code " + (st.failMark.code ?? "?") + "); check the .failed mark beside the plugin",
+            );
+          }
+        }, 2000).unref?.();
+      } else {
+        console.error("magpie-hud desktop: " + hud.reason);
+      }
+    } else if (process.env.MAGPIE_HUD_OFFLINE !== "1" && process.env.MAGPIE_HUD_INTEL_OFFLINE !== "1") {
+      // 轻量 npm 包首次装载：后台按需从 GitHub Releases 拉取当前系统原生 HUD 二进制，不阻塞插件装载
+      noteLaunch({ wanted: true, started: false, reason: "正在按需获取当前平台桌面 HUD…" });
+      ensureAndLaunchDesktop({ port: service.port })
+        .then((res) => {
+          if (res?.started) console.error("magpie-hud desktop: downloaded & started pid " + res.pid);
+          else if (res?.error) console.error("magpie-hud desktop download: " + res.error);
+        })
+        .catch(() => {});
+    } else {
+      noteLaunch({ wanted: true, started: false, reason: "离线模式未下载桌面引擎" });
+    }
   } else if (service?.port) {
     // 用户关掉了（或环境变量/option 禁用）：面板上要能看出「不是坏了，是关了」
     noteLaunch({ wanted: false, started: false, reason: "已按设置关闭" });

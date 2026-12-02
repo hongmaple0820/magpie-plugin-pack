@@ -405,13 +405,18 @@ export function renderSettingsView(body, actEl, ctx) {
   g1.id = "sec-hud";
   const g1Head = el("div", "s-group-head");
   const desk = store.desktop;
+  const dlState = desk?.download?.state;
   const deskBadge = desk?.alive
-    ? el("span", "mh-pill ok", `原生浮窗运行中 · PID ${desk.pid}`)
-    : !s.enabled
-      ? el("span", "mh-pill", "已关闭")
-      : desk?.failMark
-        ? el("span", "mh-pill bad", `上次失败 (${ago(desk.failMark.at) || "此前"})`)
-        : el("span", "mh-pill warn", desk?.reason || "未运行");
+    ? el("span", "mh-pill ok", `原生浮窗运行中 · PID ${desk.pid}${desk.source === "cache" ? " · 缓存引擎" : ""}`)
+    : dlState === "downloading"
+      ? el("span", "mh-pill live", "正在从 GitHub Release 下载桌面引擎…")
+      : !s.enabled
+        ? el("span", "mh-pill", "已关闭")
+        : !desk?.binary
+          ? el("span", "mh-pill warn", desk?.download?.error ? `引擎下载失败：${desk.download.error}` : "未缓存桌面引擎")
+          : desk?.failMark
+            ? el("span", "mh-pill bad", `上次失败 (${ago(desk.failMark.at) || "此前"})`)
+            : el("span", "mh-pill warn", desk?.reason || "未运行");
   g1Head.append(el("h2", "", "1. 桌面 HUD 浮窗与双屏适配"), deskBadge);
   g1.append(g1Head);
 
@@ -421,14 +426,32 @@ export function renderSettingsView(body, actEl, ctx) {
     await actions.controlDesktop(next ? "start" : "stop");
   }));
   if (s.enabled !== false) {
-    const btn = el("button", "mh-btn", desk?.alive ? "重启浮窗" : "立即拉起");
-    btn.type = "button";
-    btn.addEventListener("click", async () => {
-      btn.disabled = true;
-      btn.textContent = "处理中…";
-      await actions.controlDesktop(desk?.alive ? "restart" : "start");
-    });
-    deskBtns.push(btn);
+    if (!desk?.binary) {
+      const dlBtn = el("button", "mh-btn primary", dlState === "downloading" ? "下载中…" : "下载并启用桌面 HUD");
+      dlBtn.type = "button";
+      dlBtn.disabled = dlState === "downloading";
+      dlBtn.addEventListener("click", async () => {
+        dlBtn.disabled = true;
+        dlBtn.textContent = "下载并校验中…";
+        const res = await actions.controlDesktop("download");
+        actions.refreshLifecycle?.(false);
+        if (res?.started) {
+          actions.toast?.({ title: "桌面 HUD 引擎下载并启动成功", kind: "ok" });
+        } else {
+          actions.toast?.({ title: "桌面 HUD 引擎获取失败", detail: res?.error || res?.reason || "请检查网络或配置 MAGPIE_HUD_GITHUB_MIRROR", kind: "bad" });
+        }
+      });
+      deskBtns.push(dlBtn);
+    } else {
+      const btn = el("button", "mh-btn", desk?.alive ? "重启浮窗" : "立即拉起");
+      btn.type = "button";
+      btn.addEventListener("click", async () => {
+        btn.disabled = true;
+        btn.textContent = "处理中…";
+        await actions.controlDesktop(desk?.alive ? "restart" : "start");
+      });
+      deskBtns.push(btn);
+    }
   }
   const hudPreviewLink = el("button", "mh-btn ghost", "浏览器预览 HUD");
   hudPreviewLink.type = "button";

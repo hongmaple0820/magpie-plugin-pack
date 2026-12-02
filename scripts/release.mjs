@@ -1,32 +1,22 @@
 /**
- * 鹊巢 / 鹊楼 统一打包、跨平台 Rust 处理与 npm 发版脚本。
+ * 鹊巢 / 鹊楼 双轨解耦发版脚本：
+ *   - npm 轨：本地直接验证单测 + 轻量打包（~250 KB）+ 交互授权发布到 npmjs（10 秒完成）；
+ *   - Rust 轨：推送 main + `hud-v<ver>` 标签触发 GitHub Actions 云端并行编译 4 平台 Rust + 生成 SHA256SUMS.txt 发布至 GitHub Releases；
+ *   - 运行时由 magpie-hud 按 OS/Arch 自动按需拉取并校验 SHA-256 存入版本化缓存目录。
  *
  * 用法:
  *   node scripts/release.mjs [选项]
  *
  * 模式 (--mode):
- *   ci     (默认) 本机编验 Windows Rust + 跑全测 → push main & 打推 hud-v<ver> 标签 →
- *          等待 GitHub Actions 编完 4 平台 Rust 二进制并产出完整 .tgz → 交互式授权登录 npm → 发布
- *   local  本机编 Windows Rust + 跑全测 + 本机打包到 dist/ + 交互式授权登录 npm → 发布（仅含本机 OS 的 Rust 二进制）
- *   pack   仅校验、打包到 dist/ 并输出清单，不推送 Git、不发 npm
- *
- * 其他常用选项:
- *   --target all|hud|nest   发布范围（默认 all）
- *   --version <x.y.z>       同步所有 package.json / Cargo.toml 版本号并刷新 lockfile
- *   --dry-run               全流程演练（不执行 git push / git tag / npm publish）
- *   --skip-rust             跳过本机 Rust 重编
- *   --skip-tests            跳过 npm test / check / smoke
- *   --skip-git              ci 模式下跳过 git push / 打标，直接拉取已有 GitHub Release 产物发 npm
- *   --allow-dirty           允许未提交改动时执行 ci/local
- *   --otp <code6>           传递 npm 2FA 一次性验证码
- *   --registry <url>        发布仓库（默认强制 https://registry.npmjs.org/，绕开只读国内镜像）
+ *   split      (默认) 本地打包发布 npm + 推送 main & `hud-v<ver>` 标签触发 GitHub 云端编发 Rust（别名: ci）
+ *   npm-only   仅在本地打包并发布 npm，不推送 Git / 不打标签（别名: local）
+ *   rust-only  仅推送 main 与 `hud-v<ver>` 标签触发 GitHub 云端编发 4 平台 Rust，不发 npm
+ *   pack       仅校验、测试并打包到 dist/，不推 Git、不发 npm
  */
 import { execFileSync, spawnSync } from "node:child_process";
-import { createWriteStream, existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { homedir } from "node:os";
 import { basename, dirname, join, resolve } from "node:path";
-import { Readable } from "node:stream";
-import { finished } from "node:stream/promises";
 import { fileURLToPath, pathToFileURL } from "node:url";
 
 const HERE = dirname(fileURLToPath(import.meta.url));
@@ -34,23 +24,26 @@ export const REPO_ROOT = resolve(HERE, "..");
 export const DEFAULT_REGISTRY = "https://registry.npmjs.org/";
 export const GITHUB_REPO = "hongmaple0820/magpie-plugin-pack";
 
-export const HUD_REQUIRED_TAR_ENTRIES = [
-  "package/desktop-rust/WebView2Loader.dll",
-  "package/desktop-rust/magpie-hud-native.exe",
-  "package/desktop-rust/magpie-hud-native-darwin-arm64",
-  "package/desktop-rust/magpie-hud-native-darwin-x64",
-  "package/desktop-rust/magpie-hud-native-linux-x64",
-];
+const MODE_ALIAS = {
+  split: "split",
+  ci: "split",
+  "npm-only": "npm-only",
+  local: "npm-only",
+  "rust-only": "rust-only",
+  pack: "pack",
+};
 
 export function parseArgs(argv = []) {
   const opts = {
-    mode: "ci",
+    mode: "split",
     target: "all",
     version: "",
     dryRun: false,
+    buildRust: false,
     skipRust: false,
     skipTests: false,
     skipGit: false,
+    waitCi: false,
     allowDirty: false,
     otp: "",
     registry: DEFAULT_REGISTRY,
@@ -71,9 +64,11 @@ export function parseArgs(argv = []) {
     else if (a === "--version") opts.version = nextVal();
     else if (a.startsWith("--version=")) opts.version = a.slice(10);
     else if (a === "--dry-run") opts.dryRun = true;
+    else if (a === "--build-rust") opts.buildRust = true;
     else if (a === "--skip-rust") opts.skipRust = true;
     else if (a === "--skip-tests") opts.skipTests = true;
     else if (a === "--skip-git") opts.skipGit = true;
+    else if (a === "--wait-ci") opts.waitCi = true;
     else if (a === "--allow-dirty") opts.allowDirty = true;
     else if (a === "--otp") opts.otp = nextVal();
     else if (a.startsWith("--otp=")) opts.otp = a.slice(6);
@@ -82,9 +77,12 @@ export function parseArgs(argv = []) {
     else throw new Error(`未知参数: ${a}`);
   }
 
-  if (!["ci", "local", "pack"].includes(opts.mode)) {
-    throw new Error(`--mode 仅支持 ci | local | pack，收到: ${opts.mode}`);
+  const canonicalMode = MODE_ALIAS[opts.mode];
+  if (!canonicalMode) {
+    throw new Error(`--mode 仅支持 split | npm-only | rust-only | pack（兼容 ci | local），收到: ${opts.mode}`);
   }
+  opts.mode = canonicalMode;
+
   if (!["all", "hud", "nest"].includes(opts.target)) {
     throw new Error(`--target 仅支持 all | hud | nest，收到: ${opts.target}`);
   }
@@ -136,18 +134,19 @@ export function syncRepoVersions(newVersion, root = REPO_ROOT) {
   return readRepoVersions(root);
 }
 
-export function inspectHudTarballEntries(entries = []) {
+/**
+ * 校验轻量 npm tarball：包含核心入口文件，体积 < 1 MB，且不包含任何大型预编译二进制。
+ */
+export function inspectLightweightHudTarball(entries = [], sizeBytes = 0) {
   const set = new Set(entries.map((s) => s.trim()).filter(Boolean));
-  const present = [];
-  const missing = [];
-  for (const req of HUD_REQUIRED_TAR_ENTRIES) {
-    if (set.has(req)) present.push(req);
-    else missing.push(req);
-  }
+  const heavy = [...set].filter((n) => /\.(exe|dll)$/.test(n) || /\/magpie-hud-native(?:-darwin|-linux)?$/.test(n));
+  const hasEntry = set.has("package/index.mjs") && set.has("package/lib/desktop.mjs");
+  const sizeOk = sizeBytes > 0 && sizeBytes < 1024 * 1024;
   return {
-    okAllPlatforms: missing.length === 0,
-    present,
-    missing,
+    ok: hasEntry && heavy.length === 0 && (sizeBytes === 0 || sizeOk),
+    hasEntry,
+    heavy,
+    sizeOk,
   };
 }
 
@@ -207,10 +206,10 @@ function rustEnvWithToolchain(baseEnv = process.env) {
   return { ...baseEnv, PATH: `${extra.join(";")};${baseEnv.PATH || baseEnv.Path || ""}` };
 }
 
-function buildWindowsRust(root = REPO_ROOT) {
+function buildLocalRustOptional(root = REPO_ROOT) {
   const rustDir = join(root, "plugins/magpie-hud/desktop-rust");
   const env = rustEnvWithToolchain(process.env);
-  console.log("\n==> [Rust] 运行 cargo test & release 构建...");
+  console.log("\n==> [Rust] 本机运行 cargo test & release 构建...");
   runCmd("cargo", ["test"], { cwd: rustDir, env });
   runCmd("cargo", ["build", "--release"], { cwd: rustDir, env });
 
@@ -233,7 +232,7 @@ function runTestSuites(root = REPO_ROOT, target = "all") {
     npmCmd(["run", "smoke:nest"], { cwd: root, env });
   }
   if (target === "all" || target === "hud") {
-    console.log("\n==> [Check] 运行 magpie-hud 诚实性与独立解包检查...");
+    console.log("\n==> [Check] 运行 magpie-hud 诚实性与轻量打包检查...");
     npmCmd(["--workspace=plugins/magpie-hud", "run", "check"], { cwd: root, env });
   }
 }
@@ -243,65 +242,7 @@ function packWorkspace(pluginSubdir, distDir) {
   const res = npmCmd(["pack", "--json", "--pack-destination", distDir], { cwd: pluginSubdir, inherit: false });
   const info = JSON.parse(res.stdout || "[]")[0];
   if (!info?.filename) throw new Error(`npm pack 未返回 tarball 文件名: ${pluginSubdir}`);
-  return join(distDir, info.filename);
-}
-
-async function downloadFile(url, destPath) {
-  const res = await fetch(url, {
-    headers: { "user-agent": "magpie-release-script/1.0" },
-    redirect: "follow",
-  });
-  if (!res.ok || !res.body) throw new Error(`下载失败 (${res.status}): ${url}`);
-  const fileStream = createWriteStream(destPath);
-  await finished(Readable.fromWeb(res.body).pipe(fileStream));
-}
-
-async function waitForCiReleaseTarball(tag, version, distDir) {
-  const expectedAsset = `magpie-hud-${version}.tgz`;
-  const destPath = join(distDir, expectedAsset);
-  const ghCheck = runCmd("gh", ["--version"], { inherit: false, allowFail: true });
-  if (ghCheck.status === 0) {
-    console.log(`==> [CI] 监听标签 ${tag} 的 hud-native.yml 构建流程（可能需要数分钟编译三平台 Rust）...`);
-    // 给 GitHub 2 秒创建 workflow run
-    await new Promise((r) => setTimeout(r, 3000));
-    const listRes = runCmd(
-      "gh",
-      ["run", "list", "--workflow=hud-native.yml", "--limit=5", "--json", "databaseId,headBranch,status,conclusion,url"],
-      { inherit: false, allowFail: true },
-    );
-    if (listRes.status === 0 && listRes.stdout) {
-      try {
-        const runs = JSON.parse(listRes.stdout);
-        const match = runs.find((r) => r.headBranch === tag) || runs[0];
-        if (match?.databaseId) {
-          console.log(`==> [CI] 跟踪 Workflow Run #${match.databaseId}: ${match.url}`);
-          runCmd("gh", ["run", "watch", String(match.databaseId), "--exit-status"]);
-        }
-      } catch { /* fallback to polling release API */ }
-    }
-  }
-
-  console.log(`==> [CI] 检查 GitHub Release ${tag} 产物 ${expectedAsset}...`);
-  const deadline = Date.now() + 20 * 60_000;
-  while (Date.now() < deadline) {
-    const apiRes = await fetch(`https://api.github.com/repos/${GITHUB_REPO}/releases/tags/${encodeURIComponent(tag)}`, {
-      headers: { "accept": "application/vnd.github+json", "user-agent": "magpie-release-script/1.0" },
-    });
-    if (apiRes.ok) {
-      const rel = await apiRes.json();
-      const asset = (rel.assets || []).find((a) => a.name === expectedAsset);
-      if (asset?.browser_download_url) {
-        mkdirSync(distDir, { recursive: true });
-        rmSync(destPath, { force: true });
-        console.log(`==> [CI] 正在下载 ${asset.name} (${asset.size} 字节)...`);
-        await downloadFile(asset.browser_download_url, destPath);
-        return destPath;
-      }
-    }
-    console.log("  等待 Release 产物就绪（15 秒后重试）...");
-    await new Promise((r) => setTimeout(r, 15_000));
-  }
-  throw new Error(`等待 GitHub Release ${tag} 产物 ${expectedAsset} 超时。可稍后加 --skip-git 重跑完成 npm 发布。`);
+  return { path: join(distDir, info.filename), size: info.size || 0 };
 }
 
 function ensureNpmAuth(registry) {
@@ -311,7 +252,7 @@ function ensureNpmAuth(registry) {
     console.log(`✓ 已授权 npm 账号: ${check.stdout.trim()}`);
     return check.stdout.trim();
   }
-  console.log("当前未登录 npmjs，请按提示完成授权登录（支持浏览器/Token）：");
+  console.log("当前未登录 npmjs，即将打开交互式授权登录（支持浏览器/Token）：");
   npmCmd(["login", `--registry=${registry}`], { inherit: true });
   const verify = npmCmd(["whoami", `--registry=${registry}`], { inherit: false });
   const user = String(verify.stdout || "").trim();
@@ -346,29 +287,74 @@ async function publishTarball(pkgName, version, tgzPath, opts) {
   return { published: true };
 }
 
+async function triggerGithubRustBuild(tag, waitCi, dryRun, root = REPO_ROOT) {
+  const tagExists = runCmd("git", ["rev-parse", "--verify", "--quiet", `refs/tags/${tag}`], {
+    cwd: root,
+    inherit: false,
+    allowFail: true,
+  }).status === 0;
+
+  if (dryRun) {
+    console.log(`[dry-run] 将执行 git push origin main${tagExists ? "" : ` && git tag ${tag}`} && git push origin ${tag}`);
+    console.log(`[dry-run] GitHub Actions 将在云端编发 4 平台 Rust + SHA256SUMS.txt 至 Release ${tag}`);
+    return;
+  }
+
+  console.log(`\n==> [GitHub Rust 轨] 推送 main 与标签 ${tag} 触发云端 4 平台 Rust 编译...`);
+  runCmd("git", ["push", "origin", "main"], { cwd: root });
+  if (!tagExists) runCmd("git", ["tag", tag], { cwd: root });
+  runCmd("git", ["push", "origin", tag], { cwd: root });
+  console.log(`✓ 已触发 GitHub Actions 工作流: https://github.com/${GITHUB_REPO}/actions/workflows/hud-native.yml`);
+  console.log(`  Release 产物地址: https://github.com/${GITHUB_REPO}/releases/tag/${tag}`);
+
+  if (waitCi) {
+    const ghCheck = runCmd("gh", ["--version"], { inherit: false, allowFail: true });
+    if (ghCheck.status === 0) {
+      await new Promise((r) => setTimeout(r, 3000));
+      const listRes = runCmd(
+        "gh",
+        ["run", "list", "--workflow=hud-native.yml", "--limit=5", "--json", "databaseId,headBranch,url"],
+        { inherit: false, allowFail: true },
+      );
+      if (listRes.status === 0 && listRes.stdout) {
+        const runs = JSON.parse(listRes.stdout);
+        const match = runs.find((r) => r.headBranch === tag) || runs[0];
+        if (match?.databaseId) {
+          console.log(`==> [CI] 等待云端构建完成 (#${match.databaseId}): ${match.url}`);
+          runCmd("gh", ["run", "watch", String(match.databaseId), "--exit-status"]);
+        }
+      }
+    } else {
+      console.log("  未安装 gh CLI，跳过等待；可在上方 GitHub Actions 链接查看实时编译进度。");
+    }
+  }
+}
+
 function printHelp() {
   console.log(`
-鹊巢 / 鹊楼 统一打包与 npm 发版工具
+鹊巢 / 鹊楼 双轨解耦发版工具（npm 本地直发 + Rust 交由 GitHub 云端编发）
 
 用法:
   node scripts/release.mjs [选项]
-  .\\release.ps1 [-Mode ci|local|pack] [-Target all|hud|nest] [-Version x.y.z] [-DryRun]
+  .\\release.ps1 [-Mode split|npm-only|rust-only|pack] [-Target all|hud|nest] [-Version x.y.z] [-DryRun]
 
 模式 (--mode):
-  ci     (默认) 推送 main + hud-v<ver> 标签触发 GitHub Actions 编全平台 Rust → 拉回 4 平台 .tgz → 授权登录 npm → 发布
-  local  本机编 Windows Rust + 打包 dist/*.tgz → 授权登录 npm → 发布（仅含本机 OS 的 Rust 二进制）
-  pack   仅做版本/Rust/测试校验与打包到 dist/，不推送 Git、不发 npm
+  split      (默认) 本地打包发布轻量 npm 包（不等 Rust/CI）+ 推 main & hud-v<ver> 标签交 GitHub 云端编发 Rust（别名: ci）
+  npm-only   仅本地打包并发布 npm，不推 Git 标签（别名: local）
+  rust-only  仅推 main & hud-v<ver> 标签触发 GitHub 云端编发 4 平台 Rust，不发 npm
+  pack       仅做测试校验与本地打包到 dist/，不推 Git、不发 npm
 
 常用选项:
   --target all|hud|nest   发布范围 (默认 all)
-  --version <x.y.z>       同步所有包与 Cargo.toml 版本并刷新 lockfile
-  --dry-run               演练模式（不 push / 不打标 / 不 publish）
-  --skip-rust             跳过本机 Rust 重编（直接用现有 exe）
-  --skip-tests            跳过测试套件
-  --skip-git              ci 模式跳过 push/打标，直接下载已有 Release 产物发 npm
-  --allow-dirty           允许未提交改动
+  --version <x.y.z>       同步所有 package.json 与 Cargo.toml 版本并刷新 lockfile
+  --build-rust            在本地额外编验 Windows Rust（默认跳过，Rust 交由 GitHub 云端编译）
+  --wait-ci               推送标签后在终端等待 GitHub Actions 完成再退出（默认不阻塞）
+  --dry-run               完整演练（不执行 git push / git tag / npm publish）
+  --skip-tests            跳过单元测试与打包检查
+  --skip-git              split 模式下跳过 git push / 打标签
+  --allow-dirty           允许有未提交改动
   --otp <code6>           npm 2FA 验证码
-  --registry <url>        覆盖 registry (默认 ${DEFAULT_REGISTRY})
+  --registry <url>        发布仓库 (默认 ${DEFAULT_REGISTRY})
 `.trim());
 }
 
@@ -404,81 +390,52 @@ export async function runRelease(argv = process.argv.slice(2), root = REPO_ROOT)
     }
   }
 
-  // 1. 本机 Rust 编验（Windows / 本机）
-  if (!opts.skipRust && (opts.target === "all" || opts.target === "hud")) {
-    buildWindowsRust(root);
+  // 可选：显式传 --build-rust 时才在本地编 Windows Rust；默认直接交由 GitHub Actions 云端编 4 平台
+  if (opts.buildRust && !opts.skipRust && (opts.target === "all" || opts.target === "hud")) {
+    buildLocalRustOptional(root);
   }
 
-  // 2. 全量测试与打包契约检查
+  // 运行全部测试与轻量打包契约检查
   if (!opts.skipTests) {
     runTestSuites(root, opts.target);
   }
 
   const distDir = join(root, "dist");
-  mkdirSync(distDir, { recursive: true });
   const tarballs = {};
 
-  // 3. 打包 magpie-nest（纯 JS + wasm，单平台即可全平台通用）
-  if (opts.target === "all" || opts.target === "nest") {
-    tarballs.nest = packWorkspace(join(root, "plugins/magpie-nest"), distDir);
-    console.log(`✓ 已打包 magpie-nest -> ${tarballs.nest}`);
-  }
-
-  // 4. 处理 magpie-hud（含 Rust 原生二进制）
-  if (opts.target === "all" || opts.target === "hud") {
-    const hudTag = `hud-v${version}`;
-    if (opts.mode === "ci") {
-      if (!opts.skipGit) {
-        const tagExists = runCmd("git", ["rev-parse", "--verify", "--quiet", `refs/tags/${hudTag}`], {
-          cwd: root,
-          inherit: false,
-          allowFail: true,
-        }).status === 0;
-        if (opts.dryRun) {
-          console.log(`[dry-run] 将执行 git push origin main${tagExists ? "" : ` && git tag ${hudTag}`} && git push origin ${hudTag}`);
-          tarballs.hud = packWorkspace(join(root, "plugins/magpie-hud"), distDir);
-        } else {
-          console.log("\n==> [Git] 推送 main 分支与发布标签触发 CI 四平台 Rust 编译...");
-          runCmd("git", ["push", "origin", "main"], { cwd: root });
-          if (!tagExists) runCmd("git", ["tag", hudTag], { cwd: root });
-          runCmd("git", ["push", "origin", hudTag], { cwd: root });
-          tarballs.hud = await waitForCiReleaseTarball(hudTag, version, distDir);
-        }
-      } else {
-        tarballs.hud = await waitForCiReleaseTarball(hudTag, version, distDir);
-      }
-    } else {
+  // npm 轨：本地直接打轻量包（不依赖 Rust 编译）并发布
+  if (opts.mode !== "rust-only") {
+    mkdirSync(distDir, { recursive: true });
+    if (opts.target === "all" || opts.target === "nest") {
+      tarballs.nest = packWorkspace(join(root, "plugins/magpie-nest"), distDir);
+      console.log(`✓ 已打包 magpie-nest -> ${tarballs.nest.path} (${Math.round(tarballs.nest.size / 1024)} KB)`);
+    }
+    if (opts.target === "all" || opts.target === "hud") {
       tarballs.hud = packWorkspace(join(root, "plugins/magpie-hud"), distDir);
-    }
-
-    const binCheck = inspectHudTarballEntries(listTarEntries(tarballs.hud));
-    console.log(`==> [Rust Tarball Check] ${basename(tarballs.hud)}: 含 ${binCheck.present.length}/${HUD_REQUIRED_TAR_ENTRIES.length} 项跨平台 Rust 资产`);
-    if (binCheck.missing.length) {
-      console.warn(`  ⚠️ 当前包缺少其他平台 Rust 二进制（预期，仅限本地/Windows 使用）：\n    - ${binCheck.missing.join("\n    - ")}`);
-      if (opts.mode === "ci" && !opts.dryRun) {
-        throw new Error("CI 产物未包含全部 4 平台 Rust 二进制，拒绝发布到 npm！");
+      const check = inspectLightweightHudTarball(listTarEntries(tarballs.hud.path), tarballs.hud.size);
+      console.log(`✓ 已打包轻量 magpie-hud -> ${tarballs.hud.path} (${Math.round(tarballs.hud.size / 1024)} KB)`);
+      if (!check.ok) {
+        throw new Error(`轻量包校验失败：heavy=${check.heavy.join(",") || "none"}, hasEntry=${check.hasEntry}, sizeOk=${check.sizeOk}`);
       }
-    } else {
-      console.log("✓ 已包含 Windows / macOS (arm64+x64) / Linux 全部原生 Rust 二进制！");
+    }
+
+    if (opts.mode !== "pack") {
+      if (!opts.dryRun) ensureNpmAuth(opts.registry);
+      else console.log(`\n[dry-run] 发布时将强制使用 ${opts.registry} 并校验 npm 登录授权`);
+
+      if (tarballs.nest) await publishTarball("magpie-nest", versions.nest, tarballs.nest.path, opts);
+      if (tarballs.hud) await publishTarball("magpie-hud", versions.hud, tarballs.hud.path, opts);
     }
   }
 
-  // 5. 发布到 npm（仅 ci / local 模式）
-  if (opts.mode !== "pack") {
-    if (!opts.dryRun) {
-      ensureNpmAuth(opts.registry);
-    } else {
-      console.log(`\n[dry-run] 发布时将强制使用 ${opts.registry} 并校验 npm 登录授权`);
-    }
-    if (tarballs.nest) {
-      await publishTarball("magpie-nest", versions.nest, tarballs.nest, opts);
-    }
-    if (tarballs.hud) {
-      await publishTarball("magpie-hud", versions.hud, tarballs.hud, opts);
-    }
+  // Rust 轨：推送 main + hud-v<ver> 标签交由 GitHub 云端编译并发布 4 平台原生二进制至 Release
+  if ((opts.mode === "split" || opts.mode === "rust-only") && !opts.skipGit && (opts.target === "all" || opts.target === "hud")) {
+    await triggerGithubRustBuild(`hud-v${version}`, opts.waitCi, opts.dryRun, root);
+  } else if (opts.mode === "split" && opts.target === "nest" && !opts.skipGit && !opts.dryRun) {
+    runCmd("git", ["push", "origin", "main"], { cwd: root });
   }
 
-  console.log("\n=== 发版流程结束 ===");
+  console.log("\n=== 发版流程完成 ===");
   return { ok: true, mode: opts.mode, target: opts.target, version, tarballs };
 }
 

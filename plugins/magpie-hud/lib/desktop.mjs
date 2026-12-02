@@ -1,33 +1,61 @@
-// 原生 HUD 桥的发现与拉起。
+// 原生 HUD 桥的发现、按需下载缓存与拉起。
 //
-// 为什么要有它：magpie 的插件只有「页面」和「面板」两个呈现位，都不能常驻
-// 桌面（internal/gui/panelside.go 只管快捷面板往哪边开，trayusage 是 magpie
-// 自己的托盘能力）。所以真正的系统级 HUD 必须是一个独立的原生窗口程序：
-// desktop-rust/（首选，跨平台、几百 KB）或 desktop-native/（Go + Win32 GDI
-// 兜底），两者都不依赖 WebView2。历史上的 wails 版（desktop/）已弃用，
-// 只剩旧源码，不再被自动拉起。
-//
-// 行为：
-//   - 二进制在（desktop-rust/ 或 desktop-native/）且没有已在跑 → 拉起它，
-//     只传 --port：原生桥自己去问插件服务，不加载任何页面；
-//   - MAGPIE_HUD_DESKTOP=0 或插件 option {"desktop": false} → 不拉起；
-//   - 拉不起来只记一行日志，绝不拦住插件装载（HUD 是加分项，不是前提）。
+// 双轨解耦策略：
+//   - npm 包只发轻量 JS / WebApp / MCP 代码（不再塞几 MB 原生二进制），本地秒级发布；
+//   - 跨平台 Rust 二进制由 GitHub Actions 云端编发至 GitHub Releases（附 SHA256SUMS.txt）；
+//   - 运行时优先用本地开发构建（desktop-rust/），其次版本化用户缓存（~/.magpie-agents/bin/v<ver>/），
+//     都没有则在后台静默按当前 OS/Arch 下载单文件并校验 SHA-256，从根源消除 Windows 文件锁。
 import { spawn, spawnSync } from "node:child_process";
-import { existsSync, mkdirSync, readFileSync, writeFileSync, rmSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { createHash } from "node:crypto";
+import { chmodSync, existsSync, mkdirSync, readFileSync, renameSync, rmSync, writeFileSync } from "node:fs";
+import { homedir, tmpdir } from "node:os";
 import { basename, dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 
 const HERE = dirname(fileURLToPath(import.meta.url)); // lib/
+export const GITHUB_REPO = "hongmaple0820/magpie-plugin-pack";
 
-export function desktopBinary(platform = process.platform, arch = process.arch) {
-  // 严格按当前 OS / 架构选二进制：macOS / Linux 绝不误选 Windows 的 .exe。
-  // 优先平台+架构精准命名（支持同目录共存多平台产物），再回落通用名。
-  const candidates =
+export function desktopAssetSpec(platform = process.platform, arch = process.arch) {
+  if (platform === "win32" && arch === "x64") {
+    return { binName: "magpie-hud-native.exe", extras: ["WebView2Loader.dll"] };
+  }
+  if (platform === "darwin" && arch === "arm64") {
+    return { binName: "magpie-hud-native-darwin-arm64", extras: [] };
+  }
+  if (platform === "darwin" && arch === "x64") {
+    return { binName: "magpie-hud-native-darwin-x64", extras: [] };
+  }
+  if (platform === "linux" && arch === "x64") {
+    return { binName: "magpie-hud-native-linux-x64", extras: [] };
+  }
+  return null;
+}
+
+export function pluginVersion(pluginDir = resolve(HERE, "..")) {
+  try {
+    const pkg = JSON.parse(readFileSync(join(pluginDir, "package.json"), "utf8"));
+    if (typeof pkg?.version === "string" && pkg.version.trim()) return pkg.version.trim();
+  } catch { /* ignore */ }
+  return "0.3.1";
+}
+
+export function desktopCacheDir(version = pluginVersion(), env = process.env) {
+  const clean = String(version || "0.3.1").replace(/^v/i, "");
+  const home = env?.MAGPIE_AGENTS_HOME || homedir();
+  return join(home, ".magpie-agents", "bin", `v${clean}`);
+}
+
+export function resolveDesktopBinary(
+  platform = process.platform,
+  arch = process.arch,
+  env = process.env,
+  { pluginDir = resolve(HERE, ".."), version } = {},
+) {
+  // 1) 本地开发目录优先（支持本地 cargo build 即编即测）
+  const localCandidates =
     platform === "win32"
       ? [
           ["desktop-rust", [`magpie-hud-native-win32-${arch}.exe`, "magpie-hud-native.exe"]],
-          ["desktop-native", [`magpie-hud-native-win32-${arch}.exe`, "magpie-hud-native.exe"]],
         ]
       : platform === "darwin"
         ? [
@@ -37,13 +65,37 @@ export function desktopBinary(platform = process.platform, arch = process.arch) 
             ["desktop-rust", [`magpie-hud-native-${platform}-${arch}`, `magpie-hud-native-${platform}`, "magpie-hud-native"]],
           ];
 
-  for (const [dir, names] of candidates) {
+  for (const [dir, names] of localCandidates) {
     for (const name of names) {
-      const p = join(HERE, "..", dir, name);
-      if (existsSync(p)) return p;
+      const p = join(pluginDir, dir, name);
+      if (existsSync(p)) return { path: p, source: "local" };
+    }
+  }
+
+  // 2) 版本化用户缓存目录（npm 轻量安装后自动按平台拉取至此，不锁 node_modules）
+  const spec = desktopAssetSpec(platform, arch);
+  if (spec) {
+    const ver = version ?? pluginVersion(pluginDir);
+    const cacheDir = desktopCacheDir(ver, env);
+    const binPath = join(cacheDir, spec.binName);
+    const extrasOk = spec.extras.every((e) => existsSync(join(cacheDir, e)));
+    if (existsSync(binPath) && extrasOk) {
+      return { path: binPath, source: "cache" };
+    }
+  }
+
+  // 3) 历史兜底（Go Win32 GDI）
+  if (platform === "win32") {
+    for (const name of [`magpie-hud-native-win32-${arch}.exe`, "magpie-hud-native.exe"]) {
+      const p = join(pluginDir, "desktop-native", name);
+      if (existsSync(p)) return { path: p, source: "local" };
     }
   }
   return null;
+}
+
+export function desktopBinary(platform = process.platform, arch = process.arch, env = process.env, opts = {}) {
+  return resolveDesktopBinary(platform, arch, env, opts)?.path ?? null;
 }
 
 export function desktopWanted(options = {}, settings = null) {
@@ -67,9 +119,10 @@ function failMarkPath(bin = desktopBinary()) {
   return join(HERE, "..", "." + name + ".failed");
 }
 
-// 上次拉起的结果。面板的「桌面 HUD」一行与重试按钮读它——
-// 失败只写进日志的话，用户看到的是「HUD 没出来」而不知道为什么。
+// 上次拉起的结果与运行时按需下载状态。
 let lastLaunch = null;
+let downloadState = { state: "idle", asset: null, tag: null, bytes: 0, error: null, at: null };
+let inflightDownload = null;
 
 /** 记下这一次拉起的结果（index.mjs 在插件装载时调）。 */
 export function noteLaunch(result) {
@@ -79,11 +132,10 @@ export function noteLaunch(result) {
 
 /**
  * 桌面 HUD 现在到底是什么状态——面板据此渲染，不猜。
- * @returns {{wanted: boolean, binary: string|null, started: boolean, pid: number|null,
- *   alive: boolean, reason: string|null, failMark: {at: number|null, code: number|null}|null, at: number|null}}
  */
 export function desktopStatus() {
-  const bin = desktopBinary();
+  const resolved = resolveDesktopBinary();
+  const bin = resolved?.path ?? null;
   let failMark = null;
   try {
     if (bin && existsSync(failMarkPath(bin))) {
@@ -97,6 +149,8 @@ export function desktopStatus() {
     platform: process.platform,
     arch: process.arch,
     binary: bin ? basename(bin) : null,
+    source: resolved?.source ?? null,
+    download: { ...downloadState },
     started: !!lastLaunch?.started,
     pid,
     alive: pid != null && desktopAlive(pid),
@@ -138,9 +192,11 @@ export function stopAllHudProcesses({ keepWanted = true, platform = process.plat
   const killedPids = base.stopped && trackedPid ? [trackedPid] : [];
   const pluginRoot = resolve(HERE, "..");
   const bin = desktopBinary(platform);
+  const cacheBin = desktopCacheDir(pluginVersion(pluginRoot));
   const candidates = new Set(
     [
       bin ? resolve(bin) : null,
+      resolve(cacheBin, "magpie-hud-native.exe"),
       resolve(pluginRoot, "desktop-rust", "magpie-hud-native.exe"),
       resolve(pluginRoot, "desktop-native", "magpie-hud-native.exe"),
     ].filter(Boolean),
@@ -224,6 +280,197 @@ export function controlDesktop({ port, action = "restart" } = {}) {
   }
   if (lastLaunch?.pid && desktopAlive(lastLaunch.pid)) {
     try { process.kill(lastLaunch.pid); } catch { /* ignore */ }
+  }
+  return retryDesktop({ port });
+}
+
+export function parseSha256Sums(text) {
+  const map = new Map();
+  if (typeof text !== "string") return map;
+  for (const rawLine of text.split(/\r?\n/)) {
+    const line = rawLine.trim();
+    if (!line || line.startsWith("#")) continue;
+    const m = /^([a-fA-F0-9]{64})\s+\*?(.+)$/.exec(line);
+    if (!m) continue;
+    map.set(basename(m[2].trim()), m[1].toLowerCase());
+  }
+  return map;
+}
+
+export function verifyFileSha256(filePath, expectedHex) {
+  if (!expectedHex || typeof expectedHex !== "string") return false;
+  const actual = createHash("sha256").update(readFileSync(filePath)).digest("hex").toLowerCase();
+  return actual === expectedHex.trim().toLowerCase();
+}
+
+function mirrorCandidates(url, env = process.env) {
+  const rawMirror = String(env.MAGPIE_HUD_GITHUB_MIRROR || "").trim();
+  if (!rawMirror) return [url];
+  const prefix = rawMirror.endsWith("/") ? rawMirror : `${rawMirror}/`;
+  return [`${prefix}${url}`, url];
+}
+
+async function fetchWithCandidates(urls, fetchFn, timeoutMs = 15_000) {
+  let lastErr = null;
+  for (const url of urls) {
+    const ac = new AbortController();
+    const timer = setTimeout(() => ac.abort(), timeoutMs);
+    timer.unref?.();
+    try {
+      const res = await fetchFn(url, {
+        signal: ac.signal,
+        headers: { "user-agent": "magpie-hud-downloader/1.0" },
+        redirect: "follow",
+      });
+      if (res.ok) return { ok: true, res, url };
+      lastErr = `HTTP ${res.status} (${url})`;
+      if (res.status === 404) continue;
+    } catch (error) {
+      lastErr = String(error?.message ?? error);
+    } finally {
+      clearTimeout(timer);
+    }
+  }
+  return { ok: false, error: lastErr || "fetch failed" };
+}
+
+/**
+ * 按需从 GitHub Releases 下载当前平台对应的 Rust 原生二进制并校验 SHA-256。
+ * 写至版本化缓存目录（~/.magpie-agents/bin/v<ver>/），彻底不锁插件目录。
+ */
+export async function ensureDesktopBinary({
+  version,
+  platform = process.platform,
+  arch = process.arch,
+  env = process.env,
+  fetchFn = fetch,
+  force = false,
+  pluginDir = resolve(HERE, ".."),
+} = {}) {
+  const isDefaultCall = fetchFn === fetch && !force && version == null && env === process.env;
+  if (isDefaultCall && inflightDownload) return inflightDownload;
+
+  const run = async () => {
+    const spec = desktopAssetSpec(platform, arch);
+    if (!spec) {
+      downloadState = { state: "unsupported", asset: null, tag: null, bytes: 0, error: `暂不支持 ${platform}/${arch}`, at: Date.now() };
+      return { ok: false, unsupported: true, reason: downloadState.error };
+    }
+
+    const ver = version ?? pluginVersion(pluginDir);
+    if (!force) {
+      const existing = resolveDesktopBinary(platform, arch, env, { pluginDir, version: ver });
+      if (existing) {
+        downloadState = { state: "ready", asset: spec.binName, tag: `hud-v${ver}`, bytes: 0, error: null, at: Date.now() };
+        return { ok: true, bin: existing.path, cached: true, source: existing.source };
+      }
+    }
+
+    if (env.MAGPIE_HUD_OFFLINE === "1" || env.MAGPIE_HUD_INTEL_OFFLINE === "1") {
+      downloadState = { state: "offline", asset: spec.binName, tag: null, bytes: 0, error: "离线模式已跳过下载", at: Date.now() };
+      return { ok: false, offline: true, reason: "offline" };
+    }
+
+    downloadState = { state: "downloading", asset: spec.binName, tag: `hud-v${ver}`, bytes: 0, error: null, at: Date.now() };
+
+    try {
+      // 1) 解析目标 Release tag 与 SHA256SUMS.txt（若精确版本尚未出 Release，回落最近 hud-v*）
+      let tag = `hud-v${ver}`;
+      let sums = new Map();
+      const exactSumUrl = `https://github.com/${GITHUB_REPO}/releases/download/${encodeURIComponent(tag)}/SHA256SUMS.txt`;
+      let sumResp = await fetchWithCandidates(mirrorCandidates(exactSumUrl, env), fetchFn, 10_000);
+
+      if (!sumResp.ok) {
+        const probeExact = await fetchWithCandidates(
+          mirrorCandidates(`https://github.com/${GITHUB_REPO}/releases/download/${encodeURIComponent(tag)}/${spec.binName}`, env),
+          fetchFn,
+          8_000,
+        );
+        if (!probeExact.ok) {
+          const apiRes = await fetchWithCandidates(
+            [`https://api.github.com/repos/${GITHUB_REPO}/releases?per_page=10`],
+            fetchFn,
+            8_000,
+          );
+          if (apiRes.ok) {
+            const list = await apiRes.res.json();
+            const rel = Array.isArray(list)
+              ? list.find((r) => !r.draft && typeof r.tag_name === "string" && r.tag_name.startsWith("hud-v"))
+              : null;
+            if (rel?.tag_name) {
+              tag = rel.tag_name;
+              const fbSumUrl = `https://github.com/${GITHUB_REPO}/releases/download/${encodeURIComponent(tag)}/SHA256SUMS.txt`;
+              sumResp = await fetchWithCandidates(mirrorCandidates(fbSumUrl, env), fetchFn, 10_000);
+            }
+          }
+        }
+      }
+
+      if (sumResp.ok) {
+        sums = parseSha256Sums(await sumResp.res.text());
+      }
+
+      // 2) 下载主二进制与平台附带文件（如 Windows WebView2Loader.dll）
+      const cacheDir = desktopCacheDir(ver, env);
+      mkdirSync(cacheDir, { recursive: true });
+      const files = [spec.binName, ...spec.extras];
+      let mainBytes = 0;
+
+      for (const fname of files) {
+        const assetUrl = `https://github.com/${GITHUB_REPO}/releases/download/${encodeURIComponent(tag)}/${fname}`;
+        const dl = await fetchWithCandidates(mirrorCandidates(assetUrl, env), fetchFn, 45_000);
+        if (!dl.ok) {
+          throw new Error(`下载 ${fname} 失败 (${dl.error})`);
+        }
+        const buf = Buffer.from(await dl.res.arrayBuffer());
+        if (buf.length < 16) {
+          throw new Error(`${fname} 内容为空或异常 (${buf.length} 字节)`);
+        }
+        const dest = join(cacheDir, fname);
+        const tmp = `${dest}.${process.pid}.tmp`;
+        writeFileSync(tmp, buf);
+        if (sums.has(fname)) {
+          const okHash = verifyFileSha256(tmp, sums.get(fname));
+          if (!okHash) {
+            rmSync(tmp, { force: true });
+            throw new Error(`SHA-256 校验失败: ${fname}`);
+          }
+        }
+        renameSync(tmp, dest);
+        if (platform !== "win32" && fname === spec.binName) {
+          try { chmodSync(dest, 0o755); } catch { /* ignore */ }
+        }
+        if (fname === spec.binName) mainBytes = buf.length;
+      }
+
+      const binPath = join(cacheDir, spec.binName);
+      downloadState = { state: "ready", asset: spec.binName, tag, bytes: mainBytes, error: null, at: Date.now() };
+      return { ok: true, bin: binPath, downloaded: true, tag, bytes: mainBytes, verified: sums.has(spec.binName), source: "cache" };
+    } catch (error) {
+      const msg = String(error?.message ?? error);
+      downloadState = { state: "error", asset: spec.binName, tag: downloadState.tag, bytes: 0, error: msg, at: Date.now() };
+      return { ok: false, error: msg };
+    }
+  };
+
+  if (isDefaultCall) {
+    inflightDownload = run().finally(() => { inflightDownload = null; });
+    return inflightDownload;
+  }
+  return run();
+}
+
+export async function ensureAndLaunchDesktop({ port, env = process.env, fetchFn = fetch, force = false, pluginDir = resolve(HERE, "..") } = {}) {
+  const existing = resolveDesktopBinary(process.platform, process.arch, env, { pluginDir });
+  if (existing && !force) {
+    return retryDesktop({ port });
+  }
+  const dl = await ensureDesktopBinary({ env, fetchFn, force, pluginDir });
+  if (!dl.ok) {
+    if (!dl.offline) {
+      noteLaunch({ wanted: true, started: false, reason: dl.error || dl.reason || "桌面引擎下载失败" });
+    }
+    return { started: false, ...dl, status: desktopStatus() };
   }
   return retryDesktop({ port });
 }
