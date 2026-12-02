@@ -184,6 +184,7 @@ magpie plugin                         # 看插件 / 账号 / 模型列表
 
 - **npm 包体积轻量化**：`magpie-hud` 的 npm 包只含纯 JS/WebApp/MCP，不再内嵌多平台原生二进制；用户首次运行会自动从 GitHub Releases 按需拉取自己平台的单一 Rust 二进制并校验 SHA-256 存入 `~/.magpie-agents/bin/v<ver>/`（彻底消除 Windows 文件锁）。
 - 发版脚本强制使用 `--registry=https://registry.npmjs.org/`，未登录时会自动调起交互式 `npm login`。
+- 完整发版流程、前置授权、CI 产物验收与故障排查请见 **[部署与双轨发版手册（docs/RELEASE.md）](./docs/RELEASE.md)**。
 
 ---
 
