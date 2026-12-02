@@ -23,8 +23,9 @@
     "publish:nest": "npm publish --workspace=plugins/magpie-nest",
     "publish:hud": "npm publish --workspace=plugins/magpie-hud",
     "release": "node scripts/release.mjs",
+    "release:github": "node scripts/release.mjs --mode github",
     "release:npm": "node scripts/release.mjs --mode npm-only",
-    "release:rust": "node scripts/release.mjs --mode rust-only",
+    "release:rust": "node scripts/release.mjs --mode github",
     "release:pack": "node scripts/release.mjs --mode pack",
     "release:dry": "node scripts/release.mjs --dry-run"
   }

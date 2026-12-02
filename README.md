@@ -166,25 +166,26 @@ magpie plugin                         # 看插件 / 账号 / 模型列表
 - 通过 `npm` 或 `github:` 托管安装的插件，还可在鹊楼设置页开启**自动检查 / 自动静默更新**并同步设置 `magpie plugin autoupdate`。
 - 本地文件夹加载的插件在 GUI「插件 → 已安装」重载或重启 Magpie 后生效。
 
-### 维护者打包与双轨发布（npm 本地直发 + GitHub 云端编发 Rust）
+### 维护者打包与双轨 / 纯 GitHub 离线发布
 
 ```powershell
-# 1. 默认（split 双轨）：本地打包授权直发轻量 npm 包 + 自动推 main 与 hud-v<ver> 标签交由 GitHub 云端编发 4 平台 Rust
+# 0. 最省事：Windows 直接双击根目录 release.cmd（或执行以下完整命令），跳转浏览器确认 npm 授权后自动完成双轨发版：
 .\release.ps1
 
-# 2. 只发布 npm（不推标签）
+# 1. 纯 GitHub 离线分发（不发 npm）：推标签交 GitHub 云端产出 4 平台离线整包（.zip/.tar.gz）+ .tgz + Rust 原生二进制
+.\release.ps1 -Mode github
+
+# 2. 只发 npm（浏览器授权直发轻量 JS 包，不推 Git 标签）
 .\release.ps1 -Mode npm-only
 
-# 3. 只触发 GitHub 云端编译 4 平台 Rust 与 Release
-.\release.ps1 -Mode rust-only
-
-# 4. 仅检验并打包到 dist\（不推 Git、不发 npm）
+# 3. 仅检验并打包到 dist\（不推 Git、不发 npm）
 .\release.ps1 -Mode pack
 ```
 
-- **npm 包体积轻量化**：`magpie-hud` 的 npm 包只含纯 JS/WebApp/MCP，不再内嵌多平台原生二进制；用户首次运行会自动从 GitHub Releases 按需拉取自己平台的单一 Rust 二进制并校验 SHA-256 存入 `~/.magpie-agents/bin/v<ver>/`（彻底消除 Windows 文件锁）。
-- 发版脚本强制使用 `--registry=https://registry.npmjs.org/`，未登录时会自动调起交互式 `npm login`。
-- 完整发版流程、前置授权、CI 产物验收与故障排查请见 **[部署与双轨发版手册（docs/RELEASE.md）](./docs/RELEASE.md)**。
+- **纯 GitHub 开箱离线整包**：每次推送 `hud-v<ver>` 标签，GitHub Actions 会并行编译 4 平台 Rust，并在 Release 自动附带内置 `node_modules/fzstd` 与原生桌面二进制的 4 平台离线压缩包（`magpie-plugin-pack-v<ver>-win32-x64.zip` / `darwin-arm64.tar.gz` / `darwin-x64.tar.gz` / `linux-x64.tar.gz`）和离线 `.tgz`，断网解压运行 `.\install.ps1` 或 `./install.sh` 即可直接使用。
+- **npm 包体积轻量化**：`magpie-hud` 的 npm 包只含纯 JS/WebApp/MCP，用户在线安装后首次运行会自动从 GitHub Releases 按需拉取自己平台的单一 Rust 二进制并校验 SHA-256 存入 `~/.magpie-agents/bin/v<ver>/`（彻底消除 Windows 文件锁）。
+- 发版脚本强制使用 `--registry=https://registry.npmjs.org/`，未登录或开启 2FA 时会自动引导跳转浏览器 Web 授权。
+- 完整发版流程、离线包验收、浏览器一键授权与故障排查请见 **[部署与双轨发版手册（docs/RELEASE.md）](./docs/RELEASE.md)**。
 
 ---
 

@@ -1,6 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { createHash } from "node:crypto";
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import {
@@ -11,29 +12,69 @@ import {
   syncRepoVersions,
   validateVersionSync,
 } from "./release.mjs";
+import { packOfflineBundles, parseOfflineArgs } from "./pack-offline.mjs";
 
-test("parseArgs parses split-track release flags, aliases and rejects invalid values", () => {
+test("parseArgs parses split/github release flags, aliases and rejects invalid values", () => {
   const def = parseArgs([]);
   assert.equal(def.mode, "split");
   assert.equal(def.target, "all");
   assert.equal(def.registry, DEFAULT_REGISTRY);
+  assert.equal(def.keepDist, false);
 
   assert.equal(parseArgs(["--mode=ci"]).mode, "split");
   assert.equal(parseArgs(["--mode", "local"]).mode, "npm-only");
-  assert.equal(parseArgs(["--mode=rust-only"]).mode, "rust-only");
+  assert.equal(parseArgs(["--mode=github"]).mode, "github");
+  assert.equal(parseArgs(["--mode", "github-only"]).mode, "github");
+  assert.equal(parseArgs(["--mode=rust-only"]).mode, "github");
 
-  const custom = parseArgs(["--mode=npm-only", "--target", "hud", "--version", "v0.3.2", "--dry-run", "--build-rust", "--wait-ci", "--otp=123456"]);
+  const custom = parseArgs(["--mode=npm-only", "--target", "hud", "--version", "v0.3.2", "--dry-run", "--build-rust", "--wait-ci", "--keep-dist", "--otp=123456"]);
   assert.equal(custom.mode, "npm-only");
   assert.equal(custom.target, "hud");
   assert.equal(custom.version, "0.3.2");
   assert.equal(custom.dryRun, true);
   assert.equal(custom.buildRust, true);
   assert.equal(custom.waitCi, true);
+  assert.equal(custom.keepDist, true);
   assert.equal(custom.otp, "123456");
 
   assert.throws(() => parseArgs(["--mode", "nope"]));
   assert.throws(() => parseArgs(["--target", "other"]));
   assert.throws(() => parseArgs(["--version", "bad"]));
+});
+
+test("packOfflineBundles builds self-contained offline archive, tgz and SHA256SUMS.txt", async () => {
+  const parsed = parseOfflineArgs(["--version", "v0.3.1", "--platforms=win32-x64,linux-x64"]);
+  assert.equal(parsed.version, "0.3.1");
+  assert.deepEqual(parsed.platforms, ["win32-x64", "linux-x64"]);
+
+  const work = mkdtempSync(join(tmpdir(), "magpie-offline-test-"));
+  const binDir = join(work, "bins");
+  const outDir = join(work, "out");
+  try {
+    mkdirSync(binDir, { recursive: true });
+    writeFileSync(join(binDir, "magpie-hud-native.exe"), "MZ-mock-win-exe");
+    writeFileSync(join(binDir, "WebView2Loader.dll"), "MZ-mock-wv2-dll");
+
+    const res = await packOfflineBundles({
+      binariesDir: binDir,
+      outDir,
+      platforms: ["win32-x64"],
+      keepTarballs: true,
+    });
+    assert.equal(res.ok, true);
+    assert.equal(res.bundles.length, 1);
+    const zipPath = res.bundles[0].path;
+    assert.ok(existsSync(zipPath), "win32 offline zip must exist");
+    assert.ok(existsSync(join(outDir, `magpie-nest-${res.version}.tgz`)), "nest tgz must exist");
+    assert.ok(existsSync(join(outDir, `magpie-hud-${res.version}.tgz`)), "hud tgz must exist");
+    assert.ok(existsSync(res.sums.path), "SHA256SUMS.txt must exist");
+
+    const sumsText = readFileSync(res.sums.path, "utf8");
+    const zipHash = createHash("sha256").update(readFileSync(zipPath)).digest("hex").toLowerCase();
+    assert.ok(sumsText.includes(`${zipHash}  ${res.bundles[0].file}`), "SHA256SUMS.txt must record real zip sha256");
+  } finally {
+    rmSync(work, { recursive: true, force: true });
+  }
 });
 
 test("readRepoVersions, validateVersionSync and syncRepoVersions operate cleanly on temp workspace", () => {

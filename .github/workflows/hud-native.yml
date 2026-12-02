@@ -79,11 +79,16 @@ jobs:
       contents: write
     steps:
       - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Install workspace runtime dependencies
+        run: npm ci --ignore-scripts
       - name: Download built platform binaries
         uses: actions/download-artifact@v4
         with:
           path: artifacts
-      - name: Assemble release assets & generate SHA256SUMS.txt
+      - name: Assemble binaries, offline bundles & generate SHA256SUMS.txt
         run: |
           mkdir -p release-assets
           cp artifacts/hud-x86_64-pc-windows-msvc/magpie-hud-native.exe release-assets/magpie-hud-native.exe
@@ -92,18 +97,28 @@ jobs:
           cp artifacts/hud-x86_64-unknown-linux-gnu/magpie-hud-native-linux-x64 release-assets/magpie-hud-native-linux-x64
           cp plugins/magpie-hud/desktop-rust/WebView2Loader.dll release-assets/WebView2Loader.dll
           chmod +x release-assets/magpie-hud-native-darwin-* release-assets/magpie-hud-native-linux-*
-          (
-            cd release-assets
-            sha256sum \
-              magpie-hud-native.exe \
-              WebView2Loader.dll \
-              magpie-hud-native-darwin-arm64 \
-              magpie-hud-native-darwin-x64 \
-              magpie-hud-native-linux-x64 > SHA256SUMS.txt
-          )
+
+          TAG_VER="${GITHUB_REF_NAME#hud-v}"
+          node scripts/pack-offline.mjs --version "$TAG_VER" --binaries-dir release-assets --out-dir release-assets
           cat release-assets/SHA256SUMS.txt
           ls -lh release-assets/
       - uses: softprops/action-gh-release@v2
         with:
+          body: |
+            ## 鹊巢 (`magpie-nest`) + 鹊楼 (`magpie-hud`) 纯 GitHub 离线发行 & 原生 HUD 二进制
+
+            ### 1. 开箱即用离线整包（彻底零联网，内置 `fzstd` 依赖 + 原生桌面 HUD）
+            下载对应系统压缩包并解压，运行根目录 `.\install.ps1`（Windows）或 `./install.sh`（macOS / Linux）即可完成离线安装：
+            - **Windows x64**：`magpie-plugin-pack-*-win32-x64.zip`
+            - **macOS Apple Silicon (M1/M2/M3/M4)**：`magpie-plugin-pack-*-darwin-arm64.tar.gz`
+            - **macOS Intel x64**：`magpie-plugin-pack-*-darwin-x64.tar.gz`
+            - **Linux x64**：`magpie-plugin-pack-*-linux-x64.tar.gz`
+
+            ### 2. 离线 npm tarball（供 `npm install ./xxx.tgz` 离线导入）
+            - `magpie-nest-*.tgz` / `magpie-hud-*.tgz`
+
+            ### 3. 在线按需拉取单平台二进制（由轻量 npm 版 `magpie-hud` 自动下载并校验）
+            - `magpie-hud-native.exe` + `WebView2Loader.dll` / `magpie-hud-native-darwin-*` / `magpie-hud-native-linux-x64`
+            - 校验文件：`SHA256SUMS.txt`
           files: |
             release-assets/*

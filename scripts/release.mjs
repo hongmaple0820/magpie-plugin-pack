@@ -8,13 +8,13 @@
  *   node scripts/release.mjs [选项]
  *
  * 模式 (--mode):
- *   split      (默认) 本地打包发布 npm + 推送 main & `hud-v<ver>` 标签触发 GitHub 云端编发 Rust（别名: ci）
+ *   split      (默认) 本地打包发布 npm + 推送 main & `hud-v<ver>` 标签触发 GitHub 云端编发 Rust 与 4 平台离线包（别名: ci）
+ *   github     纯 GitHub 离线分发（不发 npm）：推送 main & `hud-v<ver>` 标签由 GitHub 云端产出 4 平台离线整包 + .tgz + 二进制（别名: github-only, rust-only）
  *   npm-only   仅在本地打包并发布 npm，不推送 Git / 不打标签（别名: local）
- *   rust-only  仅推送 main 与 `hud-v<ver>` 标签触发 GitHub 云端编发 4 平台 Rust，不发 npm
  *   pack       仅校验、测试并打包到 dist/，不推 Git、不发 npm
  */
 import { execFileSync, spawnSync } from "node:child_process";
-import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { homedir } from "node:os";
 import { basename, dirname, join, resolve } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
@@ -27,9 +27,11 @@ export const GITHUB_REPO = "hongmaple0820/magpie-plugin-pack";
 const MODE_ALIAS = {
   split: "split",
   ci: "split",
+  github: "github",
+  "github-only": "github",
+  "rust-only": "github",
   "npm-only": "npm-only",
   local: "npm-only",
-  "rust-only": "rust-only",
   pack: "pack",
 };
 
@@ -45,6 +47,7 @@ export function parseArgs(argv = []) {
     skipGit: false,
     waitCi: false,
     allowDirty: false,
+    keepDist: false,
     otp: "",
     registry: DEFAULT_REGISTRY,
     help: false,
@@ -70,6 +73,7 @@ export function parseArgs(argv = []) {
     else if (a === "--skip-git") opts.skipGit = true;
     else if (a === "--wait-ci") opts.waitCi = true;
     else if (a === "--allow-dirty") opts.allowDirty = true;
+    else if (a === "--keep-dist") opts.keepDist = true;
     else if (a === "--otp") opts.otp = nextVal();
     else if (a.startsWith("--otp=")) opts.otp = a.slice(6);
     else if (a === "--registry") opts.registry = nextVal();
@@ -79,7 +83,7 @@ export function parseArgs(argv = []) {
 
   const canonicalMode = MODE_ALIAS[opts.mode];
   if (!canonicalMode) {
-    throw new Error(`--mode 仅支持 split | npm-only | rust-only | pack（兼容 ci | local），收到: ${opts.mode}`);
+    throw new Error(`--mode 仅支持 split | github | npm-only | pack（兼容 ci | local | rust-only），收到: ${opts.mode}`);
   }
   opts.mode = canonicalMode;
 
@@ -252,8 +256,8 @@ function ensureNpmAuth(registry) {
     console.log(`✓ 已授权 npm 账号: ${check.stdout.trim()}`);
     return check.stdout.trim();
   }
-  console.log("当前未登录 npmjs，即将打开交互式授权登录（支持浏览器/Token）：");
-  npmCmd(["login", `--registry=${registry}`], { inherit: true });
+  console.log("当前未登录 npmjs，即将打开浏览器 Web 授权登录（只需在浏览器点确认）：");
+  npmCmd(["login", "--auth-type=web", `--registry=${registry}`], { inherit: true });
   const verify = npmCmd(["whoami", `--registry=${registry}`], { inherit: false });
   const user = String(verify.stdout || "").trim();
   console.log(`✓ npm 授权成功: ${user}`);
@@ -281,8 +285,20 @@ async function publishTarball(pkgName, version, tgzPath, opts) {
     console.log(`[dry-run] 将执行: npm ${args.join(" ")}`);
     return { published: false, dryRun: true };
   }
+  if (!opts.otp && process.stdin.isTTY && process.stdout.isTTY) {
+    console.log("提示：若账号开启了两步验证，终端弹出 npm 授权地址后按一次回车，在浏览器中点确认即可自动完成发布。");
+  }
   console.log(`==> [npm] 发布 ${pkgName}@${version} (${basename(tgzPath)})...`);
-  npmCmd(args, { inherit: true });
+  try {
+    npmCmd(args, { inherit: true });
+  } catch (err) {
+    if (!process.stdin.isTTY || !process.stdout.isTTY) {
+      throw new Error(
+        `${err.message}\n提示：检测到当前处于非交互终端，npm 2FA 无法弹出浏览器确认。请在本机终端运行 .\\release.cmd / .\\release.ps1 完成浏览器一键授权，或传入 --otp <6位验证码>。`,
+      );
+    }
+    throw err;
+  }
   console.log(`✓ 已发布 https://www.npmjs.com/package/${pkgName}`);
   return { published: true };
 }
@@ -332,16 +348,17 @@ async function triggerGithubRustBuild(tag, waitCi, dryRun, root = REPO_ROOT) {
 
 function printHelp() {
   console.log(`
-鹊巢 / 鹊楼 双轨解耦发版工具（npm 本地直发 + Rust 交由 GitHub 云端编发）
+鹊巢 / 鹊楼 双轨发版与纯 GitHub 离线分发工具（npm 浏览器一键授权 + GitHub 云端编发 Rust 与 4 平台离线包）
 
 用法:
   node scripts/release.mjs [选项]
-  .\\release.ps1 [-Mode split|npm-only|rust-only|pack] [-Target all|hud|nest] [-Version x.y.z] [-DryRun]
+  .\\release.ps1 [-Mode split|github|npm-only|pack] [-Target all|hud|nest] [-Version x.y.z] [-DryRun]
+  或直接双击 .\\release.cmd
 
 模式 (--mode):
-  split      (默认) 本地打包发布轻量 npm 包（不等 Rust/CI）+ 推 main & hud-v<ver> 标签交 GitHub 云端编发 Rust（别名: ci）
-  npm-only   仅本地打包并发布 npm，不推 Git 标签（别名: local）
-  rust-only  仅推 main & hud-v<ver> 标签触发 GitHub 云端编发 4 平台 Rust，不发 npm
+  split      (默认) 本地打包发 npm（跳转浏览器 1 键授权）+ 推 main & hud-v<ver> 标签交 GitHub 云端编发 Rust 与 4 平台离线整包
+  github     纯 GitHub 离线分发（不发 npm）：推 main & hud-v<ver> 标签交 GitHub 产出 4 平台离线整包 + .tgz + 二进制
+  npm-only   仅本地打包并发布 npm（浏览器授权），不推 Git 标签
   pack       仅做测试校验与本地打包到 dist/，不推 Git、不发 npm
 
 常用选项:
@@ -353,7 +370,8 @@ function printHelp() {
   --skip-tests            跳过单元测试与打包检查
   --skip-git              split 模式下跳过 git push / 打标签
   --allow-dirty           允许有未提交改动
-  --otp <code6>           npm 2FA 验证码
+  --keep-dist             保留临时 dist/ 构建目录（默认在发布完成后自动清理）
+  --otp <code6>           npm 2FA 验证码（非交互终端备用；本机终端留空可跳转浏览器授权）
   --registry <url>        发布仓库 (默认 ${DEFAULT_REGISTRY})
 `.trim());
 }
@@ -404,7 +422,7 @@ export async function runRelease(argv = process.argv.slice(2), root = REPO_ROOT)
   const tarballs = {};
 
   // npm 轨：本地直接打轻量包（不依赖 Rust 编译）并发布
-  if (opts.mode !== "rust-only") {
+  if (opts.mode !== "github") {
     mkdirSync(distDir, { recursive: true });
     if (opts.target === "all" || opts.target === "nest") {
       tarballs.nest = packWorkspace(join(root, "plugins/magpie-nest"), distDir);
@@ -425,13 +443,16 @@ export async function runRelease(argv = process.argv.slice(2), root = REPO_ROOT)
 
       if (tarballs.nest) await publishTarball("magpie-nest", versions.nest, tarballs.nest.path, opts);
       if (tarballs.hud) await publishTarball("magpie-hud", versions.hud, tarballs.hud.path, opts);
+      if (!opts.keepDist && !opts.dryRun) {
+        rmSync(distDir, { recursive: true, force: true });
+      }
     }
   }
 
-  // Rust 轨：推送 main + hud-v<ver> 标签交由 GitHub 云端编译并发布 4 平台原生二进制至 Release
-  if ((opts.mode === "split" || opts.mode === "rust-only") && !opts.skipGit && (opts.target === "all" || opts.target === "hud")) {
+  // Rust + 离线整包轨：推送 main + hud-v<ver> 标签交由 GitHub 云端编译 4 平台并发布至 Release
+  if ((opts.mode === "split" || opts.mode === "github") && !opts.skipGit && (opts.target === "all" || opts.target === "hud")) {
     await triggerGithubRustBuild(`hud-v${version}`, opts.waitCi, opts.dryRun, root);
-  } else if (opts.mode === "split" && opts.target === "nest" && !opts.skipGit && !opts.dryRun) {
+  } else if ((opts.mode === "split" || opts.mode === "github") && opts.target === "nest" && !opts.skipGit && !opts.dryRun) {
     runCmd("git", ["push", "origin", "main"], { cwd: root });
   }
 
