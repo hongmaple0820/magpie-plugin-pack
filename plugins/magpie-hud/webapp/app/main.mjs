@@ -13,6 +13,7 @@ import { renderQuotasView } from "./view-quotas.mjs";
 import { renderUsageView } from "./view-usage.mjs";
 import { renderMessagesView } from "./view-messages.mjs";
 import { renderSettingsView } from "./view-settings.mjs";
+import { renderIntelView } from "./view-intel.mjs";
 
 const params = new URLSearchParams(location.search);
 if (params.get("anim") === "0") document.documentElement.classList.add("static");
@@ -32,6 +33,33 @@ const slotMode = Boolean((embedded && focusSlot) || focusSlot === "settings");
 if (slotMode) document.body.classList.add("slot-mode");
 
 // 面板嵌入高度自报（Magpie pluginpages.js PANEL_MAX = 2400）
+function readFocusSlot() {
+  const m = /focus=(agents|usage|settings)/.exec(location.hash || "");
+  return m ? m[1] : null;
+}
+
+function viewForFocusSlot(slot) {
+  if (slot === "settings") return "settings";
+  if (slot === "agents") return "sessions";
+  if (slot === "usage") return "quotas";
+  return null;
+}
+
+window.addEventListener("hashchange", () => {
+  const nextSlot = readFocusSlot();
+  const nextView = viewForFocusSlot(nextSlot);
+  if (nextSlot !== store.focusSlot) {
+    store.focusSlot = nextSlot;
+    store.slotMode = Boolean((embedded && nextSlot) || nextSlot === "settings");
+    document.body.classList.toggle("slot-mode", store.slotMode);
+  }
+  if (nextView && nextView !== store.view) {
+    store.view = nextView;
+    renderSidebar();
+    renderActiveView();
+  }
+});
+
 function reportHeight() {
   if (!embedded) return;
   let lastH = -1;
@@ -50,6 +78,7 @@ const NAV_ITEMS = [
   { id: "sessions", label: "会话", sub: "实时会话检视与统一回话", icon: "sessions" },
   { id: "quotas", label: "额度", sub: "全量厂商套餐、掉速与防爆建议", icon: "quotas" },
   { id: "usage", label: "用量与性能", sub: "Token、费用估算、缓存省钱与网关延迟", icon: "usage" },
+  { id: "intel", label: "情报雷达", sub: "多源重置对比、AI 日报、热点榜与免费算力羊毛", icon: "radar" },
   { id: "messages", label: "消息协作", sub: "Agent 间消息链路与回复审计", icon: "messages" },
   { id: "settings", label: "设置", sub: "桌面 HUD 形态、外观、币种与回话通道", icon: "settings" },
 ];
@@ -81,6 +110,8 @@ const store = {
   displays: null,
   desktop: null,
   recommendations: null,
+  intel: null,
+  lifecycle: null,
   loading: true,
   error: null,
 };
@@ -91,9 +122,18 @@ let msgBaseline = false;
 let quotaPrev = {};
 let quotaSeeded = false;
 
-function showBanner(title, detail) {
+function showBanner(title, detail, opts = {}) {
   const b = document.getElementById("banner");
-  b.replaceChildren(el("b", "", title), el("span", "", detail));
+  const txt = el("div", "banner-text");
+  txt.append(el("b", "", title), el("span", "", detail));
+  const nodes = [txt];
+  if (typeof opts.onRetry === "function") {
+    const btn = el("button", "mh-btn xs banner-act", opts.retryLabel || "立即重试");
+    btn.type = "button";
+    btn.addEventListener("click", () => opts.onRetry());
+    nodes.push(btn);
+  }
+  b.replaceChildren(...nodes);
   b.hidden = false;
 }
 function hideBanner() {
@@ -101,7 +141,14 @@ function hideBanner() {
 }
 
 function showToast({ title, detail, kind = "msg" }) {
-  const card = el("div", "toast" + (kind === "quota" ? " quota" : ""));
+  const clsMap = {
+    quota: " quota",
+    ok: " ok",
+    warn: " warn",
+    bad: " bad",
+    info: " info",
+  };
+  const card = el("div", "toast" + (clsMap[kind] || ""));
   card.append(el("b", "", title));
   if (detail) card.append(el("p", "", detail));
   const x = el("button", "", "×");
@@ -109,7 +156,7 @@ function showToast({ title, detail, kind = "msg" }) {
   x.addEventListener("click", () => card.remove());
   card.append(x);
   document.getElementById("toasts").append(card);
-  setTimeout(() => card.remove(), kind === "quota" ? 18_000 : 14_000);
+  setTimeout(() => card.remove(), kind === "quota" ? 18_000 : kind === "bad" ? 12_000 : 7_000);
 }
 
 function checkNotifications() {
@@ -156,7 +203,8 @@ function applyThemeAndFlags() {
   cBtn.classList.toggle("on", s.currency === "CNY");
 
   const polBtn = document.getElementById("btn-polarity");
-  polBtn.textContent = s.quotaPolarity === "used" ? "用" : "剩";
+  polBtn.textContent = s.quotaPolarity === "used" ? "用%" : "剩%";
+  polBtn.title = s.quotaPolarity === "used" ? "当前按已用比例显示（点击切回剩余比例）" : "当前按剩余比例显示（点击切换已用比例）";
   polBtn.classList.toggle("on", s.quotaPolarity === "used");
 }
 
@@ -164,16 +212,12 @@ function getVisibleSessions() {
   let rows = Array.isArray(store.state?.sessions) ? store.state.sessions : [];
   const want = Array.isArray(store.settings?.agents) ? store.settings.agents : [];
   if (want.length) rows = rows.filter((r) => want.includes(r.client));
-  const installed = Array.isArray(store.agents?.agents) && store.agents.agents.length
-    ? new Set(store.agents.agents.filter((a) => a.installed).map((a) => a.id))
-    : null;
-  if (installed) rows = rows.filter((r) => installed.has(r.client === "deepseek" ? "dsh" : r.client));
   if (store.settings?.onlyActive) {
     const cutoff = Date.now() - 2 * 3600_000;
-    rows = rows.filter((r) => r.pending || r.state === "running" || (r.recent?.lastWriteMs ?? r.evidence?.mtimeMs ?? 0) >= cutoff);
+    rows = rows.filter((r) => r.pending || r.state === "running" || (r.recent?.lastWriteMs ?? r.evidence?.mtimeMs ?? r.mtimeMs ?? 0) >= cutoff);
   }
   const rank = (s) => (s.pending ? 0 : s.state === "running" ? 1 : 2);
-  return rows.slice().sort((a, b) => rank(a) - rank(b));
+  return rows.slice().sort((a, b) => rank(a) - rank(b) || (b.mtimeMs || 0) - (a.mtimeMs || 0));
 }
 
 function getUsedProvidersSet() {
@@ -190,6 +234,10 @@ function renderSidebar() {
   const running = sessions.filter((s) => s.state === "running").length;
   const asksCount = (store.channel?.asks ?? []).filter((a) => !a.answered).length;
   const riskCount = (store.recommendations?.atRisk ?? []).length;
+  const intelPending = store.intel?.resets?.pendingCount ?? 0;
+  const upd = store.lifecycle?.update;
+  const ignoredVer = store.settings?.updates?.ignoredVersion || "";
+  const hasUpdate = Boolean(upd?.available && upd?.latestVersion && upd.latestVersion !== ignoredVer);
 
   const statusEl = document.getElementById("sb-status");
   if (statusEl) {
@@ -209,8 +257,25 @@ function renderSidebar() {
     if (item.id === "overview" && asksCount > 0) btn.append(el("span", "nav-badge warn", String(asksCount)));
     if (item.id === "sessions" && running > 0) btn.append(el("span", "nav-badge ok", String(running)));
     if (item.id === "quotas" && riskCount > 0) btn.append(el("span", "nav-badge bad", String(riskCount)));
+    if (item.id === "intel" && intelPending > 0) btn.append(el("span", "nav-badge warn", String(intelPending)));
+    if (item.id === "settings" && hasUpdate) btn.append(el("span", "nav-badge primary", "新"));
     btn.addEventListener("click", () => actions.navigate(item.id));
     nav.append(btn);
+  }
+
+  const sbFoot = document.querySelector(".sb-foot");
+  if (sbFoot) {
+    sbFoot.querySelector(".sb-update-pill")?.remove();
+    if (hasUpdate) {
+      const pill = el("button", "sb-update-pill");
+      pill.type = "button";
+      pill.append(uiIcon("download", 13), el("span", "", `发现新版 v${upd.latestVersion}`));
+      pill.addEventListener("click", () => {
+        actions.navigate("settings");
+        setTimeout(() => document.getElementById("sec-lifecycle")?.scrollIntoView({ behavior: "smooth", block: "start" }), 60);
+      });
+      sbFoot.prepend(pill);
+    }
   }
 }
 
@@ -250,6 +315,7 @@ function renderActiveView() {
     sessions: renderSessionsView,
     quotas: renderQuotasView,
     usage: renderUsageView,
+    intel: renderIntelView,
     messages: renderMessagesView,
     settings: renderSettingsView,
   };
@@ -269,6 +335,12 @@ const actions = {
       store.view = viewId;
       lastMountedView = null;
     }
+    if (viewId === "intel" && !store.intel) {
+      actions.refreshIntel(false);
+    }
+    if (viewId === "settings" && !store.lifecycle) {
+      actions.refreshLifecycle(false);
+    }
     renderSidebar();
     renderActiveView();
   },
@@ -283,11 +355,39 @@ const actions = {
   },
   async setPeriod(period) {
     store.tokenPeriod = period;
-    store.tokens = await api.tokens(period);
+    const scope = store.settings?.usageScope || "all";
+    store.tokens = await api.tokens(period, scope);
     renderActiveView();
   },
+  async setUsageScope(scope) {
+    const clean = scope === "gateway" ? "gateway" : "all";
+    store.settings = { ...(store.settings ?? {}), usageScope: clean };
+    store.tokens = await api.tokens(store.tokenPeriod, clean);
+    renderActiveView();
+    const saved = await api.saveSettings({ usageScope: clean });
+    if (saved && !saved.error) store.settings = { ...store.settings, ...saved };
+  },
   updateSettings(patch, immediate = false) {
-    store.settings = { ...(store.settings ?? {}), ...patch };
+    const cur = store.settings ?? {};
+    const merged = {
+      ...cur,
+      ...patch,
+      sections: patch.sections ? { ...(cur.sections ?? {}), ...patch.sections } : cur.sections,
+      notifications: patch.notifications ? { ...(cur.notifications ?? {}), ...patch.notifications } : cur.notifications,
+      intel: patch.intel
+        ? {
+            ...(cur.intel ?? {}),
+            ...patch.intel,
+            providers: patch.intel.providers
+              ? { ...(cur.intel?.providers ?? {}), ...patch.intel.providers }
+              : cur.intel?.providers,
+          }
+        : cur.intel,
+      sound: patch.sound ? { ...(cur.sound ?? {}), ...patch.sound } : cur.sound,
+      pet: patch.pet ? { ...(cur.pet ?? {}), ...patch.pet } : cur.pet,
+      updates: patch.updates ? { ...(cur.updates ?? {}), ...patch.updates } : cur.updates,
+    };
+    store.settings = merged;
     applyThemeAndFlags();
     renderActiveView();
     clearTimeout(saveTimer);
@@ -302,6 +402,14 @@ const actions = {
     if (immediate) run();
     else saveTimer = setTimeout(run, 220);
   },
+  async refreshAgents(force = true) {
+    const res = await api.agents(force);
+    if (res) {
+      store.agents = res;
+      renderActiveView();
+    }
+    return res;
+  },
   async controlDesktop(action) {
     const res = await api.controlDesktop(action);
     store.desktop = res?.status ?? (await api.desktop());
@@ -315,66 +423,127 @@ const actions = {
     renderSidebar();
     if (store.view === "overview" || store.view === "settings") renderActiveView();
   },
+  async refreshIntel(force = false) {
+    const res = await api.intel("all", force);
+    if (res) {
+      store.intel = res;
+      renderSidebar();
+      if (store.view === "intel" || store.view === "overview") renderActiveView();
+    }
+    return res;
+  },
+  async refreshLifecycle(force = false) {
+    const res = await api.lifecycle(force);
+    if (res) {
+      store.lifecycle = res;
+      renderSidebar();
+      if (store.view === "settings") renderActiveView();
+    }
+    return res;
+  },
+  toast: showToast,
   refreshAll,
 };
 
+const RETRY_DELAYS = [2000, 3000, 5000, 8000];
+let refreshInflight = null;
+let retryTimer = null;
+let retryCount = 0;
+let wasDisconnected = false;
+
 async function refreshAll() {
-  try {
-    const [state, quotas, history, quotaHistory, tokens, agents, channel, settings, displays, desktop, recommendations] =
-      await Promise.all([
-        api.state(),
-        api.quotas(),
-        api.history(),
-        api.quotaHistory(168),
-        api.tokens(store.tokenPeriod),
-        api.agents(),
-        api.channel(),
-        api.settings(),
-        api.display(),
-        api.desktop(),
-        api.recommendations(),
-      ]);
+  if (refreshInflight) return refreshInflight;
+  clearTimeout(retryTimer);
+  retryTimer = null;
 
-    // 先全部写入 store 再统一渲染，彻底消除「首屏 15 张卡，30 秒后消失 13 张」的竞态
-    store.state = state;
-    store.quotas = quotas;
-    store.history = history;
-    store.quotaHistory = quotaHistory;
-    store.tokens = tokens;
-    store.agents = agents;
-    store.channel = channel;
-    store.settings = settings ?? store.settings;
-    store.displays = displays;
-    store.desktop = desktop;
-    store.recommendations = recommendations;
-    store.loading = false;
-    store.error = null;
+  refreshInflight = (async () => {
+    try {
+      const scope = store.settings?.usageScope || "all";
+      const [state, quotas, history, quotaHistory, tokens, agents, channel, settings, displays, desktop, recommendations] =
+        await Promise.all([
+          api.state(),
+          api.quotas(),
+          api.history(),
+          api.quotaHistory(168),
+          api.tokens(store.tokenPeriod, scope),
+          api.agents(),
+          api.channel(),
+          api.settings(),
+          api.display(),
+          api.desktop(),
+          api.recommendations(),
+        ]);
 
-    if (state?.requires || quotas?.requires) {
-      showBanner("数据引擎未加载", "会话扫描或额度引擎不可用，请检查依赖或重装插件。");
-    } else {
-      hideBanner();
+      // 先全部写入 store 再统一渲染，彻底消除「首屏 15 张卡，30 秒后消失 13 张」的竞态
+      store.state = state;
+      store.quotas = quotas;
+      store.history = history;
+      store.quotaHistory = quotaHistory;
+      store.tokens = tokens;
+      store.agents = agents;
+      store.channel = channel;
+      store.settings = settings ?? store.settings;
+      store.displays = displays;
+      store.desktop = desktop;
+      store.recommendations = recommendations;
+      store.loading = false;
+      store.error = null;
+      retryCount = 0;
+
+      if (wasDisconnected) {
+        wasDisconnected = false;
+        showToast({ title: "服务已恢复连接", detail: "数据已自动刷新。" });
+      }
+
+      if (state?.requires || quotas?.requires) {
+        showBanner("数据引擎未加载", "会话扫描或额度引擎不可用，请检查依赖或重装插件。");
+      } else {
+        hideBanner();
+      }
+
+      applyThemeAndFlags();
+      checkNotifications();
+      renderSidebar();
+      renderActiveView();
+
+      const upd = document.getElementById("sb-updated");
+      if (upd) upd.textContent = "更新于 " + new Date().toLocaleTimeString();
+
+      if (!store.intel && store.settings?.intel?.enabled !== false) {
+        actions.refreshIntel(store.view === "intel").catch(() => {});
+      }
+      if (!store.lifecycle && store.settings?.updates?.autoCheck !== false) {
+        actions.refreshLifecycle(false).catch(() => {});
+      }
+
+      if (tokens?.scanning) {
+        setTimeout(async () => {
+          store.tokens = await api.tokens(store.tokenPeriod);
+          if (store.view === "usage" || store.view === "overview") renderActiveView();
+        }, 2500);
+      }
+    } catch (error) {
+      store.error = String(error?.message ?? error);
+      store.loading = false;
+      wasDisconnected = true;
+      retryCount += 1;
+      const delay = RETRY_DELAYS[Math.min(retryCount - 1, RETRY_DELAYS.length - 1)];
+      showBanner(
+        "读取服务失败",
+        `${store.error} · 正在自动检测服务恢复（第 ${retryCount} 次，${Math.round(delay / 1000)} 秒后重试）`,
+        { onRetry: () => refreshAll() },
+      );
+      clearTimeout(retryTimer);
+      retryTimer = setTimeout(() => {
+        retryTimer = null;
+        refreshAll();
+      }, delay);
+    } finally {
+      refreshInflight = null;
     }
+  })();
 
-    applyThemeAndFlags();
-    checkNotifications();
-    renderSidebar();
-    renderActiveView();
-
-    const upd = document.getElementById("sb-updated");
-    if (upd) upd.textContent = "更新于 " + new Date().toLocaleTimeString();
-
-    if (tokens?.scanning) {
-      setTimeout(async () => {
-        store.tokens = await api.tokens(store.tokenPeriod);
-        if (store.view === "usage" || store.view === "overview") renderActiveView();
-      }, 2500);
-    }
-  } catch (error) {
-    store.error = String(error?.message ?? error);
-    store.loading = false;
-    showBanner("读取服务失败", store.error + "（服务可能在重启，稍后自动重试）");
-  }
+  return refreshInflight;
 }
 
 // 顶栏与侧栏快捷按钮接线
@@ -395,5 +564,38 @@ document.getElementById("btn-refresh")?.addEventListener("click", () => refreshA
 reportHeight();
 renderSidebar();
 refreshAll();
-setInterval(() => { if (document.visibilityState === "visible") actions.refreshChannel(); }, 4000);
+let panelSseConnected = false;
+api.subscribeEvents((type) => {
+  if (type === "hello") {
+    panelSseConnected = true;
+    if (store.error || wasDisconnected) refreshAll();
+  } else if (type === "disconnect") {
+    panelSseConnected = false;
+    if (!retryTimer) {
+      retryTimer = setTimeout(() => {
+        retryTimer = null;
+        refreshAll();
+      }, 1500);
+    }
+  } else if (type === "channel") {
+    panelSseConnected = true;
+    actions.refreshChannel();
+  } else if (type === "lifecycle") {
+    panelSseConnected = true;
+    actions.refreshLifecycle(false);
+  } else if (type === "settings") {
+    panelSseConnected = true;
+    refreshAll();
+  }
+});
+setInterval(() => { if (!panelSseConnected && document.visibilityState === "visible") actions.refreshChannel(); }, 5000);
 setInterval(() => { if (document.visibilityState === "visible") refreshAll(); }, 25000);
+document.addEventListener("visibilitychange", () => {
+  if (document.visibilityState === "visible" && (store.error || wasDisconnected)) refreshAll();
+});
+window.addEventListener("focus", () => {
+  if (store.error || wasDisconnected) refreshAll();
+});
+window.addEventListener("online", () => {
+  if (store.error || wasDisconnected) refreshAll();
+});

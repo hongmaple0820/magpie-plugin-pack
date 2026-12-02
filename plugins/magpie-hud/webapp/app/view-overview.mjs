@@ -3,33 +3,44 @@ import { agentAvatar, askCard, attachTooltip, el, equalizer, linearMeter } from 
 import { ago, fmtLatency, fmtMoney, fmtPct, phaseText, quotaMetric, shortNum, until } from "../shared/format.mjs";
 import { clientMeta, uiIcon } from "../shared/icons.mjs";
 import { api } from "../shared/api.mjs";
+import { mountOrUpdate3DReceipt } from "../shared/receipt3d.mjs";
 
-function buildChannelSetupCard(dsh, onChanged) {
+function buildChannelSetupCard(channels, onChanged) {
+  const hooked = channels?.hooked ?? [];
+  const needHook = hooked.filter((h) => h.detected && !h.installed);
   const box = el("div", "mh-ask");
-  box.style.borderLeftColor = "var(--muted)";
+  box.style.borderLeftColor = "var(--primary)";
+  const names = needHook.map((h) => h.name).join(" / ") || "已安装的可挂钩 Agent";
   box.append(
-    el("p", "mh-ask-reason", "安装 DSH 回话通道后，可在桌面 HUD 与指挥台一键批准工具调用、回答提问。"),
-    el("p", "mh-ask-sub", "安装目录：" + (dsh?.dshHome || "~/.dsh")),
+    el("p", "mh-ask-reason", `检测到 ${names} 支持实时权限审批与提问拦截。Codex / Gemini / Qwen 等原生免装即用，可挂钩客户端点击即可自动接入：`),
+    el("p", "mh-ask-sub", "默认开启「启动时自动接入」，接入后无需再手动配置，随时可在设置页一键卸载。"),
   );
   const acts = el("div", "mh-ask-acts");
-  const btn = el("button", "mh-btn primary", "一键装到 DSH");
+  const btn = el("button", "mh-btn primary", "一键自动接入全部通道");
   btn.type = "button";
   btn.addEventListener("click", async () => {
     btn.disabled = true;
-    btn.textContent = "正在安装…";
-    const out = await api.channelInstall("install");
+    btn.textContent = "正在自动接入…";
+    const out = await api.channelInstall("install", "all");
     if (!out.ok) {
       btn.disabled = false;
-      btn.textContent = "重试安装";
-      acts.append(el("span", "mh-pill bad", out.error || "安装失败"));
+      btn.textContent = "重试接入";
+      acts.append(el("span", "mh-pill bad", out.error || "接入失败"));
       return;
     }
-    btn.textContent = "已装，请重启 DSH";
+    btn.textContent = "已全部自动接入";
     onChanged();
   });
   acts.append(btn);
   box.append(acts);
   return box;
+}
+
+// 持久化 3D 物理小票宿主（跨轮询保持同一个 DOM/物理实例，绝不打断拖拽甩动）
+let receiptHost = null;
+function ensureReceiptHost() {
+  if (!receiptHost) receiptHost = el("div", "rc-host");
+  return receiptHost;
 }
 
 export function renderOverview(body, actEl, ctx) {
@@ -58,20 +69,25 @@ export function renderOverview(body, actEl, ctx) {
   const health = tokens?.health;
   const waitingTotal = asks.length || sessions.filter((s) => s.pending).length;
 
+  const hasCost = cost != null && (cost > 0 || (tokens?.cost?.priced ?? 0) > 0);
   const kpis = [
     {
       k: "最紧额度",
-      v: worst ? worstM.short : "—",
+      v: worst ? worstM.display : "—",
       s: worst ? `${clientMeta(worst.provider).short} · ${worst.window}` : "暂无额度数据",
       cls: worst ? worstM.level : "",
       go: "quotas",
     },
     {
-      k: "24h 花费",
-      v: fmtMoney(cost, settings),
-      s: saved > 0.01 ? `缓存已省 ${fmtMoney(saved, settings)}` : `${shortNum(tokens?.totals?.total)} tok`,
+      k: hasCost ? "24h 花费" : "24h 用量",
+      v: hasCost ? fmtMoney(cost, settings) : shortNum(tokens?.totals?.total ?? 0),
+      s: saved > 0.01
+        ? `缓存已省 ${fmtMoney(saved, settings)}`
+        : hasCost
+          ? `${shortNum(tokens?.totals?.total)} tok`
+          : `入 ${shortNum(tokens?.totals?.in)} · 出 ${shortNum(tokens?.totals?.out)}`,
       cls: "",
-      blur: true,
+      blur: hasCost,
       go: "usage",
     },
     {
@@ -108,18 +124,26 @@ export function renderOverview(body, actEl, ctx) {
   }
   frag.append(kpiGrid);
 
-  // 2. 智能额度防爆与备用推荐横幅
+  // 2. 智能额度防爆 / 429 限流与备用推荐横幅
   const rec = store.recommendations;
-  if (rec?.atRisk?.length) {
-    const top = rec.atRisk[0];
+  if (rec?.rateLimited?.length || rec?.atRisk?.length) {
+    const limited = rec?.rateLimited ?? [];
+    const top = rec?.atRisk?.[0];
     const ban = el("div", "rec-banner");
     const left = el("div", "rec-left");
     left.append(uiIcon("alert", 16));
     const copy = el("span");
-    copy.append(
-      el("b", "", `${clientMeta(top.provider).name}（${top.window}）仅剩 ${Math.round(top.remainingPct)}%`),
-      document.createTextNode(top.runsOut ? ` · ${top.runsOut}` : ""),
-    );
+    if (limited.length) {
+      copy.append(
+        el("b", "", `${clientMeta(limited[0].provider).name} 触发 429 限流/爆额`),
+        document.createTextNode(top && top.provider !== limited[0].provider ? ` · ${clientMeta(top.provider).short} 仅剩 ${Math.round(top.remainingPct)}%` : ""),
+      );
+    } else if (top) {
+      copy.append(
+        el("b", "", `${clientMeta(top.provider).name}（${top.window}）仅剩 ${Math.round(top.remainingPct)}%`),
+        document.createTextNode(top.runsOut ? ` · ${top.runsOut}` : ""),
+      );
+    }
     left.append(copy);
     ban.append(left);
 
@@ -147,15 +171,16 @@ export function renderOverview(body, actEl, ctx) {
   const cState = channel?.channel;
   const dsh = channel?.dsh;
   const askHead = el("div", "card-head");
+  const hookedList = channel?.channels?.hooked ?? [];
+  const hookedCount = hookedList.filter((h) => h.installed).length;
+  const needHookCount = hookedList.filter((h) => h.detected && !h.installed).length;
   askHead.append(
     el("h2", "", "待你处理"),
-    el("span", "hint", asks.length ? `${asks.length} 项待办` : cState?.online ? "通道在线" : dsh?.fileThere ? "等待 DSH 连接" : "通道未安装"),
+    el("span", "hint", asks.length ? `${asks.length} 项待办` : cState?.online ? "实时通道在线" : hookedCount > 0 ? `已接入 ${hookedCount} 路钩子` : "免装引擎直连中"),
   );
   askCardWrap.append(askHead);
 
-  if (channel && !cState?.installed && !dsh?.fileThere) {
-    askCardWrap.append(buildChannelSetupCard(dsh, () => actions.refreshChannel()));
-  } else if (asks.length) {
+  if (asks.length) {
     for (const a of asks) {
       askCardWrap.append(askCard(a, {
         sessions: store.state?.sessions ?? [],
@@ -163,8 +188,10 @@ export function renderOverview(body, actEl, ctx) {
         onOpenSession: (id) => actions.openSession(id),
       }));
     }
+  } else if (channel && needHookCount > 0 && hookedCount === 0) {
+    askCardWrap.append(buildChannelSetupCard(channel.channels, () => actions.refreshChannel()));
   } else {
-    askCardWrap.append(el("div", "empty-box", cState?.online ? "所有审批与提问均已清空，Agent 正顺畅推进中。" : "通道未连接或当前没有待办事项。"));
+    askCardWrap.append(el("div", "empty-box", "当前无阻塞审批或提问，所有本地 Agent 正顺畅运行。"));
   }
   colL.append(askCardWrap);
 
@@ -271,7 +298,77 @@ export function renderOverview(body, actEl, ctx) {
   } else {
     uWrap.append(el("div", "empty-box", "最近 24 小时暂无 Token 消耗记录。"));
   }
-  colR.append(uWrap);
+  colL.append(uWrap);
+
+  // 3D 物理交互算力小票（持久化挂载：后台刷新不重建、不断拖拽手感）
+  const rHost = ensureReceiptHost();
+  mountOrUpdate3DReceipt(rHost, {
+    tokens: store.tokens,
+    quotas: store.quotas,
+    summaryProviders,
+    recommendations: store.recommendations,
+    sessions,
+    settings,
+    period: store.tokenPeriod || "24h",
+    scope: settings.usageScope || "all",
+    theme: settings.receiptTheme || "thermal",
+    onChangePeriod: (p) => actions.setPeriod(p),
+    onChangeScope: (sc) => actions.setUsageScope(sc),
+    onChangeTheme: (th) => actions.updateSettings({ receiptTheme: th }, true),
+  });
+  colR.append(rHost);
+
+  // 多源情报与官方重置速览（AGY / Codex / Claude / Grok + 日报头条 + OpenRouter 免费模型）
+  const iCard = el("section", "card");
+  const iHead = el("div", "card-head");
+  const iMore = el("button", "mh-btn ghost", "情报雷达 →");
+  iMore.type = "button";
+  iMore.addEventListener("click", () => actions.navigate("intel"));
+  iHead.append(el("h2", "", "多源重置与 AI 情报速览"), iMore);
+  iCard.append(iHead);
+
+  if (settings?.intel?.enabled === false) {
+    iCard.append(el("div", "empty-box", "多源情报监控已关闭，可在「设置」中开启。"));
+  } else {
+    const intel = store.intel;
+    const resets = intel?.resets?.providers ?? [];
+    if (resets.length) {
+      const strip = el("div", "ov-intel-strip");
+      for (const p of resets) {
+        const hasPend = (p.pending?.length ?? 0) > 0;
+        const box = el("button", `ov-intel-chip${hasPend ? " is-pending" : ""}`);
+        box.type = "button";
+        box.addEventListener("click", () => actions.navigate("intel"));
+        const cons = p.comparison?.consensus === "agreed"
+          ? "一致"
+          : p.comparison?.consensus === "ahead"
+            ? "领先"
+            : p.comparison?.consensus === "single"
+              ? "单源"
+              : "—";
+        const top = el("div", "ov-intel-top");
+        top.append(agentAvatar(p.provider, 15), el("b", "", p.short), el("span", `mh-pill ${hasPend ? "warn" : p.comparison?.consensus === "agreed" ? "ok" : ""}`, hasPend ? "待生效预告" : cons));
+        const subTxt = hasPend
+          ? (p.pending[0].windowText || p.pending[0].title)
+          : p.latest?.confirmTime
+            ? `上次 ${p.latest.confirmTime}`
+            : "暂无记录";
+        box.append(top, el("div", "ov-intel-sub", subTxt));
+        strip.append(box);
+      }
+      iCard.append(strip);
+    } else {
+      iCard.append(el("div", "intel-meta", "正在巡检 AIHOT / Si Reset / OpenRouter / HN / HF 多源情报…"));
+    }
+
+    const metaBits = [];
+    if (intel?.briefing?.daily?.headline) metaBits.push(`日报头条：${intel.briefing.daily.headline}`);
+    if (intel?.deals?.freeCount > 0) metaBits.push(`OpenRouter ${intel.deals.freeCount} 个免费模型可用`);
+    if (metaBits.length) {
+      iCard.append(el("div", "intel-meta", metaBits.join(" · ")));
+    }
+  }
+  colL.append(iCard);
 
   grid.append(colL, colR);
   frag.append(grid);

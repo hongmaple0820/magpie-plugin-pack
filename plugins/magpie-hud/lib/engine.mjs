@@ -23,7 +23,7 @@ export function startQuotaSampler(engine) {
 
 export async function bridgeEngine() {
   try {
-    const [{ listSessions }, { Journal }, { listQuotas }, { createMessaging }, { QuotaHistory }, { tokenUsage }, { providerQuotas }, { quotaHistory: providerQuotaHistory }, { sessionDetail }, { detectAgents }] = await Promise.all([
+    const [{ listSessions }, { Journal }, { listQuotas }, { createMessaging }, { QuotaHistory }, { tokenUsage }, { providerQuotas }, { quotaHistory: providerQuotaHistory }, { sessionDetail }, { detectAgents, refreshAgentsRuntime }] = await Promise.all([
       import("./sessions.mjs"),
       import("./journal.mjs"),
       import("./usage/index.mjs"),
@@ -40,9 +40,10 @@ export async function bridgeEngine() {
       journal: () => new Journal(),
       listQuotas,
       quotaHistory: () => new QuotaHistory(),
-      tokenUsage: (period) => tokenUsage(period),
+      tokenUsage: (period, opts) => tokenUsage(period, opts),
       providerQuotas: () => providerQuotas(),
-      agents: () => detectAgents(),
+      agents: (opts) => detectAgents(opts),
+      refreshAgents: (force) => refreshAgentsRuntime(force),
       providerQuotaHistory: (sinceMs) => providerQuotaHistory(sinceMs),
       sessionDetail: (id, hours, session) => sessionDetail(id, hours, session),
       // 面板发消息：human 旗标（messaging.send 的语义见彼处注释）。

@@ -78,16 +78,16 @@ export function renderQuotasView(body, actEl, ctx) {
   const allAccounts = store.quotas?.providers ?? [];
   const usedCount = allAccounts.filter((a) => usedProviders.has(a.provider)).length;
 
-  // 顶栏控制：仅看在用 / 全部 + 显示剩余 / 已用
+  // 顶栏控制：全部 / 仅看在用 + 显示剩余 / 已用
   actEl.replaceChildren();
   const filterSeg = el("div", "seg");
+  const btnAll = el("button", showAll ? "on" : "", `全部供应商 (${allAccounts.length})`);
+  btnAll.type = "button";
+  btnAll.addEventListener("click", () => actions.updateSettings({ showAllProviders: true }, true));
   const btnUsed = el("button", !showAll ? "on" : "", `仅看在用${usedCount ? ` (${usedCount})` : ""}`);
   btnUsed.type = "button";
   btnUsed.addEventListener("click", () => actions.updateSettings({ showAllProviders: false }, true));
-  const btnAll = el("button", showAll ? "on" : "", `全部 (${allAccounts.length})`);
-  btnAll.type = "button";
-  btnAll.addEventListener("click", () => actions.updateSettings({ showAllProviders: true }, true));
-  filterSeg.append(btnUsed, btnAll);
+  filterSeg.append(btnAll, btnUsed);
 
   const polSeg = el("div", "seg");
   const btnRem = el("button", polarity === "remaining" ? "on" : "", "显示剩余");
@@ -121,9 +121,91 @@ export function renderQuotasView(body, actEl, ctx) {
     frag.append(ban);
   }
 
+  // 0. Magpie 实时 429 / 爆额告警卡（来自 ~/.config/magpie/limit-notices.json）
+  const limitNotices = (store.quotas?.limitNotices ?? []).filter((n) => n.ageMs == null || n.ageMs < 48 * 3_600_000);
+  if (limitNotices.length) {
+    const nCard = el("section", "card");
+    const nHead = el("div", "card-head");
+    nHead.append(el("h2", "", "Magpie 实时 429 限流 / 爆额记录"), el("span", "hint", `${limitNotices.length} 条告警`));
+    nCard.append(nHead);
+    const nList = el("div", "qwin-list");
+    for (const n of limitNotices.slice(0, 6)) {
+      const row = el("div", "qwin");
+      const top = el("div", "qwin-top");
+      const nm = el("span", "qwin-nm");
+      nm.append(agentAvatar(n.provider, 16), el("span", "", ` ${clientMeta(n.provider).name}${n.account ? " · " + n.account : ""}`));
+      top.append(nm, el("span", "mh-pill bad", n.status ? `HTTP ${n.status}` : "已限流"));
+      row.append(top);
+      const sub = el("div", "qwin-sub");
+      sub.append(el("span", "", (n.error || n.why || "").slice(0, 88)), el("span", "", n.at ? ago(Date.parse(n.at)) : ""));
+      row.append(sub);
+      nList.append(row);
+    }
+    nCard.append(nList);
+    frag.append(nCard);
+  }
+
+  // 1. 各 Agent 原生订阅额度区（始终可见：展示 Claude Code / Codex 直连套餐窗口，不藏在兜底分支里）
+  const nativeClients = (store.quotas?.clients ?? []).filter((c) => c && c.client);
+  if (nativeClients.length) {
+    const natSec = el("section", "card");
+    const natHead = el("div", "card-head");
+    const okNative = nativeClients.filter((c) => c.status === "ok").length;
+    natHead.append(el("h2", "", "Agent 原生订阅额度（本地直连）"), el("span", "hint", `${okNative}/${nativeClients.length} 路直连可用`));
+    natSec.append(natHead);
+    const natRow = el("div", "quota-grid");
+    for (const c of nativeClients) {
+      const meta = clientMeta(c.client);
+      const card = el("div", "qcard");
+      const top = el("div", "qcard-top");
+      if (c.status === "ok" && c.quotas?.length) {
+        top.append(quotaRing(c.quotas.map((q) => percentOf(q)), 52, polarity));
+      } else {
+        top.append(agentAvatar(c.client, 36));
+      }
+      const id = el("div", "qcard-id");
+      const title = el("div", "qcard-title");
+      title.append(el("h3", "", meta.name));
+      const badgeText = c.status === "ok" ? (c.account?.plan || "订阅在线") : c.status === "no_plan_limits" ? "API Key / 无套餐窗" : c.status === "signed_out" ? "未登录" : "未就绪";
+      title.append(el("span", "mh-pill " + (c.status === "ok" ? "ok" : ""), badgeText));
+      id.append(title);
+      id.append(el("div", "qcard-sub privacy-blur", c.account?.label || c.notice || "读取本机客户端直连订阅窗口"));
+      top.append(id);
+      card.append(top);
+
+      if (c.status === "ok" && c.quotas?.length) {
+        const wList = el("div", "qwin-list");
+        for (const q of c.quotas) {
+          const m = quotaMetric(percentOf(q), polarity);
+          const item = el("div", "qwin");
+          const wTop = el("div", "qwin-top");
+          wTop.append(el("span", "qwin-nm", q.name || q.id), el("span", "qwin-val " + m.level, m.display));
+          item.append(wTop, linearMeter(m.barPct, m.level));
+          if (q.resetAt) item.append(el("div", "qwin-sub", until(q.resetAt)));
+          wList.append(item);
+        }
+        card.append(wList);
+      }
+      natRow.append(card);
+    }
+    natSec.append(natRow);
+    frag.append(natSec);
+  }
+
   const accounts = showAll || usedProviders.size === 0
     ? allAccounts
     : allAccounts.filter((a) => usedProviders.has(a.provider));
+
+  if (!showAll && allAccounts.length > accounts.length) {
+    const tip = el("div", "rec-banner info");
+    const left = el("div", "rec-left");
+    left.append(el("span", "", `当前为「仅看在用」视图（显示 ${accounts.length}/${allAccounts.length} 个 Magpie 供应商账号）`));
+    const showAllBtn = el("button", "mh-btn primary xs", `展开全部 ${allAccounts.length} 个账号`);
+    showAllBtn.type = "button";
+    showAllBtn.addEventListener("click", () => actions.updateSettings({ showAllProviders: true }, true));
+    tip.append(left, showAllBtn);
+    frag.append(tip);
+  }
 
   if (!accounts.length) {
     renderFallbackClients(frag, store.quotas, store.history, polarity);
@@ -176,6 +258,7 @@ export function renderQuotasView(body, actEl, ctx) {
         card.append(el("div", "qcard-sub", `字段结构变化（${a.drift}），暂无法计算进度。`));
         continue;
       }
+      const dailyMap = store.quotas?.creditsDaily ?? {};
       const wList = el("div", "qwin-list");
       for (const w of a.windows ?? []) {
         const p = percentOf(w);
@@ -197,6 +280,11 @@ export function renderQuotasView(body, actEl, ctx) {
         const leftText = [];
         if (w.runsOut) leftText.push(w.runsOut);
         else if (w.resetsAt) leftText.push(until(w.resetsAt));
+        const dailyHit = dailyMap[`${a.provider}|${a.user ?? ""}|${w.name}`]?.last;
+        if (dailyHit && typeof dailyHit.used === "number") {
+          const dUsed = Number.isInteger(dailyHit.used) ? String(dailyHit.used) : dailyHit.used.toFixed(2).replace(/\.?0+$/, "");
+          leftText.push(`今日已用 ${dUsed}`);
+        }
         if (w.arb && w.arb.cross > 0) leftText.push(`${w.arb.cross + 1} 源仲裁${w.arb.mismatch ? "·有分歧" : ""}`);
         sub.append(el("span", "", leftText.join(" · ")));
 
@@ -214,6 +302,15 @@ export function renderQuotasView(body, actEl, ctx) {
         wList.append(item);
       }
       if (wList.childElementCount) card.append(wList);
+      if (Array.isArray(a.info) && a.info.length && !wList.childElementCount) {
+        const infoList = el("div", "qwin-list");
+        for (const row of a.info.slice(0, 3)) {
+          const item = el("div", "qwin-top");
+          item.append(el("span", "qwin-nm", row.name), el("span", "qcard-sub privacy-blur", row.display));
+          infoList.append(item);
+        }
+        card.append(infoList);
+      }
     }
     grid.append(card);
   }

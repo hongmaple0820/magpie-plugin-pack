@@ -77,9 +77,39 @@ export function recommendQuotas(quotas, opts = {}) {
   atRisk.sort((a, b) => b.usedPct - a.usedPct);
   alternatives.sort((a, b) => b.remainingPct - a.remainingPct);
 
+  const rateLimited = [];
+  for (const n of quotas?.limitNotices ?? []) {
+    const recent = n.ageMs == null || n.ageMs < 12 * 3_600_000;
+    if (!recent) continue;
+    if (n.status === 429 || n.why === "quota") {
+      rateLimited.push({
+        provider: n.provider,
+        key: n.key,
+        status: n.status,
+        why: n.why,
+        error: n.error,
+        at: n.at,
+      });
+      if (!atRisk.some((w) => w.provider === n.provider && w.usedPct >= 99)) {
+        atRisk.unshift({
+          provider: n.provider,
+          name: n.provider,
+          user: n.account,
+          window: "429 限流/爆额",
+          usedPct: 100,
+          remainingPct: 0,
+          resetsAt: null,
+          runsOut: "已触发限流",
+          rateLimited: true,
+        });
+      }
+    }
+  }
+
   return {
     atRisk: atRisk.slice(0, 6),
     alternatives: alternatives.slice(0, 4),
-    summary: { tight, warn, ok },
+    rateLimited: rateLimited.slice(0, 6),
+    summary: { tight, warn, ok, limited: rateLimited.length },
   };
 }

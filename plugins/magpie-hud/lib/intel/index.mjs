@@ -1,0 +1,363 @@
+// 多源情报引擎总调度：分级缓存 + 故障自动容灾 + 健康度遥测 + 非阻塞 HUD 快照供给。
+import { readSettings } from "../settings.mjs";
+import { providerQuotas } from "../usage/provider-quotas.mjs";
+import {
+  fetchAihotBriefing,
+  fetchAihotDeals,
+  fetchAihotResets,
+  fetchAihotStory,
+} from "./providers/aihot.mjs";
+import { fetchSiResets } from "./providers/si-reset.mjs";
+import { fetchVendorStatus } from "./providers/vendor-status.mjs";
+import { fetchOpenRouterDeals } from "./providers/openrouter.mjs";
+import { fetchHfPapers, fetchHnAi } from "./providers/community-feeds.mjs";
+import { fuseBriefing, fuseDeals, fuseResets } from "./fusion.mjs";
+
+export const INTEL_PROVIDERS = [
+  { id: "aihot", name: "AIHOT 情报与重置", role: "主数据源（重置预告 / 热点榜 / AI 日报 / 羊毛搜索）", ttlMs: 10 * 60_000, url: "https://aihot.news" },
+  { id: "si-reset", name: "Si Reset 重置日历", role: "备用重置源 & 多源交叉核验（AGY / Codex / Claude）", ttlMs: 10 * 60_000, url: "https://si-reset.com" },
+  { id: "vendor-status", name: "OpenAI / Anthropic 官方状态", role: "厂商 Statuspage 服务健康对照", ttlMs: 10 * 60_000, url: "https://status.openai.com" },
+  { id: "openrouter", name: "OpenRouter 免费模型", role: "实时扫描 :free 零元大模型与上下文窗口", ttlMs: 30 * 60_000, url: "https://openrouter.ai/models?q=free" },
+  { id: "hn", name: "Hacker News AI 热帖", role: "国际开发者 AI 讨论热点（兼任热点兜底源）", ttlMs: 30 * 60_000, url: "https://news.ycombinator.com" },
+  { id: "hf", name: "Hugging Face 每日论文", role: "arXiv / HF 今日高赞 AI 论文（兼任日报兜底源）", ttlMs: 30 * 60_000, url: "https://huggingface.co/papers" },
+];
+
+const RESETS_TTL_MS = 10 * 60_000;
+const BRIEFING_TTL_MS = 30 * 60_000;
+const DEALS_TTL_MS = 30 * 60_000;
+
+let sectionCache = {
+  resets: null,   // { at, value }
+  briefing: null, // { at, value }
+  deals: null,    // { at, value }
+};
+let inflightSections = {
+  resets: null,
+  briefing: null,
+  deals: null,
+};
+let providerHealth = new Map();
+
+export function resetIntelCache() {
+  sectionCache = { resets: null, briefing: null, deals: null };
+  inflightSections = { resets: null, briefing: null, deals: null };
+  providerHealth = new Map();
+}
+
+function isOfflineEnv() {
+  return process.env.MAGPIE_HUD_INTEL_OFFLINE === "1";
+}
+
+function isIntelEnabled(settings) {
+  return settings?.intel?.enabled !== false;
+}
+
+function isProviderEnabled(settings, id) {
+  if (!isIntelEnabled(settings)) return false;
+  const map = settings?.intel?.providers;
+  if (map && typeof map === "object" && typeof map[id] === "boolean") {
+    return map[id];
+  }
+  return true;
+}
+
+function setHealth(id, patch) {
+  const prev = providerHealth.get(id) || {
+    id,
+    status: "idle",
+    latencyMs: null,
+    fetchedAt: null,
+    error: null,
+    itemCount: 0,
+  };
+  const next = { ...prev, ...patch };
+  providerHealth.set(id, next);
+  return next;
+}
+
+function getProvidersHealthSnapshot(settings) {
+  return INTEL_PROVIDERS.map((meta) => {
+    const enabled = isProviderEnabled(settings, meta.id);
+    const h = providerHealth.get(meta.id);
+    if (!enabled) {
+      return {
+        ...meta,
+        enabled: false,
+        status: "disabled",
+        latencyMs: null,
+        fetchedAt: h?.fetchedAt ?? null,
+        error: null,
+        itemCount: 0,
+      };
+    }
+    return {
+      ...meta,
+      enabled: true,
+      status: h?.status ?? (isOfflineEnv() ? "offline" : "idle"),
+      latencyMs: h?.latencyMs ?? null,
+      fetchedAt: h?.fetchedAt ?? null,
+      error: h?.error ?? null,
+      itemCount: h?.itemCount ?? 0,
+    };
+  });
+}
+
+async function runAdapter(id, settings, fn, countFn = () => 0) {
+  if (!isProviderEnabled(settings, id)) {
+    setHealth(id, { status: "disabled", error: null });
+    return null;
+  }
+  if (isOfflineEnv()) {
+    setHealth(id, { status: "offline", error: "offline mode" });
+    return null;
+  }
+  const t0 = Date.now();
+  try {
+    const data = await fn();
+    const latencyMs = Date.now() - t0;
+    const itemCount = countFn(data);
+    setHealth(id, {
+      status: "online",
+      latencyMs,
+      fetchedAt: Date.now(),
+      error: null,
+      itemCount,
+    });
+    return data;
+  } catch (err) {
+    const latencyMs = Date.now() - t0;
+    setHealth(id, {
+      status: "offline",
+      latencyMs,
+      fetchedAt: Date.now(),
+      error: String(err?.message ?? err),
+    });
+    return null;
+  }
+}
+
+function readLocalFreeChannels() {
+  try {
+    const wide = providerQuotas();
+    const rows = [];
+    const seen = new Set();
+    for (const p of wide?.providers ?? []) {
+      if (p?.drift || seen.has(p.provider)) continue;
+      const ws = Array.isArray(p.windows) ? p.windows : [];
+      const best = ws.find((w) => !w.aside) || ws[0];
+      if (!best) continue;
+      if (best.percent == null || best.percent < 95 || best.left != null) {
+        seen.add(p.provider);
+        rows.push({
+          provider: p.provider,
+          name: p.name || p.provider,
+          window: best.name || "额度",
+          usedPct: best.percent,
+          left: best.left,
+          resetsAt: best.resetsAt || null,
+          display: best.display || null,
+        });
+      }
+    }
+    return rows.slice(0, 12);
+  } catch {
+    return [];
+  }
+}
+
+async function loadResets(settings, { force = false, fetchImpl } = {}) {
+  if (!isIntelEnabled(settings)) {
+    return {
+      at: Date.now(),
+      enabled: false,
+      ...fuseResets({}),
+    };
+  }
+  const fresh = !force && sectionCache.resets && Date.now() - sectionCache.resets.at < RESETS_TTL_MS;
+  if (fresh) return sectionCache.resets.value;
+  if (!force && inflightSections.resets) return inflightSections.resets;
+
+  inflightSections.resets = (async () => {
+    try {
+      const [aihot, siReset, vendorStatus] = await Promise.all([
+        runAdapter(
+          "aihot",
+          settings,
+          () => fetchAihotResets({ fetchImpl }),
+          (d) => Object.keys(d?.byProvider || {}).length,
+        ),
+        runAdapter(
+          "si-reset",
+          settings,
+          () => fetchSiResets({ fetchImpl }),
+          (d) => Object.keys(d?.byProvider || {}).length,
+        ),
+        runAdapter(
+          "vendor-status",
+          settings,
+          () => fetchVendorStatus({ fetchImpl }),
+          (d) => Object.keys(d || {}).length,
+        ),
+      ]);
+      // 若 AIHOT 部分报错但部分成功，保留在线但可标 degraded
+      if (aihot?.errors?.length && aihot.errors.length < 4) {
+        setHealth("aihot", { status: "degraded", error: aihot.errors.join("; ") });
+      }
+      const value = {
+        at: Date.now(),
+        enabled: true,
+        ...fuseResets({ aihot, siReset, vendorStatus }),
+      };
+      sectionCache.resets = { at: Date.now(), value };
+      return value;
+    } finally {
+      inflightSections.resets = null;
+    }
+  })();
+  return inflightSections.resets;
+}
+
+async function loadBriefing(settings, { force = false, fetchImpl } = {}) {
+  if (!isIntelEnabled(settings)) {
+    return { at: Date.now(), enabled: false, ...fuseBriefing({}) };
+  }
+  const fresh = !force && sectionCache.briefing && Date.now() - sectionCache.briefing.at < BRIEFING_TTL_MS;
+  if (fresh) return sectionCache.briefing.value;
+  if (!force && inflightSections.briefing) return inflightSections.briefing;
+
+  inflightSections.briefing = (async () => {
+    try {
+      const [aiBrief, hn, hf] = await Promise.all([
+        runAdapter(
+          "aihot",
+          settings,
+          () => fetchAihotBriefing({ fetchImpl }),
+          (d) => (d?.hotTopics?.length || 0) + (d?.daily?.sections?.length || 0),
+        ),
+        runAdapter("hn", settings, () => fetchHnAi({ fetchImpl }), (d) => d?.length || 0),
+        runAdapter("hf", settings, () => fetchHfPapers({ fetchImpl }), (d) => d?.length || 0),
+      ]);
+      const value = {
+        at: Date.now(),
+        enabled: true,
+        ...fuseBriefing({
+          aihotHot: aiBrief?.hotTopics ?? [],
+          aihotDaily: aiBrief?.daily ?? null,
+          hn: hn ?? [],
+          hf: hf ?? [],
+        }),
+      };
+      sectionCache.briefing = { at: Date.now(), value };
+      return value;
+    } finally {
+      inflightSections.briefing = null;
+    }
+  })();
+  return inflightSections.briefing;
+}
+
+async function loadDeals(settings, { force = false, fetchImpl } = {}) {
+  if (!isIntelEnabled(settings)) {
+    return { at: Date.now(), enabled: false, ...fuseDeals({ localChannels: readLocalFreeChannels() }) };
+  }
+  const fresh = !force && sectionCache.deals && Date.now() - sectionCache.deals.at < DEALS_TTL_MS;
+  if (fresh) return sectionCache.deals.value;
+  if (!force && inflightSections.deals) return inflightSections.deals;
+
+  inflightSections.deals = (async () => {
+    try {
+      const [openrouter, aihotDeals] = await Promise.all([
+        runAdapter("openrouter", settings, () => fetchOpenRouterDeals({ fetchImpl }), (d) => d?.freeCount || 0),
+        runAdapter("aihot", settings, () => fetchAihotDeals({ fetchImpl }), (d) => d?.length || 0),
+      ]);
+      const value = {
+        at: Date.now(),
+        enabled: true,
+        ...fuseDeals({
+          openrouter,
+          aihotDeals: aihotDeals ?? [],
+          localChannels: readLocalFreeChannels(),
+        }),
+      };
+      sectionCache.deals = { at: Date.now(), value };
+      return value;
+    } finally {
+      inflightSections.deals = null;
+    }
+  })();
+  return inflightSections.deals;
+}
+
+/**
+ * 拉取多源情报聚合快照（支持分 section 按需抓取与强制巡检）。
+ */
+export async function getIntelSnapshot({ settings = readSettings(), section = "all", force = false, fetchImpl } = {}) {
+  const sec = ["all", "resets", "briefing", "deals"].includes(section) ? section : "all";
+  const needResets = sec === "all" || sec === "resets";
+  const needBriefing = sec === "all" || sec === "briefing";
+  const needDeals = sec === "all" || sec === "deals";
+
+  const [resets, briefing, deals] = await Promise.all([
+    needResets ? loadResets(settings, { force, fetchImpl }) : Promise.resolve(sectionCache.resets?.value ?? null),
+    needBriefing ? loadBriefing(settings, { force, fetchImpl }) : Promise.resolve(sectionCache.briefing?.value ?? null),
+    needDeals ? loadDeals(settings, { force, fetchImpl }) : Promise.resolve(sectionCache.deals?.value ?? null),
+  ]);
+
+  return {
+    at: Date.now(),
+    enabled: isIntelEnabled(settings),
+    offline: isOfflineEnv(),
+    resets,
+    briefing,
+    deals,
+    providersHealth: getProvidersHealthSnapshot(settings),
+  };
+}
+
+/**
+ * 供 `/api/hud-snapshot` 使用的零阻塞同步读取：立刻返回内存缓存中的重置公告（<1ms），
+ * 若已启用且缓存过期则后台异步续期，绝不在 HUD 关键路径上阻塞外网请求。
+ */
+export function getCachedResetRadar(settings = readSettings(), { fetchImpl } = {}) {
+  const enabled = isIntelEnabled(settings);
+  if (!enabled) {
+    return {
+      at: Date.now(),
+      enabled: false,
+      pendingCount: 0,
+      agreedCount: 0,
+      providers: [],
+      providersHealth: getProvidersHealthSnapshot(settings),
+    };
+  }
+  const cached = sectionCache.resets;
+  const stale = !cached || Date.now() - cached.at >= RESETS_TTL_MS;
+  if (stale && !isOfflineEnv() && !inflightSections.resets) {
+    loadResets(settings, { force: false, fetchImpl }).catch(() => {});
+  }
+  if (cached?.value) {
+    return {
+      ...cached.value,
+      providersHealth: getProvidersHealthSnapshot(settings),
+    };
+  }
+  return {
+    at: null,
+    enabled: true,
+    pendingCount: 0,
+    agreedCount: 0,
+    providers: [],
+    providersHealth: getProvidersHealthSnapshot(settings),
+  };
+}
+
+export async function getIntelStory(publicId, { settings = readSettings(), fetchImpl } = {}) {
+  if (!isProviderEnabled(settings, "aihot") || isOfflineEnv()) {
+    return { ok: false, error: "AIHOT 情报源未启用或处于离线模式" };
+  }
+  if (!publicId || !/^[a-zA-Z0-9-]{4,80}$/.test(String(publicId))) {
+    return { ok: false, error: "无效的 story public_id" };
+  }
+  const story = await fetchAihotStory(String(publicId), { fetchImpl });
+  return { ok: true, ...story };
+}

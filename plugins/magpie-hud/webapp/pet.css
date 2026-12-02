@@ -1,0 +1,387 @@
+/* 互动桌宠「小鹊」样式与微动画 v2.0（透明无框、地面胶囊、悬停浮坞、快捷指挥卡） */
+:root, html, body {
+  margin: 0;
+  padding: 0;
+  width: 100%;
+  height: auto;
+  min-height: 0;
+  color-scheme: normal !important;
+  background: transparent !important;
+  background-color: rgba(0, 0, 0, 0) !important;
+  overflow: hidden;
+  user-select: none;
+  font: 12px/1.4 var(--font);
+  color: var(--fg);
+}
+
+#pet-root {
+  display: flex;
+  width: 100%;
+  height: auto;
+  flex-direction: column;
+  align-items: center;
+  justify-content: flex-end;
+  padding: 4px 6px 6px;
+  background: transparent !important;
+}
+
+.pet-stage {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+}
+
+.pet-sprite-box {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 3px;
+}
+
+.pet-sprite-wrap {
+  position: relative;
+  z-index: 2;
+  cursor: grab;
+  display: grid;
+  place-items: center;
+  transition: transform 180ms cubic-bezier(0.22, 1, 0.36, 1);
+  filter: drop-shadow(0 8px 18px rgba(0, 0, 0, 0.42));
+}
+.pet-sprite-wrap:active { cursor: grabbing; }
+.pet-sprite-wrap:hover { transform: translateY(-2px) scale(1.05); }
+
+/* ── 悬停快捷浮坞 ──────────────────────────────────────── */
+.pet-hover-dock {
+  position: absolute;
+  top: 4px;
+  right: -12px;
+  z-index: 4;
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  padding: 3px;
+  border-radius: 10px;
+  background: rgba(var(--hud-rgb), 0.92);
+  border: 1px solid var(--hud-border);
+  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.32);
+  opacity: 0;
+  pointer-events: none;
+  transform: translateX(-4px);
+  transition: opacity 150ms ease, transform 150ms ease;
+}
+.pet-sprite-box:hover .pet-hover-dock {
+  opacity: 1;
+  pointer-events: auto;
+  transform: translateX(0);
+}
+.pet-dock-btn {
+  width: 20px;
+  height: 20px;
+  padding: 0;
+  border: 0;
+  border-radius: 6px;
+  background: transparent;
+  color: var(--fg-2);
+  display: grid;
+  place-items: center;
+  cursor: pointer;
+  transition: background 120ms ease, color 120ms ease;
+}
+.pet-dock-btn:hover { background: var(--card-hover); color: var(--fg); }
+
+/* ── 地面信息胶囊 ──────────────────────────────────────── */
+.pet-ground-pill {
+  position: relative;
+  z-index: 3;
+  height: 20px;
+  padding: 0 8px;
+  border-radius: 999px;
+  border: 1px solid var(--hud-border);
+  background: rgba(var(--hud-rgb), 0.9);
+  box-shadow: 0 3px 10px rgba(0, 0, 0, 0.28);
+  color: var(--fg-2);
+  font: 600 10px/1 var(--mono);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+  cursor: pointer;
+  transition: border-color 120ms ease, color 120ms ease, background 120ms ease;
+}
+.pet-ground-pill:hover { border-color: var(--primary); color: var(--fg); }
+.pet-ground-pill.warn { color: var(--warn); border-color: rgba(245, 158, 11, 0.45); background: rgba(34, 24, 10, 0.92); }
+.pet-ground-pill.ok { color: var(--ok); border-color: rgba(52, 211, 153, 0.42); }
+
+/* ── 情绪微动画 ───────────────────────────────────────── */
+.pet-svg .pet-body-group { transform-origin: 64px 70px; }
+.pet-svg.mood-idle .pet-body-group { animation: pet-bob 3.2s ease-in-out infinite; }
+.pet-svg.mood-sleep .pet-body-group { animation: pet-sleep 4.2s ease-in-out infinite; }
+.pet-svg.mood-working .pet-body-group { animation: pet-work 0.95s ease-in-out infinite; }
+.pet-svg.mood-waiting .pet-body-group { animation: pet-jump 0.65s cubic-bezier(0.28, 0.84, 0.42, 1) infinite; }
+.pet-svg.mood-happy .pet-body-group { animation: pet-happy 0.55s ease-in-out infinite; }
+.pet-svg.mood-alert .pet-body-group { animation: pet-shake 1.4s ease-in-out infinite; }
+
+.pet-svg .pet-eyes {
+  transform-origin: 64px 58px;
+  animation: pet-blink 4.5s infinite;
+}
+.pet-svg.mood-working .pet-wing-l { transform-origin: 31px 70px; animation: pet-flap-l 0.45s ease-in-out infinite; }
+.pet-svg.mood-working .pet-wing-r { transform-origin: 97px 70px; animation: pet-flap-r 0.45s ease-in-out infinite; }
+.pet-svg .pet-tail { transform-origin: 84px 82px; animation: pet-wag 2.6s ease-in-out infinite; }
+.pet-svg .pet-fx-zzz { animation: pet-float-up 2.4s ease-in-out infinite; }
+.pet-svg .pet-fx-heart { animation: pet-float-up 1.1s ease-out infinite; }
+.pet-svg .pet-fx-alert { transform-origin: 102px 26px; animation: pet-pop 0.9s ease-in-out infinite; }
+
+@keyframes pet-bob {
+  0%, 100% { transform: translateY(0) rotate(0deg); }
+  50% { transform: translateY(-4px) rotate(1deg); }
+}
+@keyframes pet-sleep {
+  0%, 100% { transform: translateY(1px) scaleY(0.98); }
+  50% { transform: translateY(3px) scaleY(0.95); }
+}
+@keyframes pet-work {
+  0%, 100% { transform: translateY(0) rotate(-1.5deg); }
+  50% { transform: translateY(-3px) rotate(1.5deg); }
+}
+@keyframes pet-jump {
+  0%, 100% { transform: translateY(0) scale(1); }
+  45% { transform: translateY(-8px) scale(1.03); }
+}
+@keyframes pet-happy {
+  0%, 100% { transform: translateY(0) rotate(0deg); }
+  30% { transform: translateY(-7px) rotate(-5deg); }
+  70% { transform: translateY(-5px) rotate(5deg); }
+}
+@keyframes pet-shake {
+  0%, 100% { transform: translateX(0); }
+  20% { transform: translateX(-2.5px); }
+  40% { transform: translateX(2.5px); }
+  60% { transform: translateX(-1.5px); }
+}
+@keyframes pet-blink {
+  0%, 92%, 100% { transform: scaleY(1); }
+  95% { transform: scaleY(0.08); }
+}
+@keyframes pet-flap-l {
+  0%, 100% { transform: rotate(0deg); }
+  50% { transform: rotate(15deg); }
+}
+@keyframes pet-flap-r {
+  0%, 100% { transform: rotate(0deg); }
+  50% { transform: rotate(-15deg); }
+}
+@keyframes pet-wag {
+  0%, 100% { transform: rotate(0deg); }
+  50% { transform: rotate(6deg); }
+}
+@keyframes pet-float-up {
+  0% { opacity: 0; transform: translateY(5px); }
+  30% { opacity: 1; }
+  100% { opacity: 0; transform: translateY(-10px); }
+}
+@keyframes pet-pop {
+  0%, 100% { transform: scale(1); }
+  50% { transform: scale(1.14); }
+}
+
+/* ── 计数角标 ──────────────────────────────────────────── */
+.pet-count {
+  position: absolute;
+  top: 2px;
+  left: 2px;
+  min-width: 20px;
+  height: 20px;
+  padding: 0 5px;
+  border-radius: 999px;
+  border: 2px solid #0c1018;
+  font-size: 10.5px;
+  font-weight: 800;
+  display: grid;
+  place-items: center;
+}
+.pet-count.warn { background: var(--warn); color: #161105; animation: mh-pulse-ring 1.6s ease-out infinite; }
+.pet-count.ok { background: var(--ok); color: #051610; }
+
+/* ── 快捷指挥卡 ────────────────────────────────────────── */
+.pet-card {
+  width: 320px;
+  border-radius: 16px;
+  animation: hud-drawer-in 180ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+.pet-chead {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 8px 10px 6px;
+  border-bottom: 1px solid var(--line);
+}
+.pet-ctitle-wrap { display: flex; align-items: center; gap: 6px; min-width: 0; }
+.pet-mood-dot {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: var(--primary);
+  flex: none;
+}
+.pet-mood-dot.m-working { background: var(--ok); box-shadow: 0 0 8px var(--ok); }
+.pet-mood-dot.m-waiting { background: var(--warn); box-shadow: 0 0 8px var(--warn); }
+.pet-mood-dot.m-happy { background: #f472b6; }
+.pet-btitle { font-size: 11.5px; font-weight: 650; color: var(--fg); }
+.pet-bacts { display: flex; align-items: center; gap: 2px; }
+
+.pet-cbody {
+  padding: 8px 10px 10px;
+  display: grid;
+  gap: 9px;
+  max-height: 310px;
+  overflow-y: auto;
+}
+.pet-ask-list { display: grid; gap: 6px; }
+.pet-sec { display: grid; gap: 5px; }
+.pet-sec-lbl { font-size: 10px; font-weight: 600; color: var(--muted); }
+
+.pet-eng-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 5px;
+}
+.pet-eng-btn {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 5px 7px;
+  border-radius: 9px;
+  border: 1px solid var(--line);
+  background: var(--card-2);
+  color: var(--fg);
+  cursor: pointer;
+  min-width: 0;
+  text-align: left;
+  transition: border-color 120ms ease, background 120ms ease, transform 120ms ease;
+}
+.pet-eng-btn:hover {
+  background: var(--card-hover);
+  border-color: var(--eng-color, var(--primary));
+  transform: translateY(-1px);
+}
+.pet-eng-name {
+  font-size: 11px;
+  font-weight: 600;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  flex: 1 1 auto;
+}
+.pet-eng-st {
+  font-size: 9.5px;
+  color: var(--muted);
+  white-space: nowrap;
+  flex: none;
+}
+.pet-eng-st.st-working { color: var(--ok); font-weight: 650; }
+.pet-eng-st.st-waiting { color: var(--warn); font-weight: 650; }
+.pet-eng-st.st-done { color: #38bdf8; font-weight: 600; }
+
+.pet-stats {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 5px;
+}
+.pet-stat-box {
+  display: grid;
+  gap: 1px;
+  padding: 5px 7px;
+  border-radius: 9px;
+  background: var(--card-2);
+  border: 1px solid var(--line);
+  min-width: 0;
+}
+.pet-stat-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 4px;
+  min-width: 0;
+}
+.pet-stat-pager {
+  flex: none;
+  padding: 0 4px;
+  height: 13px;
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  background: var(--card);
+  color: var(--fg-2);
+  font: 650 8.5px/11px var(--mono);
+  font-variant-numeric: tabular-nums;
+  cursor: pointer;
+}
+.pet-stat-pager:hover { border-color: var(--primary); color: var(--fg); }
+.pet-stat-box.is-carousel { cursor: ns-resize; }
+.pet-stat-box.is-carousel:hover { border-color: var(--line-strong); }
+.pet-stat-k { font-size: 9.5px; color: var(--muted); white-space: nowrap; }
+.pet-stat-v { font-size: 12px; font-weight: 700; color: var(--fg); font-family: var(--mono); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.pet-stat-v.ok { color: var(--ok); }
+.pet-stat-v.warn { color: var(--warn); }
+.pet-stat-v.bad { color: var(--bad); }
+.pet-stat-sub { font-size: 9.5px; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+
+.pet-cfoot {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  padding-top: 6px;
+  border-top: 1px solid var(--line);
+}
+.pet-modes { display: flex; align-items: center; gap: 4px; }
+.pet-mode-btn {
+  padding: 2px 7px;
+  border-radius: 999px;
+  border: 1px solid var(--line);
+  background: transparent;
+  color: var(--muted);
+  font: inherit;
+  font-size: 10.5px;
+  cursor: pointer;
+}
+.pet-mode-btn:hover { color: var(--fg); border-color: var(--line-strong); }
+.pet-mode-btn.on { background: var(--primary-soft); color: var(--primary); border-color: transparent; font-weight: 600; }
+
+/* ── 右键快捷菜单 ──────────────────────────────────────── */
+.pet-menu {
+  width: 274px;
+  padding: 10px;
+  border-radius: 14px;
+  display: grid;
+  gap: 7px;
+  animation: hud-drawer-in 150ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+.pet-menu-title { font-size: 10px; font-weight: 650; color: var(--muted); }
+.pet-menu-row { display: flex; flex-wrap: wrap; gap: 5px; }
+.pet-chip-opt {
+  padding: 3px 9px;
+  border-radius: 999px;
+  border: 1px solid var(--line);
+  background: var(--card-2);
+  color: var(--fg-2);
+  font: inherit;
+  font-size: 11px;
+  cursor: pointer;
+}
+.pet-chip-opt:hover { border-color: var(--primary); color: var(--fg); }
+.pet-chip-opt.on { background: var(--primary); border-color: var(--primary); color: #fff; font-weight: 600; }
+.pet-menu-acts { display: flex; align-items: center; justify-content: flex-end; gap: 6px; padding-top: 4px; border-top: 1px solid var(--line); }
+
+.pet-say {
+  max-width: 236px;
+  padding: 7px 11px;
+  border-radius: 14px;
+  font-size: 11.5px;
+  line-height: 1.45;
+  color: var(--fg);
+  text-align: center;
+  animation: hud-drawer-in 180ms ease;
+}

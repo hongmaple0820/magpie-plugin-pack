@@ -17,8 +17,10 @@ mod platform;
 mod settings;
 mod tray;
 
-use std::cell::Cell;
+use std::cell::{Cell, RefCell};
 use std::rc::Rc;
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
 use tao::dpi::{LogicalPosition, LogicalSize};
@@ -34,12 +36,16 @@ const MIN_W: f64 = 64.0;
 const MAX_W: f64 = 900.0;
 const MIN_H: f64 = 40.0;
 const MAX_H: f64 = 900.0;
-/// 拖动结束后这么久窗口坐标不再变化就算「松手了」，把落点写回设置
-const DRAG_SETTLE: Duration = Duration::from_millis(600);
+/// 拖动结束后这么久窗口坐标不再变化（非 Windows 兜底），或检测到左键松开后最短 16ms 立刻判边吸附
+const DRAG_SETTLE: Duration = Duration::from_millis(120);
+const DRAG_SETTLE_RELEASE: Duration = Duration::from_millis(16);
 /// 设置轮询周期（面板里改位置/宽度后最多这么久生效）
 const POLL: Duration = Duration::from_secs(2);
-/// 事件循环空转上限：托盘菜单、拖动落点这些都靠它被看到
+/// 连续失联超过该次数（~16s）判定插件已卸载/禁用/宿主已关闭，优雅退出以释放 Windows 文件锁
+const MAX_MISSED_POLLS: u32 = 8;
+/// 空闲轮询上限 150ms；拖动期间提速至 16ms（~60fps）确保松手零延迟落位
 const TICK: Duration = Duration::from_millis(150);
+const DRAG_TICK: Duration = Duration::from_millis(16);
 
 /// 页面里按 Esc 收起来：WebView 拿到焦点时键盘事件到不了窗口，只能在页面侧接。
 const INIT_JS: &str = r#"
@@ -89,6 +95,81 @@ fn main() {
         std::process::exit(if normal && through && back { 0 } else { 1 });
     }
 
+    // 自检：显隐切换后仍保持纯粹 WS_POPUP 无边框（WS_CAPTION=0 且 win == client），并验证可收缩至 70×260 侧边竖条
+    if std::env::args().any(|a| a == "--selftest-chrome") {
+        let mut el = EventLoop::new();
+        let mut b = WindowBuilder::new()
+            .with_title("鹊楼自检")
+            .with_decorations(false)
+            .with_resizable(false)
+            .with_minimizable(false)
+            .with_maximizable(false)
+            .with_always_on_top(true)
+            .with_transparent(true)
+            .with_visible(false)
+            .with_min_inner_size(LogicalSize::new(56.0, 40.0))
+            .with_inner_size(LogicalSize::new(220.0, 64.0));
+        #[cfg(windows)]
+        {
+            use tao::platform::windows::WindowBuilderExtWindows;
+            b = b
+                .with_skip_taskbar(true)
+                .with_undecorated_shadow(false)
+                .with_no_redirection_bitmap(true);
+        }
+        let win = b.build(&el).expect("自检建窗失败");
+        platform::apply_transparent_chrome(&win);
+        platform::set_window_visible(&win, true);
+        {
+            use tao::platform::run_return::EventLoopExtRunReturn;
+            let deadline = Instant::now() + Duration::from_millis(80);
+            el.run_return(|_ev, _target, cf| {
+                if Instant::now() >= deadline {
+                    *cf = ControlFlow::Exit;
+                } else {
+                    *cf = ControlFlow::Poll;
+                }
+            });
+        }
+        platform::ensure_frameless_popup(&win);
+        let (style, ex, ww, wh, cw, ch) = platform::inspect_chrome(&win);
+        let has_caption = (style & 0x00C8_0000) != 0;
+        let has_popup = (style & 0x8000_0000) != 0;
+        let has_win_edge = (ex & 0x0000_0100) != 0;
+        let has_no_redir = (ex & 0x0020_0000) != 0;
+        let exact_rect = ww > 0 && ww == cw && wh > 0 && wh == ch;
+
+        platform::set_window_bounds(&win, 8.0, 120.0, 70.0, 260.0);
+        {
+            use tao::platform::run_return::EventLoopExtRunReturn;
+            let deadline = Instant::now() + Duration::from_millis(50);
+            el.run_return(|_ev, _target, cf| {
+                if Instant::now() >= deadline {
+                    *cf = ControlFlow::Exit;
+                } else {
+                    *cf = ControlFlow::Poll;
+                }
+            });
+        }
+        platform::ensure_frameless_popup(&win);
+        let (ds, de, dww, dwh, dcw, dch) = platform::inspect_chrome(&win);
+        let scale = win.scale_factor();
+        let dock_ok = dww > 0
+            && dww == dcw
+            && dwh > 0
+            && dwh == dch
+            && (dww as f64 - 70.0 * scale).abs() <= 2.0
+            && (dwh as f64 - 260.0 * scale).abs() <= 2.0
+            && (ds & 0x00C8_0000) == 0
+            && (ds & 0x8000_0000) != 0
+            && (de & 0x0020_0000) != 0;
+
+        println!(
+            "style=0x{style:08X} ex=0x{ex:08X} hasCaption={has_caption} hasPopup={has_popup} hasWinEdge={has_win_edge} hasNoRedir={has_no_redir} win={ww}x{wh} client={cw}x{ch} dockWin={dww}x{dwh} dockClient={dcw}x{dch} dockOk={dock_ok}"
+        );
+        std::process::exit(if !has_caption && has_popup && !has_win_edge && has_no_redir && exact_rect && dock_ok { 0 } else { 1 });
+    }
+
     let event_loop = EventLoop::new();
 
     // 单实例：命名互斥已经存在就说明有 HUD 在跑——把那个窗口叫到前面，本进程退出。
@@ -114,7 +195,7 @@ fn main() {
     }
 
     let mut cfg = settings::fetch(port);
-    let (width, _) = cfg.size_f();
+    let (width, init_h) = cfg.initial_size_f();
 
     #[allow(unused_mut)]
     let mut builder = WindowBuilder::new()
@@ -122,16 +203,22 @@ fn main() {
         .with_title("鹊楼")
         .with_decorations(false)
         .with_resizable(false)
+        .with_minimizable(false)
+        .with_maximizable(false)
         .with_always_on_top(cfg.always_on_top)
         .with_transparent(true)
         // 先藏起来：摆好位置再显示，免得用户看到窗口从屏幕中间跳过去
         .with_visible(false)
-        .with_inner_size(LogicalSize::new(width, BAR_H))
+        .with_min_inner_size(LogicalSize::new(56.0, 40.0))
+        .with_inner_size(LogicalSize::new(width, init_h))
         .with_position(top_center(width));
     #[cfg(windows)]
     {
         use tao::platform::windows::WindowBuilderExtWindows;
-        builder = builder.with_skip_taskbar(true);
+        builder = builder
+            .with_skip_taskbar(true)
+            .with_undecorated_shadow(false)
+            .with_no_redirection_bitmap(true);
     }
     #[cfg(target_os = "macos")]
     {
@@ -145,51 +232,148 @@ fn main() {
             std::process::exit(1);
         }
     };
+    platform::apply_transparent_chrome(&window);
 
-    // 页面报上来的动态宽高：药丸/悬浮球/侧边条切换与展开收起均由页面量准后上报
+    // 独立透明桌宠窗口「小鹊」（与顶部 HUD 同进程双窗协同，可独立显示/隐藏/拖拽）
+    #[allow(unused_mut)]
+    let mut pet_builder = WindowBuilder::new()
+        .with_title("鹊楼 · 小鹊桌宠")
+        .with_decorations(false)
+        .with_resizable(false)
+        .with_minimizable(false)
+        .with_maximizable(false)
+        .with_always_on_top(cfg.always_on_top)
+        .with_transparent(true)
+        .with_visible(false)
+        .with_inner_size(LogicalSize::new(124.0, 132.0));
+    #[cfg(windows)]
+    {
+        use tao::platform::windows::WindowBuilderExtWindows;
+        pet_builder = pet_builder
+            .with_skip_taskbar(true)
+            .with_undecorated_shadow(false)
+            .with_no_redirection_bitmap(true);
+    }
+    #[cfg(target_os = "macos")]
+    {
+        use tao::platform::macos::WindowBuilderExtMacOS;
+        pet_builder = pet_builder.with_has_shadow(false);
+    }
+    let pet_window: Option<Rc<Window>> = pet_builder.build(&event_loop).ok().map(Rc::new);
+    if let Some(pw) = &pet_window {
+        platform::apply_transparent_chrome(pw);
+    }
+
+    // 页面报上来的动态宽高：药丸/刘海/星环/侧边条切换与展开收起均由页面量准后上报
     let dyn_width = Rc::new(Cell::new(width));
-    let height = Rc::new(Cell::new(BAR_H));
-    // 页面点了拖动 → 记下开始时间；主循环看到它就装观察器。
-    // 句柄由 main 建：观察器在事件循环里开，页面只负责写时间。
+    let height = Rc::new(Cell::new(init_h));
+    let current_mode = Rc::new(RefCell::new(cfg.effective_mode().to_string()));
+    let current_position = Rc::new(RefCell::new(cfg.position.clone()));
     let drag_request: Rc<Cell<Option<Instant>>> = Rc::new(Cell::new(None));
+    let pet_drag_request: Rc<Cell<Option<Instant>>> = Rc::new(Cell::new(None));
+    let pet_size: Rc<Cell<(f64, f64)>> = Rc::new(Cell::new((124.0, 132.0)));
+    let hud_ready = Rc::new(Cell::new(false));
+    let pet_ready = Rc::new(Cell::new(false));
     let url = format!("http://127.0.0.1:{port}/hud.html");
+    let pet_url = format!("http://127.0.0.1:{port}/pet.html");
+
     // 变量要活到事件循环结束：WebView 一 drop，窗口里就只剩一片空白
-    let _webview = match build_webview(&window, &dyn_width, &height, &url, port, &drag_request) {
+    let webview = match build_webview(&window, &dyn_width, &height, &current_mode, &current_position, &url, port, &drag_request, &hud_ready) {
         Ok(wv) => wv,
         Err(err) => {
-            // WebView2 缺失/被策略禁用时如实退出：插件会落 .failed 标记并在面板里显示原因
             eprintln!("WebView2 初始化失败：{err}");
             std::process::exit(1);
         }
     };
+    let pet_webview = pet_window
+        .as_ref()
+        .and_then(|pw| build_pet_webview(pw, &pet_size, &pet_url, port, &pet_drag_request, &pet_ready).ok());
 
     // 显示器清单上报给插件，页面才能渲染「显示器」选择器（>1 块屏时才显示）
     report_displays(port, &window);
     apply_geometry(&window, &cfg, dyn_width.get(), height.get());
+    if let Some(pw) = &pet_window {
+        let (pw_w, pw_h) = pet_size.get();
+        apply_pet_geometry(pw, &window, &cfg, pw_w, pw_h);
+    }
+
+    // 后台线程异步拉取设置，绝不阻塞 Win32 GUI 事件循环导致窗口无响应或白块；
+    // 若连续失联超过 MAX_MISSED_POLLS 次，说明插件已卸载/禁用或宿主已退出，通知主循环优雅退出（exit 0，不留孤儿窗/文件锁）。
+    let polled_settings: Arc<Mutex<Option<(Instant, settings::Settings)>>> = Arc::new(Mutex::new(None));
+    let service_gone = Arc::new(AtomicBool::new(false));
+    let polled_tx = Arc::clone(&polled_settings);
+    let gone_tx = Arc::clone(&service_gone);
+    std::thread::spawn(move || {
+        let mut missed: u32 = 0;
+        loop {
+            std::thread::sleep(POLL);
+            let fetched_at = Instant::now();
+            match settings::try_fetch(port) {
+                Some(next) => {
+                    missed = 0;
+                    if let Ok(mut slot) = polled_tx.lock() {
+                        *slot = Some((fetched_at, next));
+                    }
+                }
+                None => {
+                    missed = missed.saturating_add(1);
+                    if missed >= MAX_MISSED_POLLS {
+                        gone_tx.store(true, Ordering::Relaxed);
+                        break;
+                    }
+                }
+            }
+        }
+    });
 
     // 托盘：Esc 隐藏之后还能从这里回来
     let tray = tray::build();
 
+    let started_at = Instant::now();
     let mut last_poll = Instant::now();
+    let mut last_local_save: Option<Instant> = None;
     let mut geometry_done = false;
     let mut drag: Option<DragWatch> = None;
+    let mut pet_drag: Option<PetDragWatch> = None;
     let mut auto_hidden = false;
     let mut user_hidden = false;
+    let mut pet_user_hidden = false;
     // 穿透后窗口收不到鼠标，唯一能把它关掉的入口就是托盘菜单——所以状态放在这里
     let mut click_through = false;
     let mut last_visible = false;
+    let mut last_pet_visible = false;
 
     event_loop.run(move |event, _target, control_flow| {
-        *control_flow = ControlFlow::WaitUntil(Instant::now() + TICK);
+        let active_drag = drag.is_some() || pet_drag.is_some();
+        *control_flow = ControlFlow::WaitUntil(Instant::now() + if active_drag { DRAG_TICK } else { TICK });
+        // 保持 WebView2 实例存活至事件循环退出
+        let _keep_alive = (&webview, &pet_webview);
         match event {
-            Event::WindowEvent { event, .. } => match event {
+            Event::WindowEvent { window_id, event, .. } => match event {
                 WindowEvent::CloseRequested => *control_flow = ControlFlow::Exit,
+                WindowEvent::ScaleFactorChanged { .. } if window_id == window.id() => {
+                    apply_geometry(&window, &cfg, dyn_width.get(), height.get());
+                }
                 _ => {}
             },
             Event::MainEventsCleared => {
+                if service_gone.load(Ordering::Relaxed) {
+                    *control_flow = ControlFlow::Exit;
+                    return;
+                }
+                // 持续守卫：防止 tao 内部任何异步消息把标题栏样式位写回来
+                platform::ensure_frameless_popup(&window);
+                if let Some(pw) = &pet_window {
+                    platform::ensure_frameless_popup(pw);
+                }
+
                 // 首轮：窗口已经 map，这时设位置才算数（Windows 上建窗时的坐标会被忽略）
                 if !geometry_done {
                     apply_geometry(&window, &cfg, dyn_width.get(), height.get());
+                    if let Some(pw) = &pet_window {
+                        let (pw_w, pw_h) = pet_size.get();
+                        apply_pet_geometry(pw, &window, &cfg, pw_w, pw_h);
+                    }
                     geometry_done = true;
                 }
 
@@ -199,20 +383,37 @@ fn main() {
                     if let Some(t) = &tray {
                         if ev.id == t.toggle {
                             user_hidden = !user_hidden;
+                        } else if ev.id == t.toggle_pet {
+                            let next_pet = !cfg.pet_enabled || pet_user_hidden;
+                            pet_user_hidden = !next_pet;
+                            cfg.pet_enabled = next_pet;
+                            let _ = settings::save_pet_enabled(port, next_pet);
                         } else if ev.id == t.switch_mode {
-                            let next_mode = if cfg.hud_mode == "orb" { "bar" } else { "orb" };
+                            let next_mode = match cfg.hud_mode.as_str() {
+                                "bar" => "notch",
+                                "notch" => "orb",
+                                _ => "bar",
+                            };
                             if settings::save_mode(port, next_mode) {
+                                last_local_save = Some(Instant::now());
+                                if let Ok(mut slot) = polled_settings.try_lock() {
+                                    *slot = None;
+                                }
                                 cfg.hud_mode = next_mode.to_string();
-                                let (nw, _) = cfg.size_f();
+                                cfg.notch = next_mode == "notch";
+                                let eff = cfg.effective_mode().to_string();
+                                *current_mode.borrow_mut() = eff;
+                                let (nw, nh) = cfg.initial_size_f();
                                 dyn_width.set(nw);
-                                apply_geometry(&window, &cfg, nw, height.get());
+                                height.set(nh);
+                                apply_geometry(&window, &cfg, nw, nh);
                             }
                         } else if ev.id == t.panel {
                             open_url::panel(port);
                         } else if ev.id == t.through {
                             click_through = !click_through;
                             if !platform::set_click_through(&window, click_through) {
-                                click_through = false; // 本平台设不了就别记成「已穿透」
+                                click_through = false;
                                 eprintln!("点击穿透在这个环境里设不了");
                             }
                         } else if ev.id == t.quit {
@@ -221,68 +422,159 @@ fn main() {
                     }
                 }
 
-                // 可见性一处算：自动（全屏/演示）与用户意图（Esc / 托盘）互不覆盖
-                let visible = !(user_hidden || auto_hidden);
+                // 首帧透明绘制握手（{cmd:"ready"}）完成后才显现窗口，彻底消灭未渲染白块；兜底 3.5s
+                let hud_can_show = hud_ready.get() || started_at.elapsed() >= Duration::from_millis(3500);
+                let visible = hud_can_show && !(user_hidden || auto_hidden);
                 if visible != last_visible {
-                    window.set_visible(visible);
+                    platform::set_window_visible(&window, visible);
                     last_visible = visible;
+                }
+                if let Some(pw) = &pet_window {
+                    let pet_can_show = pet_ready.get() || started_at.elapsed() >= Duration::from_millis(3500);
+                    let p_vis = pet_can_show && cfg.pet_enabled && !pet_user_hidden && !auto_hidden;
+                    if p_vis != last_pet_visible {
+                        platform::set_window_visible(pw, p_vis);
+                        last_pet_visible = p_vis;
+                    }
+                }
+
+                // O(1) 读取后台线程采到的最新设置，绝不在 UI 线程同步阻塞 HTTP；拖动期间及过时快照一律丢弃，防止拖后回弹
+                if drag.is_none() {
+                    if let Ok(mut slot) = polled_settings.try_lock() {
+                        if let Some((fetched_at, next)) = slot.take() {
+                            let stale = last_local_save.map(|t| fetched_at < t).unwrap_or(false);
+                            if !stale {
+                                if !next.enabled {
+                                    *control_flow = ControlFlow::Exit;
+                                    return;
+                                }
+                                if next.always_on_top != cfg.always_on_top {
+                                    platform::set_window_topmost(&window, next.always_on_top);
+                                    if let Some(pw) = &pet_window {
+                                        platform::set_window_topmost(pw, next.always_on_top);
+                                    }
+                                }
+                                let pet_pos_changed = next.pet_x != cfg.pet_x || next.pet_y != cfg.pet_y;
+                                let prev_eff = cfg.effective_mode().to_string();
+                                let next_eff = next.effective_mode().to_string();
+                                let eff_mode_changed = prev_eff != next_eff;
+                                let changed = eff_mode_changed
+                                    || next.hud_mode != cfg.hud_mode
+                                    || next.position != cfg.position
+                                    || next.notch != cfg.notch
+                                    || next.auto_shape != cfg.auto_shape
+                                    || next.width != cfg.width
+                                    || next.height != cfg.height
+                                    || next.screen != cfg.screen
+                                    || next.x != cfg.x
+                                    || next.y != cfg.y;
+                                if changed {
+                                    cfg = next;
+                                    *current_mode.borrow_mut() = next_eff.clone();
+                                    *current_position.borrow_mut() = cfg.position.clone();
+                                    if eff_mode_changed {
+                                        let (nw, nh) = cfg.initial_size_f();
+                                        dyn_width.set(nw);
+                                        height.set(nh);
+                                    }
+                                    apply_geometry(&window, &cfg, dyn_width.get(), height.get());
+                                } else {
+                                    cfg.always_on_top = next.always_on_top;
+                                    cfg.edge_snap = next.edge_snap;
+                                    cfg.edge_snap_threshold = next.edge_snap_threshold;
+                                    cfg.edge_auto_orient = next.edge_auto_orient;
+                                    cfg.snap_left = next.snap_left;
+                                    cfg.snap_right = next.snap_right;
+                                    cfg.snap_top = next.snap_top;
+                                    cfg.snap_bottom = next.snap_bottom;
+                                    cfg.pet_enabled = next.pet_enabled;
+                                    cfg.pet_x = next.pet_x;
+                                    cfg.pet_y = next.pet_y;
+                                }
+                                if pet_pos_changed {
+                                    if let Some(pw) = &pet_window {
+                                        let (pw_w, pw_h) = pet_size.get();
+                                        apply_pet_geometry(pw, &window, &cfg, pw_w, pw_h);
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+
+                // 拖动落点观测放在主循环 tick（~150ms），松手后 220ms 即可完成四边磁吸与横竖形态切换
+                if drag.is_none() {
+                    if let Some(at) = drag_request.take() {
+                        drag = Some(DragWatch::started_at(at));
+                    }
+                }
+                if let Some(d) = drag.as_mut() {
+                    if let Some(placed) = d.observe(&window, &cfg) {
+                        last_local_save = Some(Instant::now());
+                        if let Ok(mut slot) = polled_settings.try_lock() {
+                            *slot = None;
+                        }
+                        let mode_changed = placed.snap.hud_mode != cfg.hud_mode;
+                        cfg.position = placed.snap.position.clone();
+                        cfg.hud_mode = placed.snap.hud_mode.clone();
+                        cfg.notch = placed.snap.notch;
+                        cfg.screen = placed.screen.clone();
+                        cfg.x = placed.snap.x.round() as i32;
+                        cfg.y = placed.snap.y.round() as i32;
+                        cfg.width = (placed.snap.w.round() as i32).clamp(240, 900);
+                        cfg.height = (placed.snap.h.round() as i32).clamp(120, 900);
+                        *current_mode.borrow_mut() = cfg.effective_mode().to_string();
+                        *current_position.borrow_mut() = cfg.position.clone();
+                        if placed.snap.snapped || mode_changed {
+                            let patch = serde_json::json!({
+                                "hudMode": placed.snap.hud_mode,
+                                "position": placed.snap.position,
+                                "notch": placed.snap.notch,
+                            });
+                            let _ = webview.evaluate_script(&format!(
+                                "window.__magpieApplySnap&&window.__magpieApplySnap({patch});"
+                            ));
+                            dyn_width.set(placed.snap.w);
+                            height.set(placed.snap.h);
+                            platform::set_window_bounds(
+                                &window,
+                                placed.snap.x,
+                                placed.snap.y,
+                                placed.snap.w,
+                                placed.snap.h,
+                            );
+                        }
+                        let sc = placed.screen.clone();
+                        let sn = placed.snap.clone();
+                        std::thread::spawn(move || {
+                            if !settings::save_snapped_placement(port, &sc, &sn) {
+                                eprintln!("拖动落点没能写回设置（服务没响应？）");
+                            }
+                        });
+                        drag = None;
+                    }
+                }
+
+                if let Some(pw) = &pet_window {
+                    if pet_drag.is_none() {
+                        if let Some(at) = pet_drag_request.take() {
+                            pet_drag = Some(PetDragWatch::started_at(at));
+                        }
+                    }
+                    if let Some(pd) = pet_drag.as_mut() {
+                        if let Some((px, py)) = pd.observe(pw, port) {
+                            cfg.pet_x = px.round() as i32;
+                            cfg.pet_y = py.round() as i32;
+                            pet_drag = None;
+                        }
+                    }
                 }
 
                 if last_poll.elapsed() >= POLL {
                     last_poll = Instant::now();
 
-                    // 全屏/演示时自动收起，退出后自动回来——不打断用户在看的电影或演示
+                    // 全屏/演示时自动收起，退出后自动回来
                     auto_hidden = platform::fullscreen_app_active();
-
-                    // 拖动落点：坐标稳定 DRAG_SETTLE 之后写回设置
-                    if drag.is_none() {
-                        if let Some(at) = drag_request.take() {
-                            drag = Some(DragWatch::started_at(at));
-                        }
-                    }
-                    if let Some(d) = drag.as_mut() {
-                        if let Some(placed) = d.observe(&window, port) {
-                            cfg.position = "custom".into();
-                            cfg.screen = placed.screen.clone();
-                            cfg.x = placed.x.round() as i32;
-                            cfg.y = placed.y.round() as i32;
-                            cfg.width = placed.w.round() as i32;
-                            cfg.height = placed.h.round() as i32;
-                            drag = None;
-                        }
-                    }
-
-                    let next = settings::fetch(port);
-                    if !next.enabled {
-                        *control_flow = ControlFlow::Exit;
-                        return;
-                    }
-                    if next.always_on_top != cfg.always_on_top {
-                        window.set_always_on_top(next.always_on_top);
-                    }
-                    let mode_changed = next.hud_mode != cfg.hud_mode;
-                    let changed = mode_changed
-                        || next.position != cfg.position
-                        || next.notch != cfg.notch
-                        || next.auto_shape != cfg.auto_shape
-                        || next.width != cfg.width
-                        || next.height != cfg.height
-                        || next.screen != cfg.screen
-                        || next.x != cfg.x
-                        || next.y != cfg.y;
-                    if changed {
-                        cfg = next;
-                        let target_w = if mode_changed || cfg.auto_shape {
-                            let (nw, _) = cfg.size_f();
-                            dyn_width.set(nw);
-                            nw
-                        } else {
-                            dyn_width.get()
-                        };
-                        apply_geometry(&window, &cfg, target_w, height.get());
-                    } else {
-                        cfg.always_on_top = next.always_on_top;
-                    }
                 }
             }
             _ => {}
@@ -298,14 +590,20 @@ fn build_webview(
     window: &Rc<Window>,
     dyn_width: &Rc<Cell<f64>>,
     height: &Rc<Cell<f64>>,
+    current_mode: &Rc<RefCell<String>>,
+    current_position: &Rc<RefCell<String>>,
     url: &str,
     port: u16,
     started: &Rc<Cell<Option<Instant>>>,
+    ready: &Rc<Cell<bool>>,
 ) -> Result<wry::WebView, wry::Error> {
     let win = Rc::clone(window);
     let dw = Rc::clone(dyn_width);
     let h = Rc::clone(height);
+    let mode_ipc = Rc::clone(current_mode);
+    let pos_ipc = Rc::clone(current_position);
     let started_ipc = Rc::clone(started);
+    let ready_ipc = Rc::clone(ready);
     let builder = WebViewBuilder::new()
         .with_url(url)
         .with_transparent(true)
@@ -318,6 +616,9 @@ fn build_webview(
                 return;
             };
             match msg {
+                Ipc::Ready => {
+                    ready_ipc.set(true);
+                }
                 Ipc::Drag => {
                     // 系统模态拖动：拿到鼠标后自己接管移动，直到松手
                     if let Err(err) = win.drag_window() {
@@ -325,22 +626,77 @@ fn build_webview(
                     }
                     started_ipc.set(Some(Instant::now()));
                 }
-                Ipc::Resize { w, h: want_h } => {
-                    h.set(want_h);
-                    let width = match w {
-                        Some(want_w) => {
-                            dw.set(want_w);
-                            want_w
+                Ipc::Resize { w, h: want_h, mode: ipc_mode, position: ipc_pos } => {
+                    if let Some(m) = ipc_mode {
+                        if matches!(m.as_str(), "bar" | "notch" | "orb" | "dock") {
+                            *mode_ipc.borrow_mut() = m;
                         }
-                        None => logical_width(&win),
+                    }
+                    if let Some(p) = ipc_pos {
+                        if !p.is_empty() {
+                            *pos_ipc.borrow_mut() = p;
+                        }
+                    }
+                    let old_w = logical_width(&win);
+                    let raw_w = w.unwrap_or(old_w);
+                    let (mon, work) = mon_work_for_window(&win);
+                    let mode_str = mode_ipc.borrow().clone();
+                    let pos_str = pos_ipc.borrow().clone();
+                    let (width, want_h) = settings::clamp_size_for_work(work, raw_w, want_h, &mode_str);
+                    h.set(want_h);
+                    if w.is_some() {
+                        dw.set(width);
+                    }
+                    let (nx, ny) = if let Ok(pos) = win.outer_position() {
+                        let scale = win.scale_factor();
+                        let cur_x = pos.x as f64 / scale;
+                        let cur_y = pos.y as f64 / scale;
+                        let raw_nx = match pos_str.as_str() {
+                            "left" | "top-left" | "bottom-left" => work.x + settings::MARGIN,
+                            "right" | "top-right" | "bottom-right" => work.right() - width - settings::MARGIN,
+                            "top-center" | "bottom-center" => work.x + (work.w - width) / 2.0,
+                            _ => {
+                                if (width - old_w).abs() > 2.0 {
+                                    cur_x - (width - old_w) / 2.0
+                                } else {
+                                    cur_x
+                                }
+                            }
+                        };
+                        let nx = if width + 2.0 * settings::MARGIN <= work.w {
+                            raw_nx.clamp(work.x + settings::MARGIN, work.right() - width - settings::MARGIN)
+                        } else {
+                            work.x
+                        };
+                        let ny = if mode_str == "notch" {
+                            mon.y
+                        } else if pos_str.starts_with("bottom") {
+                            work.bottom() - want_h - settings::MARGIN
+                        } else if pos_str.starts_with("top") {
+                            work.y + settings::MARGIN
+                        } else if want_h + 2.0 * settings::MARGIN <= work.h {
+                            cur_y.clamp(work.y + settings::MARGIN, work.bottom() - want_h - settings::MARGIN)
+                        } else {
+                            work.y
+                        };
+                        (nx, ny)
+                    } else {
+                        let nx = if width + 2.0 * settings::MARGIN <= work.w {
+                            work.x + (work.w - width) / 2.0
+                        } else {
+                            work.x
+                        };
+                        (nx, work.y + settings::MARGIN)
                     };
-                    win.set_inner_size(LogicalSize::new(width, want_h));
+                    platform::set_window_bounds(&win, nx, ny, width, want_h);
                 }
                 Ipc::Open(target) => open_url::open(&target),
                 Ipc::OpenSession(id) => open_url::session(port, &id),
                 Ipc::OpenPanel => open_url::panel(port),
+                Ipc::Notify { title, body } => spawn_native_notify(port, title, body),
                 Ipc::Hide => hide(&win),
                 Ipc::Log(text) => eprintln!("HUD 页面：{text}"),
+                Ipc::DragPet | Ipc::ResizePet { .. } => {}
                 Ipc::Unknown(other) => eprintln!("未知 IPC 指令：{other:?}"),
             }
         });
@@ -357,16 +713,105 @@ fn build_webview(
     }
 }
 
+/// 装上互动桌宠「小鹊」独立窗口 WebView，支持底部锚定缩放与自由拖拽。
+fn build_pet_webview(
+    window: &Rc<Window>,
+    pet_size: &Rc<Cell<(f64, f64)>>,
+    url: &str,
+    port: u16,
+    started: &Rc<Cell<Option<Instant>>>,
+    ready: &Rc<Cell<bool>>,
+) -> Result<wry::WebView, wry::Error> {
+    let win = Rc::clone(window);
+    let ps = Rc::clone(pet_size);
+    let started_ipc = Rc::clone(started);
+    let ready_ipc = Rc::clone(ready);
+    let builder = WebViewBuilder::new()
+        .with_url(url)
+        .with_transparent(true)
+        .with_background_color((0, 0, 0, 0))
+        .with_devtools(false)
+        .with_ipc_handler(move |req: wry::http::Request<String>| {
+            let Some(msg) = parse_ipc(req.body(), port) else {
+                return;
+            };
+            match msg {
+                Ipc::Ready => {
+                    ready_ipc.set(true);
+                }
+                Ipc::DragPet | Ipc::Drag => {
+                    let _ = win.drag_window();
+                    started_ipc.set(Some(Instant::now()));
+                }
+                Ipc::ResizePet { w, h } => {
+                    let (old_w, old_h) = ps.get();
+                    if (old_w - w).abs() < 1.5 && (old_h - h).abs() < 1.5 {
+                        return;
+                    }
+                    // 底部中心锚定：气泡弹出时向上扩展并按工作区夹紧，防止在屏幕边缘裁切
+                    if let Ok(pos) = win.outer_position() {
+                        let scale = win.scale_factor();
+                        let work = work_rect_for_window(&win);
+                        let lx = pos.x as f64 / scale;
+                        let ly = pos.y as f64 / scale;
+                        let raw_nx = lx - (w - old_w) / 2.0;
+                        let raw_ny = ly - (h - old_h);
+                        let nx = raw_nx.clamp(work.x + 6.0, (work.right() - w - 6.0).max(work.x + 6.0));
+                        let ny = raw_ny.clamp(work.y + 6.0, (work.bottom() - h - 6.0).max(work.y + 6.0));
+                        win.set_outer_position(LogicalPosition::new(nx, ny));
+                    }
+                    ps.set((w, h));
+                    win.set_inner_size(LogicalSize::new(w, h));
+                }
+                Ipc::Open(target) => open_url::open(&target),
+                Ipc::OpenSession(id) => open_url::session(port, &id),
+                Ipc::OpenPanel => open_url::panel(port),
+                Ipc::Notify { title, body } => spawn_native_notify(port, title, body),
+                Ipc::Hide => hide(&win),
+                Ipc::Log(text) => eprintln!("桌宠页面：{text}"),
+                _ => {}
+            }
+        });
+    #[cfg(target_os = "linux")]
+    {
+        use tao::platform::unix::WindowExtUnix;
+        use wry::WebViewBuilderExtUnix;
+        let vbox = window.default_vbox().ok_or_else(|| wry::Error::InitScriptError)?;
+        builder.build_gtk(vbox)
+    }
+    #[cfg(not(target_os = "linux"))]
+    {
+        builder.build(&**window)
+    }
+}
+
+/// 异步把通知派发给本地服务原生 Toast 路由，绝不阻塞事件循环。
+fn spawn_native_notify(port: u16, title: String, body: String) {
+    std::thread::spawn(move || {
+        let payload = serde_json::json!({ "title": title, "body": body }).to_string();
+        let _ = http::post(port, "/api/notify/test", &payload);
+    });
+}
+
 /// 页面发来的一条 IPC 指令（已校验过来源与范围）。
 #[derive(Debug, PartialEq)]
 enum Ipc {
+    Ready,
     Drag,
-    Resize { w: Option<f64>, h: f64 },
+    DragPet,
+    Resize {
+        w: Option<f64>,
+        h: f64,
+        mode: Option<String>,
+        position: Option<String>,
+    },
+    ResizePet { w: f64, h: f64 },
     Open(String),
     /// 点会话行：打开完整面板并定位到这条会话（id 由 Rust 侧编码，页面不用管转义）
     OpenSession(String),
     /// 请求打开的地址不在白名单里：退回打开完整面板（不能什么都不做，人会以为按钮坏了）
     OpenPanel,
+    Notify { title: String, body: String },
     Hide,
     /// 页面自己报的错（fetch 失败、脚本异常）：没有它，窗口里只剩一排「—」，
     /// 分不清是服务没起来还是页面脚本挂了
@@ -379,7 +824,9 @@ fn parse_ipc(body: &str, port: u16) -> Option<Ipc> {
     let msg: serde_json::Value = serde_json::from_str(body).ok()?;
     let cmd = msg.get("cmd").and_then(|c| c.as_str());
     Some(match cmd {
+        Some("ready") => Ipc::Ready,
         Some("drag") => Ipc::Drag,
+        Some("drag_pet") => Ipc::DragPet,
         Some("resize") => {
             let want_h = msg
                 .get("h")
@@ -390,8 +837,25 @@ fn parse_ipc(body: &str, port: u16) -> Option<Ipc> {
                 .get("w")
                 .and_then(|x| x.as_f64())
                 .map(|x| x.clamp(MIN_W, MAX_W));
-            Ipc::Resize { w: want_w, h: want_h }
+            let mode = msg
+                .get("mode")
+                .and_then(|x| x.as_str())
+                .map(|s| s.to_string());
+            let position = msg
+                .get("position")
+                .and_then(|x| x.as_str())
+                .map(|s| s.to_string());
+            Ipc::Resize { w: want_w, h: want_h, mode, position }
         }
+        Some("resize_pet") => {
+            let want_w = msg.get("w").and_then(|x| x.as_f64()).unwrap_or(124.0).clamp(96.0, 460.0);
+            let want_h = msg.get("h").and_then(|x| x.as_f64()).unwrap_or(132.0).clamp(96.0, 560.0);
+            Ipc::ResizePet { w: want_w, h: want_h }
+        }
+        Some("notify") => Ipc::Notify {
+            title: msg.get("title").and_then(|x| x.as_str()).unwrap_or("鹊楼 Magpie HUD").to_string(),
+            body: msg.get("body").and_then(|x| x.as_str()).unwrap_or("").to_string(),
+        },
         Some("open") if msg.get("id").and_then(|x| x.as_str()).is_some() => {
             Ipc::OpenSession(msg.get("id").and_then(|x| x.as_str()).unwrap_or("").to_string())
         }
@@ -434,10 +898,7 @@ struct DragWatch {
 
 struct Placed {
     screen: String,
-    x: f64,
-    y: f64,
-    w: f64,
-    h: f64,
+    snap: settings::SnapOutcome,
 }
 
 impl DragWatch {
@@ -447,8 +908,67 @@ impl DragWatch {
         Self { started, last: None, changed_at: started }
     }
 
-    /// 还在动就返回 None；停住并已写回设置就返回落点。
-    fn observe(&mut self, window: &Window, port: u16) -> Option<Placed> {
+    /// 还在按住或移动就返回 None；一旦检测到松手（或停稳）立刻执行四边磁吸并交由上层即时同步/异步落盘。
+    fn observe(&mut self, window: &Window, cfg: &settings::Settings) -> Option<Placed> {
+        let Ok(pos) = window.outer_position() else {
+            return None;
+        };
+        let now = Instant::now();
+        let cur = (pos.x, pos.y);
+        if self.last != Some(cur) {
+            self.last = Some(cur);
+            self.changed_at = now;
+        }
+        match platform::left_mouse_down() {
+            Some(true) => {
+                self.changed_at = now;
+                return None;
+            }
+            Some(false) => {
+                if now.duration_since(self.started) < DRAG_SETTLE_RELEASE {
+                    return None;
+                }
+            }
+            None => {
+                if now.duration_since(self.changed_at) < DRAG_SETTLE
+                    || now.duration_since(self.started) < DRAG_SETTLE
+                {
+                    return None;
+                }
+            }
+        }
+        let scale = window.scale_factor();
+        let size = window.inner_size();
+        let lx = pos.x as f64 / scale;
+        let ly = pos.y as f64 / scale;
+        let lw = size.width as f64 / scale;
+        let lh = size.height as f64 / scale;
+        let screen = window.current_monitor().map(|m| monitor_id(&m)).unwrap_or_default();
+        let (mon, work) = mon_work_for_window(window);
+        let snap = settings::snap_after_drag(mon, work, lx, ly, lw, lh, cfg);
+        Some(Placed { screen, snap })
+    }
+}
+
+/// 把设置换算成窗口尺寸与位置并应用。
+///
+/// 单位注意：tao 的 monitor.position()/size() 是**物理像素**，而窗口坐标/尺寸走
+/// **逻辑像素**。高 DPI 下两者差 1.25/1.5 倍——直接拿物理当逻辑用，125% 缩放时窗口
+/// 会算到屏幕右边外面去。所以先把显示器矩形按 scale_factor 折成逻辑，再交给
+/// settings::place 求位置。
+///
+/// 高度用页面报上来的值（height），不吃设置里的 height：窗口高度应当等于内容高度。
+struct PetDragWatch {
+    started: Instant,
+    last: Option<(i32, i32)>,
+    changed_at: Instant,
+}
+
+impl PetDragWatch {
+    fn started_at(started: Instant) -> Self {
+        Self { started, last: None, changed_at: started }
+    }
+    fn observe(&mut self, window: &Window, port: u16) -> Option<(f64, f64)> {
         let Ok(pos) = window.outer_position() else {
             return None;
         };
@@ -465,37 +985,105 @@ impl DragWatch {
             return None;
         }
         let scale = window.scale_factor();
-        let size = window.inner_size();
-        let placed = Placed {
-            screen: window.current_monitor().map(|m| monitor_id(&m)).unwrap_or_default(),
-            x: pos.x as f64 / scale,
-            y: pos.y as f64 / scale,
-            w: size.width as f64 / scale,
-            h: size.height as f64 / scale,
-        };
-        if !settings::save_placement(port, &placed.screen, placed.x, placed.y, placed.w, placed.h) {
-            eprintln!("拖动落点没能写回设置（服务没响应？）");
-        }
-        Some(placed)
+        let lx = pos.x as f64 / scale;
+        let ly = pos.y as f64 / scale;
+        let _ = settings::save_pet_placement(port, lx, ly);
+        Some((lx, ly))
     }
 }
 
-/// 把设置换算成窗口尺寸与位置并应用。
-///
-/// 单位注意：tao 的 monitor.position()/size() 是**物理像素**，而窗口坐标/尺寸走
-/// **逻辑像素**。高 DPI 下两者差 1.25/1.5 倍——直接拿物理当逻辑用，125% 缩放时窗口
-/// 会算到屏幕右边外面去。所以先把显示器矩形按 scale_factor 折成逻辑，再交给
-/// settings::place 求位置。
-///
-/// 高度用页面报上来的值（height），不吃设置里的 height：窗口高度应当等于内容高度。
+/// 桌宠初始/配置定位：未自定义坐标时自动停靠在目标显示器工作区右下角。
+fn apply_pet_geometry(
+    pet_window: &Window,
+    hud_window: &Window,
+    cfg: &settings::Settings,
+    w: f64,
+    h: f64,
+) {
+    let picked = if cfg.screen.is_empty() {
+        None
+    } else {
+        hud_window.available_monitors().find(|m| monitor_id(m) == cfg.screen)
+    };
+    let handle = picked
+        .or_else(|| hud_window.primary_monitor())
+        .or_else(|| hud_window.current_monitor());
+    let work = match handle.as_ref() {
+        Some(m) => {
+            let scale = m.scale_factor();
+            let pos = m.position();
+            let siz = m.size();
+            let (wx, wy, ww, wh) =
+                platform::work_area(m).unwrap_or((pos.x, pos.y, siz.width, siz.height));
+            settings::Rect {
+                x: wx as f64 / scale,
+                y: wy as f64 / scale,
+                w: ww as f64 / scale,
+                h: wh as f64 / scale,
+            }
+        }
+        None => settings::Rect { x: 0.0, y: 0.0, w: 1920.0, h: 1040.0 },
+    };
+    let (x, y) = if cfg.pet_x >= 0 && cfg.pet_y >= 0 {
+        (
+            (cfg.pet_x as f64).clamp(work.x + 6.0, (work.right() - w - 6.0).max(work.x)),
+            (cfg.pet_y as f64).clamp(work.y + 6.0, (work.bottom() - h - 6.0).max(work.y)),
+        )
+    } else {
+        (
+            (work.right() - w - 24.0).max(work.x + 8.0),
+            (work.bottom() - h - 18.0).max(work.y + 8.0),
+        )
+    };
+    pet_window.set_inner_size(LogicalSize::new(w, h));
+    pet_window.set_outer_position(LogicalPosition::new(x, y));
+}
+
+fn mon_work_for_window(window: &Window) -> (settings::Rect, settings::Rect) {
+    let handle = window
+        .current_monitor()
+        .or_else(|| window.primary_monitor());
+    match handle.as_ref() {
+        Some(m) => {
+            let scale = m.scale_factor();
+            let pos = m.position();
+            let siz = m.size();
+            let mon = settings::Rect {
+                x: pos.x as f64 / scale,
+                y: pos.y as f64 / scale,
+                w: siz.width as f64 / scale,
+                h: siz.height as f64 / scale,
+            };
+            let (wx, wy, ww, wh) =
+                platform::work_area(m).unwrap_or((pos.x, pos.y, siz.width, siz.height));
+            let work = settings::Rect {
+                x: wx as f64 / scale,
+                y: wy as f64 / scale,
+                w: ww as f64 / scale,
+                h: wh as f64 / scale,
+            };
+            (mon, work)
+        }
+        None => {
+            let full = settings::Rect { x: 0.0, y: 0.0, w: 1920.0, h: 1080.0 };
+            (full, full)
+        }
+    }
+}
+
+fn work_rect_for_window(window: &Window) -> settings::Rect {
+    mon_work_for_window(window).1
+}
+
 fn apply_geometry(window: &Window, cfg: &settings::Settings, dyn_width: f64, height: f64) {
+    let eff_mode = cfg.effective_mode();
     let (cfg_w, _) = cfg.size_f();
-    let w = if cfg.hud_mode == "orb" || cfg.hud_mode == "dock" {
+    let raw_w = if eff_mode == "orb" || eff_mode == "dock" || eff_mode == "notch" || eff_mode == "bar" {
         dyn_width.clamp(MIN_W, MAX_W)
     } else {
         cfg_w.clamp(MIN_W, MAX_W)
     };
-    let h = height.clamp(MIN_H, MAX_H);
+    let raw_h = height.clamp(MIN_H, MAX_H);
     let picked = if cfg.screen.is_empty() {
         None
     } else {
@@ -531,19 +1119,13 @@ fn apply_geometry(window: &Window, cfg: &settings::Settings, dyn_width: f64, hei
             settings::Rect { x: 0.0, y: 0.0, w: 1920.0, h: 1080.0 },
         ),
     };
-    let mut probe = cfg.clone();
-    probe.height = h.round() as i32;
-    probe.width = w.round() as i32;
-    if !probe.auto_shape {
-        probe.width = w.round() as i32;
-    }
-    let (x, y) = probe.place(mon, work);
-    window.set_inner_size(LogicalSize::new(w, h));
-    window.set_outer_position(LogicalPosition::new(x, y));
+    let (w, h) = settings::clamp_size_for_work(work, raw_w, raw_h, eff_mode);
+    let (x, y) = cfg.place_with_size(mon, work, w, h);
+    platform::set_window_bounds(window, x, y, w, h);
 }
 
 fn hide(window: &Window) {
-    window.set_visible(false);
+    platform::set_window_visible(window, false);
 }
 
 /// 显示器标识：优先用系统名，退化为尺寸+位置（保证同一块屏每次都算出同一个 id）
@@ -583,29 +1165,59 @@ mod ipc_tests {
     }
 
     #[test]
-    fn parses_drag_and_hide() {
+    fn parses_ready_drag_and_hide() {
+        assert_eq!(at(3477, r#"{"cmd":"ready"}"#), Ipc::Ready);
         assert_eq!(at(3477, r#"{"cmd":"drag"}"#), Ipc::Drag);
         assert_eq!(at(3477, r#"{"cmd":"hide"}"#), Ipc::Hide);
     }
 
     #[test]
     fn resize_uses_page_height() {
-        assert_eq!(at(3477, r#"{"cmd":"resize","h":312.4}"#), Ipc::Resize { w: None, h: 312.4 });
-        assert_eq!(at(3477, r#"{"cmd":"resize","w":114,"h":114}"#), Ipc::Resize { w: Some(114.0), h: 114.0 });
+        assert_eq!(
+            at(3477, r#"{"cmd":"resize","h":312.4}"#),
+            Ipc::Resize { w: None, h: 312.4, mode: None, position: None }
+        );
+        assert_eq!(
+            at(3477, r#"{"cmd":"resize","w":114,"h":114,"mode":"dock","position":"left"}"#),
+            Ipc::Resize {
+                w: Some(114.0),
+                h: 114.0,
+                mode: Some("dock".into()),
+                position: Some("left".into()),
+            }
+        );
     }
 
     #[test]
     fn resize_clamps_both_ends() {
-        assert_eq!(at(3477, r#"{"cmd":"resize","h":10}"#), Ipc::Resize { w: None, h: MIN_H });
-        assert_eq!(at(3477, r#"{"cmd":"resize","h":9000}"#), Ipc::Resize { w: None, h: MAX_H });
-        assert_eq!(at(3477, r#"{"cmd":"resize","w":10,"h":100}"#), Ipc::Resize { w: Some(super::MIN_W), h: 100.0 });
-        assert_eq!(at(3477, r#"{"cmd":"resize","w":9999,"h":100}"#), Ipc::Resize { w: Some(super::MAX_W), h: 100.0 });
+        assert_eq!(
+            at(3477, r#"{"cmd":"resize","h":10}"#),
+            Ipc::Resize { w: None, h: MIN_H, mode: None, position: None }
+        );
+        assert_eq!(
+            at(3477, r#"{"cmd":"resize","h":9000}"#),
+            Ipc::Resize { w: None, h: MAX_H, mode: None, position: None }
+        );
+        assert_eq!(
+            at(3477, r#"{"cmd":"resize","w":10,"h":100}"#),
+            Ipc::Resize { w: Some(super::MIN_W), h: 100.0, mode: None, position: None }
+        );
+        assert_eq!(
+            at(3477, r#"{"cmd":"resize","w":9999,"h":100}"#),
+            Ipc::Resize { w: Some(super::MAX_W), h: 100.0, mode: None, position: None }
+        );
     }
 
     #[test]
     fn resize_falls_back_to_bar_height() {
-        assert_eq!(at(3477, r#"{"cmd":"resize"}"#), Ipc::Resize { w: None, h: BAR_H });
-        assert_eq!(at(3477, r#"{"cmd":"resize","h":"tall"}"#), Ipc::Resize { w: None, h: BAR_H });
+        assert_eq!(
+            at(3477, r#"{"cmd":"resize"}"#),
+            Ipc::Resize { w: None, h: BAR_H, mode: None, position: None }
+        );
+        assert_eq!(
+            at(3477, r#"{"cmd":"resize","h":"tall"}"#),
+            Ipc::Resize { w: None, h: BAR_H, mode: None, position: None }
+        );
     }
 
     #[test]
@@ -653,5 +1265,18 @@ mod ipc_tests {
     fn non_json_is_none() {
         assert!(parse_ipc("not json", 3477).is_none());
         assert!(parse_ipc("", 3477).is_none());
+    }
+
+    #[test]
+    fn parses_pet_and_notify_commands() {
+        assert_eq!(at(3477, r#"{"cmd":"drag_pet"}"#), Ipc::DragPet);
+        assert_eq!(
+            at(3477, r#"{"cmd":"resize_pet","w":240,"h":320}"#),
+            Ipc::ResizePet { w: 240.0, h: 320.0 }
+        );
+        assert_eq!(
+            at(3477, r#"{"cmd":"notify","title":"T","body":"B"}"#),
+            Ipc::Notify { title: "T".into(), body: "B".into() }
+        );
     }
 }

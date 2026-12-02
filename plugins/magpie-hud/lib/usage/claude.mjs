@@ -8,8 +8,8 @@
 // 账号与套餐来自 .claude.json 的 oauthAccount（CLAUDE_CONFIG_DIR 下，否则
 // ~/.claude.json）。只读：不写任何凭证、不改任何配置。
 import { spawn } from "node:child_process";
-import { readFileSync } from "node:fs";
-import { join } from "node:path";
+import { existsSync, readFileSync } from "node:fs";
+import { extname, join } from "node:path";
 import { homedir } from "node:os";
 
 const ENGINE_DEADLINE_MS = 30_000;
@@ -132,13 +132,26 @@ function windowsOf(limits) {
   return rows;
 }
 
+function resolveWinClaudeCmd(cmd) {
+  if (process.platform !== "win32" || process.env.MAGPIE_AGENTS_CLAUDE_CMD || process.env.MAGPIE_AGENTS_HOME || extname(cmd)) return cmd;
+  const appData = process.env.APPDATA || join(homedir(), "AppData", "Roaming");
+  for (const p of [join(appData, "npm", `${cmd}.cmd`), join(homedir(), ".local", "bin", `${cmd}.exe`)]) {
+    if (existsSync(p)) return p;
+  }
+  return cmd;
+}
+
 function runEngine() {
   return new Promise((resolve) => {
-    const [cmd, ...base] = claudeCommand();
+    const [rawCmd, ...base] = claudeCommand();
+    const cmd = resolveWinClaudeCmd(rawCmd);
     const args = [...base, "-p", "--input-format", "stream-json", "--output-format", "stream-json", "--verbose", "--settings", '{"disableAllHooks":true}'];
+    const useCmdShim = process.platform === "win32" && /\.(cmd|bat)$/i.test(cmd);
     let child;
     try {
-      child = spawn(cmd, args, { stdio: ["pipe", "pipe", "pipe"], env: { ...process.env, CLAUDE_CODE_ENTRYPOINT: "magpie-agents" } });
+      child = useCmdShim
+        ? spawn("cmd.exe", ["/d", "/s", "/c", cmd, ...args], { stdio: ["pipe", "pipe", "pipe"], windowsHide: true, env: { ...process.env, CLAUDE_CODE_ENTRYPOINT: "magpie-agents" } })
+        : spawn(cmd, args, { stdio: ["pipe", "pipe", "pipe"], windowsHide: true, env: { ...process.env, CLAUDE_CODE_ENTRYPOINT: "magpie-agents" } });
     } catch (error) {
       resolve({ error: "Claude Code engine could not start: " + error.message });
       return;

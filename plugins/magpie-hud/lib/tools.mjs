@@ -11,6 +11,7 @@ import { providerQuotas } from "./usage/provider-quotas.mjs";
 import { recommendQuotas } from "./usage/recommendations.mjs";
 import { readSettings, writeSettings, HUD_MODES, POSITIONS, POLARITIES, CURRENCIES } from "./settings.mjs";
 import { createMessaging } from "./messaging.mjs";
+import { getIntelSnapshot } from "./intel/index.mjs";
 
 const NO_ARGS = { type: "object", properties: {}, additionalProperties: false };
 
@@ -140,6 +141,93 @@ export const AGENTS_TOOLS = {
       const hasPatch = args && typeof args === "object" && Object.keys(args).length > 0;
       const next = hasPatch ? writeSettings(args) : readSettings();
       return JSON.stringify({ updated: hasPatch, settings: next }, null, 2);
+    },
+  },
+  get_reset_radar: {
+    description:
+      "Read multi-source cross-verified AI quota reset announcements and vendor status across Antigravity (AGY), Codex, Claude, and Grok Bot (AIHOT + Si Reset consensus comparison + official Statuspage health), strictly separated from personal account limits. Read-only.",
+    args: {
+      type: "object",
+      properties: {
+        provider: {
+          type: "string",
+          enum: ["all", "antigravity", "codex", "claude", "grok"],
+          description: "Filter by AI product provider (default all).",
+        },
+        refresh: { type: "boolean", description: "Bypass cache and probe all reset sources fresh." },
+      },
+      additionalProperties: false,
+    },
+    execute: async (args = {}) => {
+      const settings = readSettings();
+      const snap = await getIntelSnapshot({ settings, section: "resets", force: Boolean(args?.refresh) });
+      const prov = args?.provider && args.provider !== "all" ? args.provider : null;
+      const providers = (snap.resets?.providers ?? []).filter((p) => !prov || p.provider === prov);
+      return JSON.stringify({
+        at: snap.at,
+        enabled: snap.enabled,
+        offline: snap.offline,
+        pendingCount: snap.resets?.pendingCount ?? 0,
+        agreedCount: snap.resets?.agreedCount ?? 0,
+        providers,
+        providersHealth: (snap.providersHealth ?? []).filter((h) => ["aihot", "si-reset", "vendor-status"].includes(h.id)),
+      }, null, 2);
+    },
+  },
+  get_ai_briefing: {
+    description:
+      "Get curated AI news briefing from multiple resilient sources: AIHOT Top 10 hot topics & daily editorial report with automatic fallback to Hacker News AI stories and Hugging Face Daily Papers. Supports optional keyword filtering. Read-only.",
+    args: {
+      type: "object",
+      properties: {
+        section: {
+          type: "string",
+          enum: ["all", "hot", "daily", "hn", "hf"],
+          description: "Which briefing feed to focus on (default all).",
+        },
+        query: { type: "string", description: "Optional case-insensitive keyword filter across titles and summaries." },
+        refresh: { type: "boolean", description: "Bypass cache and fetch fresh intelligence feeds." },
+      },
+      additionalProperties: false,
+    },
+    execute: async (args = {}) => {
+      const settings = readSettings();
+      const snap = await getIntelSnapshot({ settings, section: "briefing", force: Boolean(args?.refresh) });
+      const b = snap.briefing ?? {};
+      const q = String(args?.query || "").trim().toLowerCase();
+      const match = (item) => !q || `${item.title || ""} ${item.summary || ""} ${item.sources || ""}`.toLowerCase().includes(q);
+      const sec = args?.section || "all";
+      return JSON.stringify({
+        at: snap.at,
+        enabled: snap.enabled,
+        fallbackActive: Boolean(b.fallbackActive),
+        hotTopics: sec === "all" || sec === "hot" ? (b.hotTopics ?? []).filter(match) : undefined,
+        daily: sec === "all" || sec === "daily" ? b.daily : undefined,
+        hn: sec === "all" || sec === "hn" ? (b.hn ?? []).filter(match) : undefined,
+        hf: sec === "all" || sec === "hf" ? (b.hf ?? []).filter(match) : undefined,
+        providersHealth: (snap.providersHealth ?? []).filter((h) => ["aihot", "hn", "hf"].includes(h.id)),
+      }, null, 2);
+    },
+  },
+  get_free_token_deals: {
+    description:
+      "Discover currently available free LLM compute and quota deals: live OpenRouter :free models with context lengths, AIHOT recent free quota / reset-card promotions, and local configured Magpie provider balances. Read-only.",
+    args: {
+      type: "object",
+      properties: {
+        refresh: { type: "boolean", description: "Bypass cache and re-scan OpenRouter and deal feeds." },
+      },
+      additionalProperties: false,
+    },
+    execute: async (args = {}) => {
+      const settings = readSettings();
+      const snap = await getIntelSnapshot({ settings, section: "deals", force: Boolean(args?.refresh) });
+      return JSON.stringify({
+        at: snap.at,
+        enabled: snap.enabled,
+        ...(snap.deals ?? { freeCount: 0, freeModels: [], communityDeals: [], localChannels: [] }),
+        providersHealth: (snap.providersHealth ?? []).filter((h) => ["openrouter", "aihot"].includes(h.id)),
+      }, null, 2);
     },
   },
 };

@@ -28,7 +28,8 @@ const HEAD_BYTES = 512 * 1024;
 const HEAD_LINES = 400;
 // 「等你回答」要看转录尾部，必须整份解压：只对压缩后小于这个体积的转录做
 
-const MAX_SESSIONS = 50;
+const MAX_SESSIONS = 80;
+const PER_CLIENT_GUARANTEE = 4;
 const TITLE_SCAN_LINES = 80;
 const TITLE_CHARS = 80;
 
@@ -45,7 +46,9 @@ const TITLE_CHARS = 80;
 // v4：codex 行把事件真值（truth）也放进缓存行（sessions.mjs 的 codexSessions
 // 与 DSH 同款：meta 与 truth 同一次 compute 算出、同一份缓存），旧缓存的
 // codex 行没有 truth 字段，整体失效一次，否则升级后 codex 状态停在旧 mtime 值。
-const CACHE_VERSION = 4;
+// v5：修复 Codex 系统前置指令污染标题，并统一陈旧未收口会话（>20m）自动归位为 idle，消灭幽灵在跑。
+const CACHE_VERSION = 5;
+const STALE_WORKING_MS = 20 * 60_000;
 const CACHE_LIMIT = 5000;
 const cachePath = () => process.env.MAGPIE_HUD_SESSIONS_CACHE || join(homeDir(), ".magpie-hud", "sessions-cache.json");
 
@@ -284,11 +287,18 @@ function claudeSessions(now) {
 
 // Codex 转录行：{type:"session_meta", payload:{id, cwd}} 与
 // {type:"response_item", payload:{type:"message", role:"user", content:[{type:"input_text",text}]}}
+// 过滤 Codex 自动注入的 AGENTS.md / <environment_context> / <INSTRUCTIONS> 前置块，提取真实用户提问作标题。
+const CODEX_SYSTEM_PREAMBLE = /^\s*(?:#\s*AGENTS\.md\b|<environment_context>|<INSTRUCTIONS>|<user_instructions>|<permissions\s+instructions>|<collaboration_mode>|<skill>)/i;
+
 function codexUserText(j) {
   const p = j?.payload;
   if (j?.type !== "response_item" || p?.type !== "message" || p?.role !== "user") return "";
   for (const c of p?.content ?? []) {
-    if (c?.type === "input_text" && typeof c.text === "string") return c.text;
+    if (c?.type === "input_text" && typeof c.text === "string") {
+      const t = c.text.trim();
+      if (!t || CODEX_SYSTEM_PREAMBLE.test(t)) continue;
+      return t.replace(/\s+/g, " ");
+    }
   }
   return "";
 }
@@ -749,13 +759,77 @@ export async function listSessions() {
     ...extra,
   ];
   const { sessions: deduped, shellCount } = dedupeSessions(all);
+
+  // 统一陈旧在跑校准：超过 20 分钟无任何事件/文件写入且无待审批挂起的未收口会话，归位为 idle（避免几个月前中断的会话一直显示「工作中」）
+  for (const x of deduped) {
+    const s = x.session;
+    if (s.state === "running" && !s.pending) {
+      const lastEventMs = Math.max(
+        x.mtimeMs || 0,
+        s.recent?.lastWriteMs || 0,
+        s.truth?.lastEventAt ? (Number.isFinite(Number(s.truth.lastEventAt)) ? Number(s.truth.lastEventAt) : Date.parse(s.truth.lastEventAt) || 0) : 0,
+      );
+      if (lastEventMs > 0 && now - lastEventMs > STALE_WORKING_MS) {
+        s.state = "idle";
+        s.phase = "idle";
+        if (s.source) s.source.rule = `${s.client}:stale-turn`;
+        if (s.truth) {
+          s.truth.phase = "idle";
+          s.truth.rule = `${s.client}:stale-turn`;
+        }
+      }
+    }
+  }
+
   deduped.sort((a, b) => b.mtimeMs - a.mtimeMs);
-  const sessions = deduped.slice(0, MAX_SESSIONS).map((x) => ({ ...x.session, mtimeMs: x.mtimeMs }));
+
+  // 全量按客户端聚合统计：就算某客户端会话排在 80 名以后，HUD 与设置页也能准确看到每个 Engine 的全貌
+  const byClient = {};
+  for (const x of deduped) {
+    const cid = x.session.client || "unknown";
+    let entry = byClient[cid];
+    if (!entry) {
+      entry = { total: 0, running: 0, waiting: 0, latestMs: 0 };
+      byClient[cid] = entry;
+    }
+    entry.total++;
+    if (x.session.state === "running") entry.running++;
+    if (x.session.pending || x.session.phase === "waiting") entry.waiting++;
+    if (x.mtimeMs > entry.latestMs) entry.latestMs = Math.round(x.mtimeMs);
+  }
+
+  // 公平配额选取：先保证所有运行中/待办会话以及每个客户端至少 PER_CLIENT_GUARANTEE 条最新会话进列表，
+  // 杜绝单一客户端（如 Antigravity 38 条）挤掉 Codex/OpenCode/WorkBuddy/Qwen 等其他客户端。
+  const picked = [];
+  const pickedSet = new Set();
+  const perClientCount = new Map();
+  const take = (x) => {
+    if (pickedSet.has(x) || picked.length >= MAX_SESSIONS) return;
+    pickedSet.add(x);
+    picked.push(x);
+  };
+  for (const x of deduped) {
+    if (x.session.pending || x.session.state === "running") take(x);
+  }
+  for (const x of deduped) {
+    const cid = x.session.client || "unknown";
+    const n = perClientCount.get(cid) ?? 0;
+    if (n < PER_CLIENT_GUARANTEE) {
+      perClientCount.set(cid, n + 1);
+      take(x);
+    }
+  }
+  for (const x of deduped) {
+    if (picked.length >= MAX_SESSIONS) break;
+    take(x);
+  }
+  picked.sort((a, b) => b.mtimeMs - a.mtimeMs);
+  const sessions = picked.map((x) => ({ ...x.session, mtimeMs: x.mtimeMs }));
+
   return {
     sessions,
-    // 列表封顶 50 是为了工具输出别爆；总数和在跑数必须按全部算，
-    // 否则 HUD 会把「本机 171 个会话」说成「50 个会话」。
-    // 去重后的口径：total 不再数 fork 副本与壳会话（用户视角的「会话数」）。
+    byClient,
+    // 列表按公平配额封顶 80；总数和在跑数按全量算。
     total: deduped.length,
     running: deduped.filter((x) => x.session.state === "running").length,
     shellCount,

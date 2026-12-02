@@ -7,6 +7,7 @@ import assert from "node:assert/strict";
 import { mkdtempSync, mkdirSync, writeFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, dirname } from "node:path";
+import { createServer as createNetServer } from "node:net";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { pageServicePort, createPageService, startPageService, stopPageServices } from "../lib/pageservice.mjs";
 import { bridgeEngine } from "../lib/engine.mjs";
@@ -280,4 +281,25 @@ test("page service caches /api/state scans within TTL", async () => {
   await get(); await get(); await get();
   assert.equal(scans, 1, "TTL 内只扫一次");
   await svc.stop();
+});
+
+test("startPageService retries EADDRINUSE during host restart and binds once port is released", async () => {
+  const blocker = createNetServer();
+  await new Promise((resolve) => blocker.listen(0, "127.0.0.1", resolve));
+  const port = blocker.address().port;
+  setTimeout(() => { blocker.close(); }, 150);
+
+  const prev = process.env.MAGPIE_HUD_PAGE_PORT;
+  delete process.env.MAGPIE_HUD_PAGE_PORT;
+  try {
+    const svc = await startPageService({ port }, fakeEngine(), { maxAttempts: 12, retryDelayMs: 50 });
+    assert.ok(svc && !svc.error, svc?.error ?? "expected startPageService to recover after EADDRINUSE");
+    assert.equal(svc.port, port);
+    const res = await fetch(`http://127.0.0.1:${port}/api/settings`, { headers: { origin: "null" } });
+    assert.equal(res.status, 200);
+  } finally {
+    await stopPageServices();
+    try { blocker.close(); } catch { /* ignore */ }
+    if (prev != null) process.env.MAGPIE_HUD_PAGE_PORT = prev;
+  }
 });

@@ -28,11 +28,32 @@ import { burnRate } from "./usage/history.mjs";
 import { annotateProviders, arbitrateQuotas } from "./usage/arbitrate.mjs";
 import { recommendQuotas } from "./usage/recommendations.mjs";
 import { controlDesktop, desktopStatus, retryDesktop } from "./desktop.mjs";
-import { readSettings, writeSettings } from "./settings.mjs";
+import { readSettings, resetSettings, writeSettings } from "./settings.mjs";
 import { hostTheme } from "./theme.mjs";
 import { readNestHealth } from "./nest-health.mjs";
-import { activity, answerAsk, beat, channelRoot, channelStatus, liveSessions, pendingAsks, promptResult, promptSession } from "./channel.mjs";
+import { getCachedResetRadar, getIntelSnapshot, getIntelStory } from "./intel/index.mjs";
+import { activity, answerAsk, beat, channelRoot, channelStatus, createTestAsk, liveSessions, pendingAsks, promptResult, promptSession } from "./channel.mjs";
 import { install as installDsh, status as dshStatus, uninstall as uninstallDsh } from "./dsh-plugin.mjs";
+import { claudeHookStatus, installClaudeHooks, uninstallClaudeHooks } from "./claude-hooks.mjs";
+import {
+  autoConnectAll,
+  channelsOverview,
+  installOpenCodeObserver,
+  openCodeHookStatus,
+  syncInstalledHooks,
+  uninstallAllHooks,
+  uninstallOpenCodeObserver,
+} from "./channel-auto.mjs";
+import {
+  applyPluginUpdate,
+  checkForUpdates,
+  executeUninstall,
+  getLifecycleStatus,
+  planUninstall,
+  readPackageMeta,
+  setHostAutoUpdate,
+} from "./lifecycle.mjs";
+import { launchOrFocusAgent, sendNativeNotification } from "./launcher.mjs";
 import { existsSync, readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -63,6 +84,9 @@ const FILES = {
   "shared/api.mjs": "text/javascript; charset=utf-8",
   "shared/components.mjs": "text/javascript; charset=utf-8",
   "shared/notify.mjs": "text/javascript; charset=utf-8",
+  "shared/sound.mjs": "text/javascript; charset=utf-8",
+  "shared/notify-center.mjs": "text/javascript; charset=utf-8",
+  "shared/receipt3d.mjs": "text/javascript; charset=utf-8",
   "app/main.mjs": "text/javascript; charset=utf-8",
   "app/view-overview.mjs": "text/javascript; charset=utf-8",
   "app/view-sessions.mjs": "text/javascript; charset=utf-8",
@@ -70,10 +94,18 @@ const FILES = {
   "app/view-usage.mjs": "text/javascript; charset=utf-8",
   "app/view-messages.mjs": "text/javascript; charset=utf-8",
   "app/view-settings.mjs": "text/javascript; charset=utf-8",
+  "app/view-intel.mjs": "text/javascript; charset=utf-8",
   "hud/hud.mjs": "text/javascript; charset=utf-8",
+  "hud/adaptive.mjs": "text/javascript; charset=utf-8",
+  "hud/engine-bar.mjs": "text/javascript; charset=utf-8",
   "hud/mode-bar.mjs": "text/javascript; charset=utf-8",
+  "hud/mode-notch.mjs": "text/javascript; charset=utf-8",
   "hud/mode-orb.mjs": "text/javascript; charset=utf-8",
   "hud/mode-dock.mjs": "text/javascript; charset=utf-8",
+  "pet.html": "text/html; charset=utf-8",
+  "pet.css": "text/css; charset=utf-8",
+  "pet/pet.mjs": "text/javascript; charset=utf-8",
+  "pet/skins.mjs": "text/javascript; charset=utf-8",
 };
 
 // package.json 的 magpie.page.service：默认端口 + 可搬动的 option 名。
@@ -132,7 +164,7 @@ export function createPageService({ port = 0, engine = null, quotaCacheMs = QUOT
       `img-src 'self' data: ${origin(p)}`,
     ].join("; ");
 
-  // 会话快照一律后台刷新、请求只读快照：扫描绝不能压在请求路径上
+  // 会话与额度快照一律后台刷新、请求只读快照：扫描/CLI 查询绝不能压在请求路径上
   // （症状就是这么来的：85 秒的扫描 + HUD 8 秒超时 = 屏幕上「0 个会话」）。
   let sessionsInflight = null;
   const refreshSessions = () => {
@@ -157,6 +189,135 @@ export function createPageService({ port = 0, engine = null, quotaCacheMs = QUOT
     const timeout = new Promise((resolve) => setTimeout(() => resolve(null), STATE_WAIT_MS));
     await Promise.race([pending, timeout]);
     return sessionsCache ?? { at: 0, value: null };
+  };
+
+  let quotasInflight = null;
+  const refreshQuotas = () => {
+    if (!engine) return Promise.resolve(null);
+    if (quotasInflight) return quotasInflight;
+    quotasInflight = (async () => {
+      try {
+        const own = typeof engine.listQuotas === "function"
+          ? await engine.listQuotas().catch(() => ({ clients: [] }))
+          : { clients: [] };
+        const wide = typeof engine.providerQuotas === "function" ? engine.providerQuotas() : null;
+        const at = Date.now();
+        const arbitration = arbitrateQuotas({ clients: own?.clients, providers: wide?.providers, at });
+        quotaCache = {
+          at,
+          value: {
+            ...own,
+            providers: annotateProviders(wide?.providers ?? [], arbitration.windows),
+            providerTotals: wide?.totals ?? null,
+            providerAt: wide?.at ?? null,
+            limitNotices: wide?.limitNotices ?? [],
+            creditsDaily: wide?.creditsDaily ?? {},
+            balanceHistory: wide?.balanceHistory ?? null,
+            windows: arbitration.windows,
+            arbitration: { sources: arbitration.sources, conflicts: arbitration.conflicts },
+          },
+        };
+        return quotaCache.value;
+      } finally {
+        quotasInflight = null;
+      }
+    })();
+    return quotasInflight;
+  };
+  const quotasNow = async () => {
+    const fresh = quotaCache && Date.now() - quotaCache.at <= quotaCacheMs;
+    if (fresh) return quotaCache;
+    const pending = refreshQuotas().catch(() => null);
+    if (quotaCache) return quotaCache;
+    const timeout = new Promise((resolve) => setTimeout(() => resolve(null), 1800));
+    await Promise.race([pending, timeout]);
+    if (!quotaCache && typeof engine?.providerQuotas === "function") {
+      // 若首次冷启动 listQuotas CLI 超时，立刻回落 Magpie 本地 quotas.json + 缓存 Extras，绝不阻塞
+      const wide = engine.providerQuotas();
+      const at = Date.now();
+      const arbitration = arbitrateQuotas({ clients: [], providers: wide?.providers, at });
+      return {
+        at,
+        value: {
+          clients: [],
+          providers: annotateProviders(wide?.providers ?? [], arbitration.windows),
+          providerTotals: wide?.totals ?? null,
+          providerAt: wide?.at ?? null,
+          limitNotices: wide?.limitNotices ?? [],
+          creditsDaily: wide?.creditsDaily ?? {},
+          balanceHistory: wide?.balanceHistory ?? null,
+          windows: arbitration.windows,
+          arbitration: { sources: arbitration.sources, conflicts: arbitration.conflicts },
+        },
+      };
+    }
+    return quotaCache ?? { at: 0, value: { clients: [], providers: [], windows: [], limitNotices: [], creditsDaily: {} } };
+  };
+
+  // SSE 实时事件流客户端注册表（彻底消灭多窗频繁 HTTP 轮询卡顿）
+  const sseClients = new Set();
+  const broadcastEvent = (type, payload = {}) => {
+    if (!sseClients.size) return;
+    const msg = `event: ${type}\ndata: ${JSON.stringify({ at: Date.now(), ...payload })}\n\n`;
+    for (const client of sseClients) {
+      try { client.write(msg); } catch { sseClients.delete(client); }
+    }
+  };
+  let lastAskSig = "";
+  const channelWatcher = setInterval(() => {
+    if (!sseClients.size) return;
+    try {
+      const root = channelRoot();
+      const asks = pendingAsks(root);
+      const live = liveSessions(root);
+      const sig = asks.map((a) => `${a.id}:${a.answered ? 1 : 0}`).join(",") + "|" + live.map((s) => s.id).join(",");
+      if (sig !== lastAskSig) {
+        lastAskSig = sig;
+        broadcastEvent("channel", { asksCount: asks.filter((a) => !a.answered).length });
+      }
+    } catch { /* ignore */ }
+  }, 2000);
+  channelWatcher.unref?.();
+  const ssePingTimer = setInterval(() => {
+    if (!sseClients.size) return;
+    for (const client of sseClients) {
+      try { client.write(": ping\n\n"); } catch { sseClients.delete(client); }
+    }
+  }, 15_000);
+  ssePingTimer.unref?.();
+
+  let lifecycleInitTimer = null;
+  let lifecycleLoopTimer = null;
+  let lastNotifiedUpdateVer = "";
+  const stopLifecycleTimers = () => {
+    clearTimeout(lifecycleInitTimer);
+    clearInterval(lifecycleLoopTimer);
+    lifecycleInitTimer = null;
+    lifecycleLoopTimer = null;
+  };
+  const runLifecycleSweep = async () => {
+    try {
+      const cfg = readSettings();
+      if (cfg.updates?.autoCheck === false) return;
+      const upd = await checkForUpdates({ force: false, settings: cfg });
+      const ignored = cfg.updates?.ignoredVersion || "";
+      if (upd?.available && upd.latestVersion && upd.latestVersion !== ignored) {
+        if (lastNotifiedUpdateVer !== upd.latestVersion) {
+          lastNotifiedUpdateVer = upd.latestVersion;
+          broadcastEvent("lifecycle", { action: "update-available", version: upd.latestVersion });
+        }
+        if (cfg.updates?.mode === "auto") {
+          const boundPort = server.listening ? server.address().port : port;
+          const status = await getLifecycleStatus({ forceCheck: false, settings: cfg });
+          if (status?.install?.canAutoApply && status?.host?.cliPath) {
+            const res = await applyPluginUpdate({ settings: cfg, port: boundPort });
+            if (res?.upgraded) {
+              broadcastEvent("lifecycle", { action: "updated", version: upd.latestVersion });
+            }
+          }
+        }
+      }
+    } catch { /* never break background scheduler */ }
   };
 
   const server = createServer((req, res) => {
@@ -217,7 +378,15 @@ export function createPageService({ port = 0, engine = null, quotaCacheMs = QUOT
       "/api/asks/answer",
       "/api/prompt",
       "/api/channel/install",
+      "/api/channel/test-ask",
+      "/api/agent/launch",
+      "/api/notify/test",
       "/api/desktop",
+      "/api/lifecycle/update",
+      "/api/lifecycle/host-autoupdate",
+      "/api/lifecycle/uninstall",
+      "/api/lifecycle/reset-settings",
+      "/api/lifecycle/import-settings",
     ]);
     if (req.method !== "GET" && req.method !== "HEAD" && !(req.method === "POST" && postPaths.has((req.url || "").split("?")[0]))) {
       send(405, "text/plain; charset=utf-8", "method not allowed");
@@ -381,7 +550,11 @@ export function createPageService({ port = 0, engine = null, quotaCacheMs = QUOT
             send(400, "application/json; charset=utf-8", JSON.stringify({ error: "请求体不是合法 JSON。" }));
             return;
           }
-          try { send(200, "application/json; charset=utf-8", JSON.stringify(writeSettings(body))); } catch (error) {
+          try {
+            const saved = writeSettings(body);
+            broadcastEvent("settings", { hudMode: saved.hudMode, hudShowOnlyActive: saved.hudShowOnlyActive, settings: saved });
+            send(200, "application/json; charset=utf-8", JSON.stringify(saved));
+          } catch (error) {
             send(500, "application/json; charset=utf-8", JSON.stringify({ error: String(error?.message ?? error) }));
           }
         })();
@@ -413,11 +586,19 @@ export function createPageService({ port = 0, engine = null, quotaCacheMs = QUOT
       })();
       return;
     }
-    // 本机各 agent 的安装/活跃情况
+    // 本机各 agent 的安装/活跃/运行中进程情况（支持 ?refresh=1 强制同步）
     if (path === "/api/agents") {
       (async () => {
         try {
-          const list = typeof engine?.agents === "function" ? engine.agents() : [];
+          const force = query.get("refresh") === "1";
+          if (force && typeof engine?.refreshAgents === "function") {
+            // 后台异步触发刷新，避免慢 CLI 阻塞 UI；最多等 1.2s 取最新快照
+            await Promise.race([
+              engine.refreshAgents(true).catch(() => null),
+              new Promise((r) => setTimeout(r, 1200)),
+            ]);
+          }
+          const list = typeof engine?.agents === "function" ? engine.agents({ force }) : [];
           send(200, "application/json; charset=utf-8", JSON.stringify({ at: Date.now(), agents: list }));
         } catch (error) {
           send(500, "application/json; charset=utf-8", JSON.stringify({ error: String(error?.message ?? error) }));
@@ -463,8 +644,93 @@ export function createPageService({ port = 0, engine = null, quotaCacheMs = QUOT
       })();
       return;
     }
-    // 令牌用量：24h / 7d / 30d。首次调用可能只返回部分（后台扫描），
-    // scanning/parsed/total/skipped 让面板如实说明。
+    // SSE 实时推送：settings / channel 变更立即广播，杜绝多窗轮询拥堵
+    if (path === "/api/events") {
+      res.writeHead(200, {
+        "Content-Type": "text/event-stream; charset=utf-8",
+        "Cache-Control": "no-cache",
+        "Connection": "keep-alive",
+        "Access-Control-Allow-Origin": "*",
+      });
+      res.write(`event: hello\ndata: ${JSON.stringify({ ok: true, at: Date.now() })}\n\n`);
+      sseClients.add(res);
+      req.on("close", () => sseClients.delete(res));
+      req.on("error", () => sseClients.delete(res));
+      return;
+    }
+    // HUD / 桌宠单请求合并内存快照（<15ms 零阻塞）
+    if (path === "/api/hud-snapshot") {
+      (async () => {
+        try {
+          const period = String(query.get("period") || "24h");
+          const rawScope = String(query.get("scope") || "all");
+          const scope = rawScope === "gateway" || rawScope === "local" ? rawScope : "all";
+          const root = channelRoot();
+          beat(root);
+          if (!dshCache || Date.now() - dshCache.at > 10_000) dshCache = { at: Date.now(), value: dshStatus(process.env, root) };
+
+          const [snap, qSnap] = await Promise.all([
+            engine ? stateNow() : Promise.resolve({ at: 0, value: null }),
+            engine ? quotasNow() : Promise.resolve({ at: 0, value: null }),
+          ]);
+          const found = snap?.value ?? {};
+          const log = engine && typeof engine.journal === "function" ? engine.journal() : { messages: [] };
+          const sessions = found.sessions ?? [];
+          const statePayload = engine
+            ? {
+                at: Date.now(),
+                total: found.total ?? sessions.length,
+                running: found.running ?? sessions.filter((s) => s.state === "running").length,
+                byClient: found.byClient ?? {},
+                ageMs: snap?.at ? Date.now() - snap.at : null,
+                refreshing: !!sessionsInflight,
+                sessions,
+                messages: [...log.messages].reverse(),
+              }
+            : { at: Date.now(), requires: "engine" };
+          const qVal = qSnap?.value ?? {};
+          const quotasPayload = engine
+            ? { at: qSnap?.at || Date.now(), ...qVal }
+            : { at: Date.now(), requires: "engine" };
+          const tokensPayload = engine && typeof engine.tokenUsage === "function"
+            ? { at: Date.now(), ...engine.tokenUsage(period, { scope }) }
+            : { at: Date.now(), requires: "engine" };
+          const recommendationsPayload = engine
+            ? { at: Date.now(), ...recommendQuotas(qVal) }
+            : { at: Date.now(), requires: "engine" };
+          const agentsList = engine && typeof engine.agents === "function" ? engine.agents({ force: false }) : [];
+          const channelPayload = {
+            at: Date.now(),
+            channel: channelStatus(root),
+            asks: pendingAsks(root),
+            sessions: liveSessions(root),
+            activity: activity(root, 30),
+            dsh: dshCache.value,
+            claudeHooks: claudeHookStatus(process.env, root),
+            openCodeHooks: openCodeHookStatus(process.env, root),
+            channels: channelsOverview(process.env, root),
+          };
+          const settingsPayload = { ...readSettings(), hostTheme: hostTheme() };
+          const intelResets = getCachedResetRadar(settingsPayload);
+
+          send(200, "application/json; charset=utf-8", JSON.stringify({
+            at: Date.now(),
+            state: statePayload,
+            quotas: quotasPayload,
+            tokens: tokensPayload,
+            channel: channelPayload,
+            settings: settingsPayload,
+            recommendations: recommendationsPayload,
+            agents: { at: Date.now(), agents: agentsList },
+            intelResets,
+          }));
+        } catch (error) {
+          send(500, "application/json; charset=utf-8", JSON.stringify({ error: String(error?.message ?? error) }));
+        }
+      })();
+      return;
+    }
+    // 令牌用量：24h / 7d / 30d，支持 scope=all|gateway|local 双口径切换
     if (path === "/api/tokens") {
       (async () => {
         if (!engine || typeof engine.tokenUsage !== "function") {
@@ -473,7 +739,9 @@ export function createPageService({ port = 0, engine = null, quotaCacheMs = QUOT
         }
         try {
           const period = String(query.get("period") || "24h");
-          const out = engine.tokenUsage(period);
+          const rawScope = String(query.get("scope") || "all");
+          const scope = rawScope === "gateway" || rawScope === "local" ? rawScope : "all";
+          const out = engine.tokenUsage(period, { scope });
           send(200, "application/json; charset=utf-8", JSON.stringify({ at: Date.now(), ...out }));
         } catch (error) {
           send(500, "application/json; charset=utf-8", JSON.stringify({ error: String(error?.message ?? error) }));
@@ -507,6 +775,7 @@ export function createPageService({ port = 0, engine = null, quotaCacheMs = QUOT
             // 桌面 HUD 用它们显示，才不会把 174 个会话说成 50 个。
             total: found.total ?? sessions.length,
             running: found.running ?? sessions.filter((s) => s.state === "running").length,
+            byClient: found.byClient ?? {},
             ageMs: snap.at ? Date.now() - snap.at : null,
             refreshing: !!sessionsInflight,
             sessions,
@@ -526,26 +795,8 @@ export function createPageService({ port = 0, engine = null, quotaCacheMs = QUOT
           return;
         }
         try {
-          if (!quotaCache || Date.now() - quotaCache.at > quotaCacheMs) {
-            const own = await engine.listQuotas().catch(() => ({ clients: [] }));
-            const wide = typeof engine.providerQuotas === "function" ? engine.providerQuotas() : null;
-            const at = Date.now();
-            // 仲裁在服务端做一次就够：面板和工具看到的是同一组窗口与同一套来源诊断。
-            // 现有 providers / clients 原样保留——桌面 HUD 与面板都在读它们。
-            const arbitration = arbitrateQuotas({ clients: own?.clients, providers: wide?.providers, at });
-            quotaCache = {
-              at,
-              value: {
-                ...own,
-                providers: annotateProviders(wide?.providers ?? [], arbitration.windows),
-                providerTotals: wide?.totals ?? null,
-                providerAt: wide?.at ?? null,
-                windows: arbitration.windows,
-                arbitration: { sources: arbitration.sources, conflicts: arbitration.conflicts },
-              },
-            };
-          }
-          send(200, "application/json; charset=utf-8", JSON.stringify({ at: quotaCache.at, ...quotaCache.value }));
+          const snap = await quotasNow();
+          send(200, "application/json; charset=utf-8", JSON.stringify({ at: snap.at || Date.now(), ...(snap.value ?? {}) }));
         } catch (error) {
           send(500, "application/json; charset=utf-8", JSON.stringify({ error: String(error?.message ?? error) }));
         }
@@ -560,24 +811,40 @@ export function createPageService({ port = 0, engine = null, quotaCacheMs = QUOT
           return;
         }
         try {
-          if (!quotaCache || Date.now() - quotaCache.at > quotaCacheMs) {
-            const own = await engine.listQuotas().catch(() => ({ clients: [] }));
-            const wide = typeof engine.providerQuotas === "function" ? engine.providerQuotas() : null;
-            const at = Date.now();
-            const arbitration = arbitrateQuotas({ clients: own?.clients, providers: wide?.providers, at });
-            quotaCache = {
-              at,
-              value: {
-                ...own,
-                providers: annotateProviders(wide?.providers ?? [], arbitration.windows),
-                providerTotals: wide?.totals ?? null,
-                providerAt: wide?.at ?? null,
-                windows: arbitration.windows,
-                arbitration: { sources: arbitration.sources, conflicts: arbitration.conflicts },
-              },
-            };
+          const snap = await quotasNow();
+          send(200, "application/json; charset=utf-8", JSON.stringify({ at: Date.now(), ...recommendQuotas(snap.value ?? {}) }));
+        } catch (error) {
+          send(500, "application/json; charset=utf-8", JSON.stringify({ error: String(error?.message ?? error) }));
+        }
+      })();
+      return;
+    }
+    // 多源情报雷达：官网重置公告交叉对比 / AI 热点与日报 / 免费 Token 羊毛 / 源健康度
+    if (path === "/api/intel") {
+      (async () => {
+        try {
+          const rawSection = String(query.get("section") || "all");
+          const section = ["all", "resets", "briefing", "deals"].includes(rawSection) ? rawSection : "all";
+          const force = query.get("refresh") === "1";
+          const settingsPayload = readSettings();
+          const out = await getIntelSnapshot({ settings: settingsPayload, section, force });
+          send(200, "application/json; charset=utf-8", JSON.stringify(out));
+        } catch (error) {
+          send(500, "application/json; charset=utf-8", JSON.stringify({ error: String(error?.message ?? error) }));
+        }
+      })();
+      return;
+    }
+    if (path === "/api/intel/story") {
+      (async () => {
+        try {
+          const id = String(query.get("id") || "");
+          if (!id) {
+            send(400, "application/json; charset=utf-8", JSON.stringify({ error: "需要 story id 参数。" }));
+            return;
           }
-          send(200, "application/json; charset=utf-8", JSON.stringify({ at: Date.now(), ...recommendQuotas(quotaCache.value) }));
+          const out = await getIntelStory(id, { settings: readSettings() });
+          send(out.ok ? 200 : 400, "application/json; charset=utf-8", JSON.stringify(out));
         } catch (error) {
           send(500, "application/json; charset=utf-8", JSON.stringify({ error: String(error?.message ?? error) }));
         }
@@ -599,6 +866,9 @@ export function createPageService({ port = 0, engine = null, quotaCacheMs = QUOT
             sessions: liveSessions(root),
             activity: activity(root, 30),
             dsh: dshCache.value,
+            claudeHooks: claudeHookStatus(process.env, root),
+            openCodeHooks: openCodeHookStatus(process.env, root),
+            channels: channelsOverview(process.env, root),
           }));
         } catch (error) {
           send(500, "application/json; charset=utf-8", JSON.stringify({ error: String(error?.message ?? error) }));
@@ -615,6 +885,7 @@ export function createPageService({ port = 0, engine = null, quotaCacheMs = QUOT
         }
         try {
           const out = answerAsk(String(body.value?.id ?? ""), body.value?.value, channelRoot());
+          if (out.ok) broadcastEvent("channel", { action: "answered" });
           send(out.ok ? 200 : 400, "application/json; charset=utf-8", JSON.stringify(out));
         } catch (error) {
           send(500, "application/json; charset=utf-8", JSON.stringify({ error: String(error?.message ?? error) }));
@@ -635,6 +906,7 @@ export function createPageService({ port = 0, engine = null, quotaCacheMs = QUOT
         }
         try {
           const out = promptSession(String(body.value?.session ?? ""), body.value?.text, {}, channelRoot());
+          if (out.ok) broadcastEvent("channel", { action: "prompt" });
           send(out.ok ? 200 : 400, "application/json; charset=utf-8", JSON.stringify(out));
         } catch (error) {
           send(500, "application/json; charset=utf-8", JSON.stringify({ error: String(error?.message ?? error) }));
@@ -642,7 +914,7 @@ export function createPageService({ port = 0, engine = null, quotaCacheMs = QUOT
       })();
       return;
     }
-    // 装/卸 DSH 侧插件：唯一往外写文件的路由，所以只认一个动作名。
+    // 装/卸/更新 DSH、Claude Code 或 OpenCode 通道钩子
     if (path === "/api/channel/install") {
       (async () => {
         const body = await readBody(req);
@@ -653,14 +925,223 @@ export function createPageService({ port = 0, engine = null, quotaCacheMs = QUOT
         try {
           const root = channelRoot();
           const action = String(body.value?.action ?? "");
-          const out =
-            action === "install"
-              ? installDsh(root, process.env)
-              : action === "uninstall"
-                ? uninstallDsh(process.env)
-                : { ok: false, error: "只支持 install / uninstall。" };
-          dshCache = null;
+          const target = String(body.value?.target ?? "dsh");
+          let out;
+          if (target === "all") {
+            if (action === "sync" || action === "update") out = syncInstalledHooks(root, process.env);
+            else if (action === "uninstall") out = uninstallAllHooks(root, process.env);
+            else out = autoConnectAll(root, process.env);
+            dshCache = null;
+          } else if (target === "claude") {
+            out =
+              action === "install" || action === "update"
+                ? installClaudeHooks(root, process.env)
+                : action === "uninstall"
+                  ? uninstallClaudeHooks(process.env, root)
+                  : { ok: false, error: "只支持 install / update / uninstall。" };
+          } else if (target === "opencode") {
+            out =
+              action === "install" || action === "update"
+                ? installOpenCodeObserver(root, process.env)
+                : action === "uninstall"
+                  ? uninstallOpenCodeObserver(process.env, root)
+                  : { ok: false, error: "只支持 install / update / uninstall。" };
+          } else {
+            out =
+              action === "install" || action === "update"
+                ? installDsh(root, process.env)
+                : action === "uninstall"
+                  ? uninstallDsh(process.env)
+                  : { ok: false, error: "只支持 install / update / uninstall。" };
+            dshCache = null;
+          }
+          if (out.ok) broadcastEvent("channel", { action: action || "install", target });
           send(out.ok ? 200 : 400, "application/json; charset=utf-8", JSON.stringify(out));
+        } catch (error) {
+          send(500, "application/json; charset=utf-8", JSON.stringify({ error: String(error?.message ?? error) }));
+        }
+      })();
+      return;
+    }
+    // ---- 标准生命周期：版本检查、安全更新、宿主自动更新策略、配置备份与安全卸载 ----
+    if (path === "/api/lifecycle") {
+      (async () => {
+        try {
+          const forceCheck = query.get("refresh") === "1";
+          const out = await getLifecycleStatus({ forceCheck, settings: readSettings() });
+          send(200, "application/json; charset=utf-8", JSON.stringify(out));
+        } catch (error) {
+          send(500, "application/json; charset=utf-8", JSON.stringify({ error: String(error?.message ?? error) }));
+        }
+      })();
+      return;
+    }
+    if (path === "/api/lifecycle/update") {
+      (async () => {
+        try {
+          const boundPort = server.listening ? server.address().port : port;
+          const out = await applyPluginUpdate({ settings: readSettings(), port: boundPort });
+          if (out.ok) broadcastEvent("lifecycle", { action: "updated" });
+          send(200, "application/json; charset=utf-8", JSON.stringify(out));
+        } catch (error) {
+          send(500, "application/json; charset=utf-8", JSON.stringify({ error: String(error?.message ?? error) }));
+        }
+      })();
+      return;
+    }
+    if (path === "/api/lifecycle/host-autoupdate") {
+      (async () => {
+        const body = await readBody(req);
+        if (body.error) {
+          send(body.code, "application/json; charset=utf-8", JSON.stringify({ error: body.error }));
+          return;
+        }
+        try {
+          const out = setHostAutoUpdate({
+            target: String(body.value?.target || "magpie-hud"),
+            mode: String(body.value?.mode || "default"),
+          });
+          if (out.ok) broadcastEvent("lifecycle", { action: "host-autoupdate", mode: out.mode });
+          send(out.ok ? 200 : 400, "application/json; charset=utf-8", JSON.stringify(out));
+        } catch (error) {
+          send(500, "application/json; charset=utf-8", JSON.stringify({ error: String(error?.message ?? error) }));
+        }
+      })();
+      return;
+    }
+    if (path === "/api/lifecycle/uninstall") {
+      (async () => {
+        const body = await readBody(req);
+        if (body.error) {
+          send(body.code, "application/json; charset=utf-8", JSON.stringify({ error: body.error }));
+          return;
+        }
+        try {
+          const v = body.value ?? {};
+          if (v.dryRun) {
+            const plan = planUninstall();
+            send(200, "application/json; charset=utf-8", JSON.stringify(plan));
+            return;
+          }
+          const out = await executeUninstall({
+            stopDesktop: v.stopDesktop !== false,
+            removeHooks: v.removeHooks !== false,
+            removeData: Boolean(v.removeData),
+            unregisterPlugin: v.unregisterPlugin !== false,
+          });
+          dshCache = null;
+          broadcastEvent("channel", { action: "uninstall", target: "all" });
+          broadcastEvent("lifecycle", { action: "uninstalled" });
+          send(200, "application/json; charset=utf-8", JSON.stringify(out));
+        } catch (error) {
+          send(500, "application/json; charset=utf-8", JSON.stringify({ error: String(error?.message ?? error) }));
+        }
+      })();
+      return;
+    }
+    if (path === "/api/lifecycle/reset-settings") {
+      try {
+        const saved = resetSettings();
+        broadcastEvent("settings", { hudMode: saved.hudMode, hudShowOnlyActive: saved.hudShowOnlyActive, settings: saved });
+        send(200, "application/json; charset=utf-8", JSON.stringify({ ok: true, settings: saved }));
+      } catch (error) {
+        send(500, "application/json; charset=utf-8", JSON.stringify({ error: String(error?.message ?? error) }));
+      }
+      return;
+    }
+    if (path === "/api/lifecycle/export-settings") {
+      try {
+        const meta = readPackageMeta();
+        send(200, "application/json; charset=utf-8", JSON.stringify({
+          schema: "magpie-hud-settings/v1",
+          exportedAt: new Date().toISOString(),
+          version: meta.version,
+          settings: readSettings(),
+        }, null, 2));
+      } catch (error) {
+        send(500, "application/json; charset=utf-8", JSON.stringify({ error: String(error?.message ?? error) }));
+      }
+      return;
+    }
+    if (path === "/api/lifecycle/import-settings") {
+      (async () => {
+        const body = await readBody(req);
+        if (body.error) {
+          send(body.code, "application/json; charset=utf-8", JSON.stringify({ error: body.error }));
+          return;
+        }
+        try {
+          const candidate = body.value?.settings && typeof body.value.settings === "object"
+            ? body.value.settings
+            : body.value;
+          if (!candidate || typeof candidate !== "object" || Array.isArray(candidate)) {
+            send(400, "application/json; charset=utf-8", JSON.stringify({ error: "导入配置格式不正确，需包含 settings 对象。" }));
+            return;
+          }
+          const saved = writeSettings(candidate);
+          broadcastEvent("settings", { hudMode: saved.hudMode, hudShowOnlyActive: saved.hudShowOnlyActive, settings: saved });
+          send(200, "application/json; charset=utf-8", JSON.stringify({ ok: true, settings: saved }));
+        } catch (error) {
+          send(500, "application/json; charset=utf-8", JSON.stringify({ error: String(error?.message ?? error) }));
+        }
+      })();
+      return;
+    }
+    // 模拟审批/提问演练卡（验证 HUD / 桌宠 / 通知 / 音效端到端闭环）
+    if (path === "/api/channel/test-ask") {
+      (async () => {
+        const body = await readBody(req);
+        if (body.error) {
+          send(body.code, "application/json; charset=utf-8", JSON.stringify({ error: body.error }));
+          return;
+        }
+        try {
+          const kind = body.value?.kind === "question" ? "question" : "approval";
+          const out = createTestAsk(kind, channelRoot());
+          if (out.ok) broadcastEvent("channel", { action: "test-ask", kind });
+          send(out.ok ? 200 : 400, "application/json; charset=utf-8", JSON.stringify(out));
+        } catch (error) {
+          send(500, "application/json; charset=utf-8", JSON.stringify({ error: String(error?.message ?? error) }));
+        }
+      })();
+      return;
+    }
+    // 前置/启动目标 Agent 应用、恢复 CLI 会话或打开项目目录
+    if (path === "/api/agent/launch") {
+      (async () => {
+        const body = await readBody(req);
+        if (body.error) {
+          send(body.code, "application/json; charset=utf-8", JSON.stringify({ error: body.error }));
+          return;
+        }
+        try {
+          const out = await launchOrFocusAgent({
+            client: String(body.value?.client ?? ""),
+            sessionId: String(body.value?.sessionId ?? ""),
+            project: String(body.value?.project ?? ""),
+            mode: String(body.value?.mode ?? "focus"),
+          });
+          send(out.ok ? 200 : 400, "application/json; charset=utf-8", JSON.stringify(out));
+        } catch (error) {
+          send(500, "application/json; charset=utf-8", JSON.stringify({ error: String(error?.message ?? error) }));
+        }
+      })();
+      return;
+    }
+    // 发送原生系统通知（Windows Toast / macOS Notification）
+    if (path === "/api/notify/test") {
+      (async () => {
+        const body = await readBody(req);
+        if (body.error) {
+          send(body.code, "application/json; charset=utf-8", JSON.stringify({ error: body.error }));
+          return;
+        }
+        try {
+          const out = await sendNativeNotification({
+            title: String(body.value?.title ?? "鹊楼 Magpie HUD"),
+            body: String(body.value?.body ?? "这是一条来自鹊楼的桌面系统通知测试。"),
+          });
+          send(200, "application/json; charset=utf-8", JSON.stringify(out));
         } catch (error) {
           send(500, "application/json; charset=utf-8", JSON.stringify({ error: String(error?.message ?? error) }));
         }
@@ -670,16 +1151,57 @@ export function createPageService({ port = 0, engine = null, quotaCacheMs = QUOT
     send(404, "text/plain; charset=utf-8", "not found");
   });
 
+  server.on("close", () => {
+    clearInterval(channelWatcher);
+    clearInterval(ssePingTimer);
+    stopLifecycleTimers();
+    for (const c of sseClients) {
+      try { c.end(); } catch { /* ignore */ }
+    }
+    sseClients.clear();
+  });
+
   return {
     server,
     start: () => new Promise((resolve, reject) => {
-      server.once("error", reject);
+      const onError = (err) => reject(err);
+      server.once("error", onError);
       server.listen(port, "127.0.0.1", () => {
-      if (engine) refreshSessions().catch(() => {}); // 预热：失败不拦服务
-      resolve(server.address().port);
-    });
+        server.off("error", onError);
+        resolve(server.address().port);
+        if (engine) {
+          const t = setTimeout(() => {
+            refreshSessions().catch(() => {});
+            refreshQuotas().catch(() => {});
+            engine.refreshAgents?.(false)?.catch?.(() => {});
+            try { engine.tokenUsage?.("24h", { scope: "all" }); } catch { /* ignore */ }
+            // 启动时若开启 autoConnectChannels（默认开启）且非隔离测试环境，自动静默接入本机已装可挂钩 Agent
+            try {
+              if (!process.env.MAGPIE_AGENTS_HOME && !process.env.MAGPIE_HUD_CHANNEL && readSettings().autoConnectChannels !== false) {
+                autoConnectAll(channelRoot(), process.env);
+              }
+            } catch { /* never block service */ }
+          }, 0);
+          t.unref?.(); // 预热：延后到事件循环下一拍，绝不阻塞插件装载
+        }
+        if (!process.env.MAGPIE_AGENTS_HOME && process.env.MAGPIE_HUD_OFFLINE !== "1" && process.env.MAGPIE_HUD_INTEL_OFFLINE !== "1") {
+          lifecycleInitTimer = setTimeout(() => { runLifecycleSweep(); }, 15_000);
+          lifecycleInitTimer.unref?.();
+          lifecycleLoopTimer = setInterval(() => { runLifecycleSweep(); }, 30 * 60_000);
+          lifecycleLoopTimer.unref?.();
+        }
+      });
     }),
-    stop: () => new Promise((resolve) => server.close(() => resolve())),
+    stop: () => new Promise((resolve) => {
+      clearInterval(channelWatcher);
+      clearInterval(ssePingTimer);
+      stopLifecycleTimers();
+      for (const c of sseClients) {
+        try { c.end(); } catch { /* ignore */ }
+      }
+      sseClients.clear();
+      server.close(() => resolve());
+    }),
     get port() {
       return server.listening ? server.address().port : port;
     },
@@ -687,19 +1209,31 @@ export function createPageService({ port = 0, engine = null, quotaCacheMs = QUOT
 }
 
 // 插件 host 部分用的启动器：读 package.json 的 service 规格 + 用户 option。
-// 端口被占不算插件装载失败（页面会显示连不上），只把错误留给日志。
+// 若遇宿主重启旧进程尚未完全释放端口（EADDRINUSE），自动短退避重试以免服务永久缺席。
 const started = [];
-export async function startPageService(options, engine) {
+export async function startPageService(options, engine, retryOpts = {}) {
   const port = pageServicePort(options);
   if (port == null) return null;
-  const service = createPageService({ port, engine });
-  try {
-    await service.start();
-  } catch (error) {
-    return { port, error: String(error?.message ?? error) };
+  const maxAttempts = port === 0 ? 1 : Math.max(1, Number(retryOpts.maxAttempts ?? 12));
+  const baseDelay = Math.max(20, Number(retryOpts.retryDelayMs ?? 400));
+
+  for (let attempt = 1; attempt <= maxAttempts; attempt++) {
+    const service = createPageService({ port, engine });
+    try {
+      await service.start();
+      started.push(service);
+      return service;
+    } catch (error) {
+      const msg = String(error?.message ?? error);
+      const isAddrInUse = error?.code === "EADDRINUSE" || /EADDRINUSE/i.test(msg);
+      if (!isAddrInUse || attempt >= maxAttempts) {
+        return { port, error: msg };
+      }
+      const waitMs = Math.min(1000, baseDelay + (attempt - 1) * 80);
+      await new Promise((r) => setTimeout(r, waitMs));
+    }
   }
-  started.push(service);
-  return service;
+  return { port, error: `EADDRINUSE: port ${port} busy` };
 }
 export async function stopPageServices() {
   await Promise.all(started.splice(0).map((s) => s.stop()));

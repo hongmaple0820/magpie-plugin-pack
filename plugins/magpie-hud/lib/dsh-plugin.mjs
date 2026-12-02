@@ -86,13 +86,17 @@ export function status(env = process.env, channel) {
       fresh = readFileSync(t.plugin, "utf8") === readFileSync(SOURCE, "utf8");
     } catch {}
   }
+  const detected = existsSync(t.home);
+  const upToDate = Boolean(fileThere && fresh);
   return {
     dshHome: t.home,
     pluginPath: t.plugin,
     patchPath: t.patch,
+    detected,
     fileThere,
     loaded,
-    upToDate: fileThere && fresh,
+    upToDate,
+    needsUpdate: Boolean(fileThere && !fresh),
     patched: loaded, // 装好了但要重启 DSH 才生效
     needsRestart: loaded && !fresh ? true : loaded,
     channel: channel ?? null,

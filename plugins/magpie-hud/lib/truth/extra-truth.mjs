@@ -8,6 +8,8 @@
 import { closeSync, openSync, readSync, statSync } from "node:fs";
 
 const TAIL_BYTES = 32 * 1024;
+// 超过 20 分钟无任何新事件写入的未收口回合视为已中断/闲置，避免陈旧死会话产生大量幽灵「在跑」
+const STALE_WORKING_MS = 20 * 60_000;
 
 function toMs(v) {
   if (v == null) return 0;
@@ -27,23 +29,29 @@ function toMs(v) {
 function makeTruthRow({ kind, phase, rule, lastMs, now, unknownReason = null, pending = null }) {
   const nowMs = Math.round(now);
   const at = lastMs ? Math.round(lastMs) : null;
-  const verified = phase !== "unknown";
-  const state = phase === "working" || phase === "waiting" ? "running" : phase === "idle" ? "idle" : "unknown";
+  let finalPhase = phase;
+  let finalRule = rule ?? null;
+  if (phase === "working" && at && nowMs - at > STALE_WORKING_MS) {
+    finalPhase = "idle";
+    finalRule = (rule ? rule.split(":")[0] : kind) + ":stale-turn";
+  }
+  const verified = finalPhase !== "unknown";
+  const state = finalPhase === "working" || finalPhase === "waiting" ? "running" : finalPhase === "idle" ? "idle" : "unknown";
   return {
     state,
-    phase,
+    phase: finalPhase,
     source: {
       kind,
       verified,
-      rule: rule ?? null,
+      rule: finalRule,
       seq: null,
       observedAt: nowMs,
       lagMs: at ? Math.max(0, nowMs - at) : null,
     },
     presence: null,
     recent: { lastWriteMs: at },
-    pending,
-    unknown: phase === "unknown" ? { reason: unknownReason || "no-evidence" } : null,
+    pending: finalPhase === "waiting" ? pending : null,
+    unknown: finalPhase === "unknown" ? { reason: unknownReason || "no-evidence" } : null,
   };
 }
 

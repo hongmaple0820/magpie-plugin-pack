@@ -33,8 +33,55 @@ export const api = {
   quotas: () => getJSON("/api/quotas"),
   history: () => getJSON("/api/history").catch(() => null),
   quotaHistory: (hours = 168) => getJSON("/api/quota-history?hours=" + hours).catch(() => null),
-  tokens: (period = "24h") => getJSON("/api/tokens?period=" + encodeURIComponent(period)).catch(() => null),
-  agents: () => getJSON("/api/agents").catch(() => null),
+  tokens: (period = "24h", scope = "all") =>
+    getJSON(`/api/tokens?period=${encodeURIComponent(period)}&scope=${encodeURIComponent(scope)}`).catch(() => null),
+  hudSnapshot: (period = "24h", scope = "all") =>
+    getJSON(`/api/hud-snapshot?period=${encodeURIComponent(period)}&scope=${encodeURIComponent(scope)}`),
+  subscribeEvents: (onEvent) => {
+    if (typeof EventSource === "undefined") return () => {};
+    let es = null;
+    let closed = false;
+    let reconnectTimer = null;
+
+    const connect = () => {
+      if (closed) return;
+      try {
+        es = new EventSource(API_BASE + "/api/events");
+        const fire = (type) => (ev) => {
+          let data = {};
+          try { data = ev?.data ? JSON.parse(ev.data) : {}; } catch { /* ignore */ }
+          onEvent?.(type, data);
+        };
+        es.addEventListener("hello", fire("hello"));
+        es.addEventListener("settings", fire("settings"));
+        es.addEventListener("channel", fire("channel"));
+        es.addEventListener("lifecycle", fire("lifecycle"));
+        es.onerror = () => {
+          onEvent?.("disconnect", {});
+          // WebView2/Chromium 在 ERR_CONNECTION_REFUSED 时常把 readyState 置为 CLOSED(2) 不再自动重连
+          if (!closed && es && es.readyState === 2) {
+            try { es.close(); } catch { /* ignore */ }
+            es = null;
+            clearTimeout(reconnectTimer);
+            reconnectTimer = setTimeout(connect, 2500);
+          }
+        };
+      } catch {
+        onEvent?.("disconnect", {});
+        if (!closed) {
+          clearTimeout(reconnectTimer);
+          reconnectTimer = setTimeout(connect, 2500);
+        }
+      }
+    };
+    connect();
+    return () => {
+      closed = true;
+      clearTimeout(reconnectTimer);
+      try { es?.close(); } catch { /* ignore */ }
+    };
+  },
+  agents: (refresh = false) => getJSON("/api/agents" + (refresh ? "?refresh=1" : "")).catch(() => null),
   channel: () => getJSON("/api/channel").catch(() => null),
   settings: () => getJSON("/api/settings").catch(() => null),
   saveSettings: (patch) => postJSON("/api/settings", patch),
@@ -48,5 +95,18 @@ export const api = {
   prompt: (session, text) => postJSON("/api/prompt", { session, text }),
   promptStatus: (session, id) => getJSON(`/api/prompt?session=${encodeURIComponent(session)}&id=${encodeURIComponent(id)}`).catch(() => null),
   answerAsk: (id, value) => postJSON("/api/asks/answer", { id, value }),
-  channelInstall: (action) => postJSON("/api/channel/install", { action }),
+  channelInstall: (action, target = "dsh") => postJSON("/api/channel/install", { action, target }),
+  createTestAsk: (kind = "approval") => postJSON("/api/channel/test-ask", { kind }),
+  launchAgent: (payload) => postJSON("/api/agent/launch", payload),
+  notifyNative: (payload) => postJSON("/api/notify/test", payload),
+  intel: (section = "all", refresh = false) =>
+    getJSON(`/api/intel?section=${encodeURIComponent(section)}${refresh ? "&refresh=1" : ""}`).catch(() => null),
+  intelStory: (id) => getJSON(`/api/intel/story?id=${encodeURIComponent(id)}`),
+  lifecycle: (refresh = false) => getJSON("/api/lifecycle" + (refresh ? "?refresh=1" : "")).catch(() => null),
+  applyUpdate: () => postJSON("/api/lifecycle/update", {}),
+  setHostAutoUpdate: (target, mode) => postJSON("/api/lifecycle/host-autoupdate", { target, mode }),
+  uninstallPlugin: (opts) => postJSON("/api/lifecycle/uninstall", opts),
+  resetSettings: () => postJSON("/api/lifecycle/reset-settings", {}),
+  exportSettings: () => getJSON("/api/lifecycle/export-settings"),
+  importSettings: (settings) => postJSON("/api/lifecycle/import-settings", { settings }),
 };

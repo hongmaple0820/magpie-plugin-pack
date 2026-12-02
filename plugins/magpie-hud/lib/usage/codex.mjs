@@ -7,8 +7,10 @@
 // 外加 rateLimitResetCredits），id=3 的 result 是 {account, requiresOpenaiAuth}。
 // 只读：不写任何凭证、不改任何配置。
 import { spawn } from "node:child_process";
-import { join } from "node:path";
+import { existsSync } from "node:fs";
+import { extname, join } from "node:path";
 import { homedir } from "node:os";
+import { providerQuotas } from "./provider-quotas.mjs";
 
 const DEADLINE_MS = 25_000;
 
@@ -116,12 +118,31 @@ function parseLimits(limits, account) {
   return out;
 }
 
+function resolveWinCodexCmd(cmd) {
+  if (process.platform !== "win32" || process.env.MAGPIE_AGENTS_CODEX_CMD || process.env.MAGPIE_AGENTS_HOME || extname(cmd)) return cmd;
+  const appData = process.env.APPDATA || join(homedir(), "AppData", "Roaming");
+  const localAppData = process.env.LOCALAPPDATA || join(homedir(), "AppData", "Local");
+  const candidates = [
+    join(appData, "npm", `${cmd}.cmd`),
+    join(localAppData, "Microsoft", "WindowsApps", `${cmd}.exe`),
+  ];
+  for (const p of candidates) {
+    if (existsSync(p)) return p;
+  }
+  return cmd;
+}
+
 function runAppServer() {
   return new Promise((resolve) => {
-    const [cmd, ...base] = codexCommand();
+    const [rawCmd, ...base] = codexCommand();
+    const cmd = resolveWinCodexCmd(rawCmd);
+    const useCmdShim = process.platform === "win32" && /\.(cmd|bat)$/i.test(cmd);
     let child;
     try {
-      child = spawn(cmd, [...base, "app-server", "--listen", "stdio://"], { stdio: ["pipe", "pipe", "pipe"], env: { ...process.env, CODEX_HOME: codexHome() } });
+      const fullArgs = [...base, "app-server", "--listen", "stdio://"];
+      child = useCmdShim
+        ? spawn("cmd.exe", ["/d", "/s", "/c", cmd, ...fullArgs], { stdio: ["pipe", "pipe", "pipe"], windowsHide: true, env: { ...process.env, CODEX_HOME: codexHome() } })
+        : spawn(cmd, fullArgs, { stdio: ["pipe", "pipe", "pipe"], windowsHide: true, env: { ...process.env, CODEX_HOME: codexHome() } });
     } catch (error) {
       resolve({ error: "Codex app-server could not start: " + error.message });
       return;
@@ -190,9 +211,41 @@ function runAppServer() {
 }
 
 // list_quotas 的 Codex 部分：ok / signed_out / no_plan_limits / failed。
+// 当本机未将 codex CLI 放进 PATH（如 Microsoft Store 桌面版）且非测试覆写时，
+// 优雅回退至 Magpie 已采集的 codex 订阅额度，不报冰冷的 ENOENT/EPERM。
 export async function readCodexQuota() {
   const result = await runAppServer();
-  if (result.error) return { client: "codex", status: "failed", notice: result.error };
+  if (result.error) {
+    if (!process.env.MAGPIE_AGENTS_CODEX_CMD && !process.env.MAGPIE_AGENTS_HOME) {
+      try {
+        const wide = providerQuotas();
+        const hit = (wide?.providers ?? []).find((p) => p.provider === "codex" && Array.isArray(p.windows) && p.windows.length);
+        if (hit) {
+          const quotas = hit.windows
+            .filter((w) => typeof w.percent === "number")
+            .map((w, idx) => ({
+              id: `codex:magpie:${idx}`,
+              name: w.name || "Codex Usage",
+              shortLabel: w.name || "usage",
+              usedPercent: w.percent,
+              resetAt: w.resetsAt ?? null,
+              status: statusOf(w.percent),
+              windowDurationSeconds: null,
+            }));
+          if (quotas.length) {
+            return {
+              client: "codex",
+              status: "ok",
+              account: { label: hit.user || null, plan: hit.plan || null },
+              quotas,
+              source: "magpie-sync",
+            };
+          }
+        }
+      } catch { /* ignore */ }
+    }
+    return { client: "codex", status: "failed", notice: result.error };
+  }
   const { limits, refused, account, requiresOpenaiAuth } = result;
   if (!limits) {
     if (refused) {

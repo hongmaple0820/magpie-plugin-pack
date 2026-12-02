@@ -71,6 +71,8 @@ export function ledgerRows(fromMs) {
     try { j = JSON.parse(line); } catch { continue; }
     const at = Date.parse(j.t ?? "");
     if (!Number.isFinite(at) || at < fromMs) continue;
+    // 跳过网关探针 / model_list 拉取，不污染用量与错误率统计
+    if (j.source === "probe" || j.kind === "model_list") continue;
     const pricedRow = snapshotCost(
       { model: j.model, served: j.served, in: j.in, out: j.out, cacheRead: j.cache_read, cacheWrite: j.cache_write, amount: j.amount },
       at,

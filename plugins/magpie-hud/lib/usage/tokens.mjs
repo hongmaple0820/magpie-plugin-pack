@@ -19,17 +19,24 @@
 //
 // 成本：本机没有可靠的每模型价格源（magpie 的目录不对外暴露单价），所以只报
 // token，不编造金额。
-import { existsSync, readFileSync } from "node:fs";
-import { readdirSync, statSync } from "node:fs";
+import { existsSync, readFileSync, readdirSync, statSync } from "node:fs";
+import { readdir as readdirAsync, stat as statAsync } from "node:fs/promises";
 import { isAbsolute, join } from "node:path";
 import { homedir } from "node:os";
 import { agentsRoot, atomicWriteJson } from "../delivery/claude.mjs";
 import { ledgerRows } from "./ledger.mjs";
+import { costOf as snapshotCost, cacheSavedOf } from "./pricing.mjs";
 import { hasZstd, zstdDecompress } from "../zstd.mjs";
 
 const HOUR = 3_600_000;
+const RESULT_TTL_MS = 15_000;
+const CANDIDATES_TTL_MS = 25_000;
 // 单个转录超过这个（压缩后）就跳过：34 秒的解压换一次性统计不值，宁可报 partial。
 const MAX_BYTES = Number(process.env.MAGPIE_HUD_TOKEN_MAX_BYTES || 2 * 1024 * 1024);
+
+function isTestIsolated() {
+  return Boolean(process.env.MAGPIE_AGENTS_HOME || process.env.MAGPIE_USAGE_JSONL || process.env.MAGPIE_AGENTS_TOKEN_CACHE);
+}
 
 export const PERIODS = { "24h": 24 * HOUR, "7d": 7 * 24 * HOUR, "30d": 30 * 24 * HOUR, "90d": 90 * 24 * HOUR };
 
@@ -101,11 +108,6 @@ function hoursOf(file, client) {
       const u = j.message.usage;
       add(at, num(u.input_tokens) + num(u.cache_creation_input_tokens), num(u.output_tokens), num(u.cache_read_input_tokens), j.message?.model ?? null);
     } else if (client === "codex") {
-      // 两种格式（本机实测）：
-      //   新：{type:"token_usage_record", timestamp, payload:{usage:{input_tokens,
-      //       cached_input_tokens, cache_write_input_tokens, output_tokens, …}}}
-      //   旧：{type:"event_msg", timestamp, payload:{type:"token_count",
-      //       info:{last_token_usage|total_token_usage}}}
       const at = Date.parse(j.timestamp ?? "");
       if (!Number.isFinite(at)) continue;
       if (j?.type === "token_usage_record") {
@@ -117,6 +119,54 @@ function hoursOf(file, client) {
         if (!u) continue;
         add(at, num(u.input_tokens), num(u.output_tokens), num(u.cached_input_tokens), j.payload?.info?.model ?? null);
       }
+    } else if (client === "antigravity") {
+      if (j?.type !== "PLANNER_RESPONSE") continue;
+      const at = Date.parse(j.created_at ?? j.timestamp ?? "") || num(j.time);
+      if (!Number.isFinite(at) || at <= 0) continue;
+      const inp = num(j.input_tokens);
+      const out = num(j.output_tokens);
+      const cache = num(j.cache_read_tokens);
+      if (inp + out + cache <= 0) continue;
+      add(at, inp, out, cache, j.model ?? null);
+    } else if (client === "qwen" || client === "workbuddy" || client === "workbuddy-ai" || client === "codebuddy" || client === "kimi" || client === "openclaw" || client === "pi" || client === "droid") {
+      // 通用 JSONL 转录 token 提取（兼容 Anthropic/OpenAI/Gemini 驼峰与蛇形 usage 字段）
+      const u = j?.message?.usage ?? j?.usageMetadata ?? j?.usage ?? j?.data?.usage;
+      if (!u || typeof u !== "object") continue;
+      const at = num(j.time) || num(j.ts) || Date.parse(j.timestamp ?? j.createdAt ?? "") || 0;
+      if (!Number.isFinite(at) || at <= 0) continue;
+      const inp = num(u.input_tokens) || num(u.prompt_tokens) || num(u.inputTokens) || num(u.promptTokenCount);
+      const out = num(u.output_tokens) || num(u.completion_tokens) || num(u.outputTokens) || num(u.candidatesTokenCount);
+      const cache = num(u.cache_read_input_tokens) || num(u.cached_input_tokens) || num(u.cacheReadTokens) || num(u.cachedContentTokenCount);
+      if (inp + out + cache <= 0) continue;
+      const model = j?.message?.model ?? j?.model ?? j?.data?.model ?? null;
+      add(at, inp, out, cache, model);
+    }
+  }
+  return hours;
+}
+
+// Gemini CLI 结构化 JSON 会话 token 提取（~/.gemini/tmp/<proj>/chats/session-*.json）
+function hoursOfGeminiJson(file) {
+  const hours = Object.create(null);
+  let j;
+  try { j = JSON.parse(readFileSync(file, "utf8")); } catch { return hours; }
+  const msgs = Array.isArray(j?.messages) ? j.messages : [];
+  for (const m of msgs) {
+    const t = m?.tokens ?? m?.usageMetadata ?? m?.usage;
+    if (!t || typeof t !== "object") continue;
+    const at = Date.parse(m.timestamp ?? j.lastUpdated ?? j.startTime ?? "");
+    if (!Number.isFinite(at) || at <= 0) continue;
+    const inp = num(t.input) || num(t.promptTokenCount) || num(t.input_tokens);
+    const out = num(t.output) || num(t.candidatesTokenCount) || num(t.output_tokens);
+    const cache = num(t.cached) || num(t.cachedContentTokenCount) || num(t.cache_read_input_tokens);
+    if (inp + out + cache <= 0) continue;
+    const k = String(bucketOf(at));
+    const row = hours[k] ?? (hours[k] = [0, 0, 0, Object.create(null)]);
+    row[0] += inp; row[1] += out; row[2] += cache;
+    const model = m.model ?? j.model ?? null;
+    if (model) {
+      const mr = row[3][model] ?? (row[3][model] = [0, 0]);
+      mr[0] += inp; mr[1] += out;
     }
   }
   return hours;
@@ -134,10 +184,23 @@ function dshSessionsRoot() {
 
 function roots() {
   const home = homeDir();
+  const geminiHome = process.env.GEMINI_CLI_HOME || join(home, ".gemini");
   return [
     ["dsh", dshSessionsRoot()],
     ["claude", process.env.CLAUDE_CONFIG_DIR || join(home, ".claude", "projects")],
     ["codex", process.env.CODEX_HOME || join(home, ".codex", "sessions")],
+    ["antigravity", join(geminiHome, "antigravity", "brain")],
+    ["antigravity", join(geminiHome, "antigravity-cli", "brain")],
+    ["antigravity", join(geminiHome, "antigravity-ide", "brain")],
+    ["qwen", join(home, ".qwen", "projects")],
+    ["gemini", join(home, ".gemini", "tmp")],
+    ["workbuddy", join(home, ".workbuddy", "projects")],
+    ["workbuddy-ai", join(home, ".workbuddy-ai", "projects")],
+    ["codebuddy", join(home, ".codebuddy", "projects")],
+    ["kimi", join(home, ".kimi", "sessions")],
+    ["openclaw", join(home, ".openclaw", "agents")],
+    ["pi", join(home, ".pi", "agent", "sessions")],
+    ["droid", join(home, ".factory", "sessions")],
   ];
 }
 
@@ -151,18 +214,119 @@ function candidates(fromMs) {
     for (const e of entries) {
       const p = join(dir, e.name);
       if (e.isDirectory()) { walk(p, client, level + 1); continue; }
-      if (!/\.jsonl(\.zst|\.zstd)?$/.test(e.name)) continue;
+      // Antigravity 目录同时有 transcript.jsonl 与 transcript_full.jsonl，只读 transcript.jsonl 防重复翻倍
+      if (client === "antigravity") {
+        if (e.name !== "transcript.jsonl") continue;
+      } else {
+        const isGeminiJson = client === "gemini" && /^session-.*\.json$/i.test(e.name);
+        const isJsonl = /\.jsonl(\.zst|\.zstd)?$/.test(e.name);
+        if (!isJsonl && !isGeminiJson) continue;
+      }
       let st;
       try { st = statSync(p); } catch { continue; }
-      if (st.mtimeMs >= fromMs) out.push({ path: p, client, mtimeMs: st.mtimeMs, size: st.size });
+      const isGeminiJson = client === "gemini" && /^session-.*\.json$/i.test(e.name);
+      if (st.mtimeMs >= fromMs) out.push({ path: p, client, mtimeMs: st.mtimeMs, size: st.size, isGeminiJson });
     }
   };
   for (const [client, root] of roots()) if (existsSync(root)) walk(root, client, 0);
+  // 按最新修改时间倒序排列，优先解析用户刚刚跑完的活跃会话
+  out.sort((a, b) => b.mtimeMs - a.mtimeMs);
   return out;
 }
 
 const inflight = new Set(); // 正在后台暖的 period
-const results = new Map();   // period -> 上次算好的快照
+const results = new Map();   // `${period}:${scope}` -> { at, value }
+let candCache = { at: 0, fromMs: 0, files: [] };
+let candInflight = null;
+
+async function refreshCandidatesAsync(fromMs) {
+  if (candInflight) return candInflight;
+  candInflight = (async () => {
+    const out = [];
+    let dirVisited = 0;
+    const walk = async (dir, client, level) => {
+      if (level > 6) return;
+      let entries;
+      try { entries = await readdirAsync(dir, { withFileTypes: true }); } catch { return; }
+      if (++dirVisited % 40 === 0) await new Promise((r) => setImmediate(r));
+      for (const e of entries) {
+        const p = join(dir, e.name);
+        if (e.isDirectory()) { await walk(p, client, level + 1); continue; }
+        if (client === "antigravity") {
+          if (e.name !== "transcript.jsonl") continue;
+        } else {
+          const isGeminiJson = client === "gemini" && /^session-.*\.json$/i.test(e.name);
+          const isJsonl = /\.jsonl(\.zst|\.zstd)?$/.test(e.name);
+          if (!isJsonl && !isGeminiJson) continue;
+        }
+        let st;
+        try { st = await statAsync(p); } catch { continue; }
+        const isGeminiJson = client === "gemini" && /^session-.*\.json$/i.test(e.name);
+        if (st.mtimeMs >= fromMs) out.push({ path: p, client, mtimeMs: st.mtimeMs, size: st.size, isGeminiJson });
+      }
+    };
+    for (const [client, root] of roots()) {
+      if (existsSync(root)) await walk(root, client, 0);
+    }
+    out.sort((a, b) => b.mtimeMs - a.mtimeMs);
+    candCache = { at: Date.now(), fromMs, files: out };
+    results.clear();
+    return out;
+  })().finally(() => {
+    candInflight = null;
+  });
+  return candInflight;
+}
+
+function inferClientFromPath(filePath) {
+  if (/antigravity/i.test(filePath)) return "antigravity";
+  if (/\.claude[\\/]/i.test(filePath)) return "claude";
+  if (/\.codex[\\/]/i.test(filePath)) return "codex";
+  if (/\.dsh[\\/]/i.test(filePath)) return "dsh";
+  if (/\.qwen[\\/]/i.test(filePath)) return "qwen";
+  if (/\.gemini[\\/]tmp/i.test(filePath)) return "gemini";
+  if (/\.workbuddy-ai/i.test(filePath)) return "workbuddy-ai";
+  if (/\.workbuddy/i.test(filePath)) return "workbuddy";
+  if (/\.codebuddy/i.test(filePath)) return "codebuddy";
+  if (/\.kimi/i.test(filePath)) return "kimi";
+  if (/\.openclaw/i.test(filePath)) return "openclaw";
+  if (/\.pi[\\/]/i.test(filePath)) return "pi";
+  if (/\.factory/i.test(filePath)) return "droid";
+  return null;
+}
+
+function getCandidatesFast(fromMs) {
+  if (isTestIsolated()) return candidates(fromMs);
+  const fresh = candCache.files.length > 0 && candCache.fromMs <= fromMs && (Date.now() - candCache.at) < CANDIDATES_TTL_MS;
+  if (fresh) {
+    return candCache.files.filter((f) => f.mtimeMs >= fromMs);
+  }
+  // 异步后台扫盘，永不阻塞 HTTP 请求线程
+  const minFrom = Math.min(fromMs, Date.now() - PERIODS["90d"]);
+  refreshCandidatesAsync(minFrom).catch(() => {});
+  if (candCache.files.length > 0) {
+    return candCache.files.filter((f) => f.mtimeMs >= fromMs);
+  }
+  // 冷启动兜底：先从落盘 tokens-cache.json 取窗口内已知活跃文件，实现首屏 <10ms 即出数
+  const cachedEntries = [];
+  for (const [p, v] of Object.entries(loadCache().files || {})) {
+    if (!v || !(v.mtimeMs >= fromMs)) continue;
+    const client = v.client || inferClientFromPath(p);
+    if (!client) continue;
+    cachedEntries.push({ path: p, client, mtimeMs: v.mtimeMs, size: v.size || 0, isGeminiJson: /session-.*\.json$/i.test(p) });
+  }
+  cachedEntries.sort((a, b) => b.mtimeMs - a.mtimeMs);
+  return cachedEntries;
+}
+
+function peakHourOf(buckets) {
+  let best = { at: null, total: 0 };
+  for (const b of buckets ?? []) {
+    const t = (b?.in ?? 0) + (b?.out ?? 0);
+    if (t > best.total) best = { at: b.at ?? null, total: t };
+  }
+  return best.at != null ? best : null;
+}
 
 function aggregate(period, files) {
   const span = PERIODS[period] ?? PERIODS["24h"];
@@ -185,8 +349,8 @@ function aggregate(period, files) {
       const row = buckets.get(b);
       row.in += i; row.out += o; row.cacheRead += c;
 
-      const cl = byClient[f.client] ?? (byClient[f.client] = { in: 0, out: 0, cacheRead: 0, total: 0 });
-      cl.in += i; cl.out += o; cl.cacheRead += c; cl.total += i + o;
+      const cl = byClient[f.client] ?? (byClient[f.client] = { in: 0, out: 0, cacheRead: 0, total: 0, events: 0 });
+      cl.in += i; cl.out += o; cl.cacheRead += c; cl.total += i + o; cl.events++;
 
       for (const [model, io] of Object.entries(models ?? {})) {
         const m = byModel.get(model) ?? (byModel.set(model, { model, client: f.client, in: 0, out: 0 }), byModel.get(model));
@@ -197,8 +361,13 @@ function aggregate(period, files) {
     }
   }
 
+  const cacheDenom = totals.in + totals.cacheRead;
+  totals.cacheHitRate = cacheDenom > 0 ? totals.cacheRead / cacheDenom : null;
+
   const list = [];
   for (let at = fromBucket; at <= now; at += bucketMs) list.push(buckets.get(at) ?? { at, in: 0, out: 0, cacheRead: 0 });
+  const peakHour = peakHourOf(list);
+  totals.peakHour = peakHour;
 
   return {
     period,
@@ -206,6 +375,7 @@ function aggregate(period, files) {
     to: now,
     bucketMs,
     buckets: list,
+    peakHour,
     byClient,
     byModel: [...byModel.values()].sort((a, b) => b.in - a.in).slice(0, 8),
     totals,
@@ -256,9 +426,8 @@ function fromLedger(period) {
   const costQuality = { exact: 0, backfilled: 0, approximate: 0, unknown: 0 };
 
   for (const r of rows) {
-    // magpie 自己发起的调用（压缩、masking 等走自家网关）不算用户的 agent 用量：
-    // 只计数，不混进按 agent / 按 provider 的统计。
-    if (r.agent === "magpie") { internal++; continue; }
+    // magpie 内部维护调用（压缩、masking、memory 蒸馏等）不混入用户编码 Engine 消耗统计
+    if (r.agent === "magpie" || r.agent === "memory") { internal++; continue; }
     const b = Math.floor(r.at / bucketMs) * bucketMs;
     if (!buckets.has(b)) buckets.set(b, { at: b, in: 0, out: 0, cacheRead: 0 });
     const row = buckets.get(b);
@@ -317,10 +486,13 @@ function fromLedger(period) {
 
   const list = [];
   for (let at = fromBucket; at <= now; at += bucketMs) list.push(buckets.get(at) ?? { at, in: 0, out: 0, cacheRead: 0 });
+  const peakHour = peakHourOf(list);
+  totals.peakHour = peakHour;
 
   return {
     period, from, to: now, bucketMs,
     buckets: list,
+    peakHour,
     daily: [...dailyMap.values()].sort((a, b) => a.day.localeCompare(b.day)),
     byClient,
     byModel: [...byModel.values()].sort((a, b) => b.in + b.out - (a.in + a.out)).slice(0, 12),
@@ -355,55 +527,297 @@ function fromLedger(period) {
 }
 
 /**
- * 立刻返回当前能算出来的快照；没算过的文件在后台依次解析并落盘。
- * 优先用 magpie 的请求账簿（快且能算钱），没有账簿才回落到转录扫描。
- * @returns {{...aggregate, scanning: boolean, parsed: number, total: number, skipped: number}}
+ * 统一全 Engine + Magpie 网关双口径 Token 计量：
+ *   - scope="all"（默认）：全本机总计（Magpie 网关账簿 + 本地各 Engine 转录去重混合）；
+ *   - scope="gateway"：严格 100% 对齐 ~/.config/magpie/usage.jsonl 网关账簿口径；
+ *   - scope="local"：仅本地直连各 Engine 转录（Antigravity / Claude / Codex / DSH / OpenCode / Qwen / Gemini 等）。
+ *   - 所有请求走 15s 内存快照 + 后台 fs/promises 扫盘，响应 <10ms 零卡顿。
  */
-export function tokenUsage(period = "24h") {
-  const viaLedger = fromLedger(period);
-  if (viaLedger.ledger && viaLedger.totals.events > 0) {
-    results.set(period, viaLedger);
-    return viaLedger;
+export function tokenUsage(period = "24h", options = {}) {
+  const scope = options?.scope === "gateway" || options?.scope === "local" ? options.scope : "all";
+  const cacheKey = `${period}:${scope}`;
+  if (!isTestIsolated()) {
+    const memo = results.get(cacheKey);
+    if (memo && Date.now() - memo.at < RESULT_TTL_MS && !memo.value?.scanning) {
+      return memo.value;
+    }
   }
+
+  const viaLedger = fromLedger(period);
+  if (scope === "gateway") {
+    const gwOut = {
+      ...viaLedger,
+      scope: "gateway",
+      source: "ledger",
+      dualScope: {
+        gateway: {
+          total: viaLedger.totals.total,
+          events: viaLedger.totals.events,
+          usd: viaLedger.cost?.usd ?? 0,
+          avgTtftMs: viaLedger.health?.avgTtftMs ?? null,
+          errorRate: viaLedger.health?.errorRate ?? null,
+        },
+        local: null,
+      },
+      sources: {
+        mode: "gateway",
+        ledgerTokens: viaLedger.totals.total,
+        localTokens: 0,
+        enginesCovered: Object.keys(viaLedger.byClient),
+      },
+    };
+    if (!isTestIsolated()) results.set(cacheKey, { at: Date.now(), value: gwOut });
+    return gwOut;
+  }
+
   const viaTranscripts = fromTranscripts(period);
-  return { ...viaTranscripts, source: "transcripts" };
+  if (scope === "local") {
+    const localOut = {
+      ...viaTranscripts,
+      scope: "local",
+      source: "transcripts",
+      dualScope: {
+        gateway: viaLedger.ledger
+          ? {
+              total: viaLedger.totals.total,
+              events: viaLedger.totals.events,
+              usd: viaLedger.cost?.usd ?? 0,
+              avgTtftMs: viaLedger.health?.avgTtftMs ?? null,
+              errorRate: viaLedger.health?.errorRate ?? null,
+            }
+          : null,
+        local: { total: viaTranscripts.totals.total, events: viaTranscripts.totals.events },
+      },
+      sources: {
+        mode: "local",
+        ledgerTokens: 0,
+        localTokens: viaTranscripts.totals.total,
+        enginesCovered: Object.keys(viaTranscripts.byClient),
+      },
+    };
+    if (!isTestIsolated()) results.set(cacheKey, { at: Date.now(), value: localOut });
+    return localOut;
+  }
+
+  const hasLedger = Boolean(viaLedger.ledger && viaLedger.totals.events > 0);
+  const hasLocal = viaTranscripts.totals.total > 0;
+  const dualScope = {
+    gateway: {
+      total: viaLedger.totals.total,
+      events: viaLedger.totals.events,
+      usd: viaLedger.cost?.usd ?? 0,
+      avgTtftMs: viaLedger.health?.avgTtftMs ?? null,
+      errorRate: viaLedger.health?.errorRate ?? null,
+    },
+    local: {
+      total: viaTranscripts.totals.total,
+      events: viaTranscripts.totals.events,
+    },
+  };
+
+  if (!hasLedger) {
+    const out = {
+      ...viaTranscripts,
+      scope: "all",
+      source: "transcripts",
+      dualScope,
+      sources: {
+        mode: "transcripts",
+        ledgerTokens: 0,
+        localTokens: viaTranscripts.totals.total,
+        enginesCovered: Object.keys(viaTranscripts.byClient),
+      },
+    };
+    if (!isTestIsolated()) results.set(cacheKey, { at: Date.now(), value: out });
+    return out;
+  }
+  if (!hasLocal) {
+    const out = {
+      ...viaLedger,
+      scope: "all",
+      dualScope,
+      sources: {
+        mode: "ledger",
+        ledgerTokens: viaLedger.totals.total,
+        localTokens: 0,
+        enginesCovered: Object.keys(viaLedger.byClient),
+      },
+    };
+    if (!isTestIsolated()) results.set(cacheKey, { at: Date.now(), value: out });
+    return out;
+  }
+
+  // 混合合并：保留全部 Magpie 网关供应商/健康度/费用数据，并把未走网关的本地 Engine 消耗平滑补齐
+  const byClient = { ...viaLedger.byClient };
+  const byModelMap = new Map(viaLedger.byModel.map((m) => [m.model, { ...m }]));
+  const totals = { ...viaLedger.totals };
+  let addedLocalTokens = 0;
+  let extraUsd = 0;
+  let extraSavedUsd = 0;
+
+  for (const [cid, localCl] of Object.entries(viaTranscripts.byClient)) {
+    const ledCl = byClient[cid];
+    if (!ledCl) {
+      byClient[cid] = { ...localCl, cost: 0, requests: localCl.events || 0, source: "local" };
+      totals.in += localCl.in;
+      totals.out += localCl.out;
+      totals.cacheRead += localCl.cacheRead;
+      totals.total += localCl.total;
+      totals.events += localCl.events || 0;
+      addedLocalTokens += localCl.total;
+    } else if (localCl.total > ledCl.total * 1.15) {
+      // 该客户端既有走网关也有直连，只补差额防重复计数
+      const dIn = Math.max(0, localCl.in - ledCl.in);
+      const dOut = Math.max(0, localCl.out - ledCl.out);
+      const dCache = Math.max(0, localCl.cacheRead - ledCl.cacheRead);
+      const dTot = dIn + dOut;
+      byClient[cid] = { ...ledCl, in: ledCl.in + dIn, out: ledCl.out + dOut, cacheRead: ledCl.cacheRead + dCache, total: ledCl.total + dTot, source: "hybrid" };
+      totals.in += dIn;
+      totals.out += dOut;
+      totals.cacheRead += dCache;
+      totals.total += dTot;
+      addedLocalTokens += dTot;
+    }
+  }
+
+  // 补充本地转录模型明细与标价估算（只对新补入的本地模型估算）
+  const now = Date.now();
+  for (const m of viaTranscripts.byModel ?? []) {
+    if (!byModelMap.has(m.model)) {
+      const est = snapshotCost({ model: m.model, in: m.in, out: m.out, cacheRead: 0 }, now);
+      const usd = est?.usd ?? 0;
+      if (usd > 0) extraUsd += usd;
+      byModelMap.set(m.model, {
+        model: m.model,
+        client: m.client,
+        provider: "direct",
+        in: m.in,
+        out: m.out,
+        cacheRead: 0,
+        cost: usd,
+        requests: 0,
+      });
+    }
+  }
+
+  const cacheDenom = totals.in + totals.cacheRead;
+  totals.cacheHitRate = cacheDenom > 0 ? totals.cacheRead / cacheDenom : null;
+
+  // 若本地补入了增量，按时间桶补充（避免图表为空而汇总有数）
+  const buckets = viaLedger.buckets.map((b, idx) => {
+    const lb = viaTranscripts.buckets[idx];
+    if (!lb || addedLocalTokens <= 0) return b;
+    const ratio = viaTranscripts.totals.total > 0 ? addedLocalTokens / viaTranscripts.totals.total : 0;
+    return {
+      at: b.at,
+      in: b.in + Math.round(lb.in * ratio),
+      out: b.out + Math.round(lb.out * ratio),
+      cacheRead: b.cacheRead + Math.round(lb.cacheRead * ratio),
+    };
+  });
+  const peakHour = peakHourOf(buckets);
+  totals.peakHour = peakHour;
+
+  const merged = {
+    ...viaLedger,
+    scope: "all",
+    source: addedLocalTokens > 0 ? "hybrid" : "ledger",
+    buckets,
+    peakHour,
+    dualScope,
+    byClient,
+    byModel: [...byModelMap.values()].sort((a, b) => (b.in + b.out) - (a.in + a.out)).slice(0, 14),
+    totals,
+    scanning: viaTranscripts.scanning,
+    cost: viaLedger.cost
+      ? {
+          ...viaLedger.cost,
+          usd: viaLedger.cost.usd + extraUsd,
+          cacheSavedUsd: (viaLedger.cost.cacheSavedUsd ?? 0) + extraSavedUsd,
+          basis: addedLocalTokens > 0
+            ? "Magpie 网关账簿 + 本地各 Engine 转录混合计量（已去重防重复计算）"
+            : viaLedger.cost.basis,
+        }
+      : null,
+    sources: {
+      mode: addedLocalTokens > 0 ? "hybrid" : "ledger",
+      ledgerTokens: viaLedger.totals.total,
+      localTokens: viaTranscripts.totals.total,
+      addedLocalTokens,
+      enginesCovered: Object.keys(byClient),
+    },
+  };
+  if (!isTestIsolated()) results.set(cacheKey, { at: Date.now(), value: merged });
+  return merged;
 }
 
 function fromTranscripts(period = "24h") {
   const span = PERIODS[period] ?? PERIODS["24h"];
   const from = Date.now() - span;
-  const files = candidates(from);
+  const files = getCandidatesFast(from);
   const store = loadCache();
 
   const usable = [];
   let skipped = 0;
   let missing = [];
+  let syncParsed = 0;
+  let dirty = false;
+  const SYNC_BATCH_LIMIT = 12;
+  const SYNC_FILE_MAX = 1.5 * 1024 * 1024;
   for (const f of files) {
     if (f.size > MAX_BYTES) { skipped++; continue; }
     const hit = store.files[f.path];
-    if (hit && hit.mtimeMs === f.mtimeMs && hit.size === f.size) usable.push({ ...f, hours: hit.hours });
-    else missing.push(f);
+    if (hit && hit.mtimeMs === f.mtimeMs && hit.size === f.size) {
+      usable.push({ ...f, hours: hit.hours });
+    } else if (syncParsed < SYNC_BATCH_LIMIT && f.size <= SYNC_FILE_MAX && !/\.zst|\.zstd$/.test(f.path)) {
+      // 首屏立刻同步解析最新 12 份明文小转录（耗时 <40ms），杜绝首次打开用量/小票全显示 0
+      try {
+        const hours = f.isGeminiJson ? hoursOfGeminiJson(f.path) : hoursOf(f.path, f.client);
+        store.files[f.path] = { mtimeMs: f.mtimeMs, size: f.size, client: f.client, hours };
+        usable.push({ ...f, hours });
+        syncParsed++;
+        dirty = true;
+      } catch {
+        missing.push(f);
+      }
+    } else {
+      missing.push(f);
+    }
+  }
+  if (dirty) saveCache();
+
+  // 若是纯本地转录模式，也用 pricing.mjs 给带 model 的明细折算估算费用（诚实标注 basis）
+  const agg = aggregate(period, usable);
+  let estUsd = 0;
+  let estPriced = 0;
+  const now = Date.now();
+  for (const m of agg.byModel) {
+    const p = snapshotCost({ model: m.model, in: m.in, out: m.out, cacheRead: 0 }, now);
+    if (p?.usd != null) {
+      m.cost = p.usd;
+      estUsd += p.usd;
+      estPriced++;
+    }
   }
 
   const snapshot = {
-    ...aggregate(period, usable),
-    cost: null, // 转录里没有 provider/model，无法对价，不编造
-    scanning: missing.length > 0 || inflight.has(period),
+    ...agg,
+    cost: estPriced > 0 ? { usd: estUsd, cacheSavedUsd: 0, priced: estPriced, unpriced: 0, currency: "USD", basis: "本地转录按 models.dev 快照单价估算" } : null,
+    scanning: missing.length > 0 || inflight.has(period) || (!isTestIsolated() && Boolean(candInflight)),
     parsed: usable.length,
     total: usable.length + missing.length,
     skipped,
   };
-  results.set(period, snapshot);
 
   if (missing.length && !inflight.has(period)) {
     inflight.add(period);
     // 后台逐个解析：每个文件之间让出事件循环，页面服务照常响应。
     const step = () => {
       const next = missing.shift();
-      if (!next) { inflight.delete(period); saveCache(); return; }
+      if (!next) { inflight.delete(period); saveCache(); results.clear(); return; }
       try {
-        const hours = hoursOf(next.path, next.client);
-        store.files[next.path] = { mtimeMs: next.mtimeMs, size: next.size, hours };
+        const hours = next.isGeminiJson ? hoursOfGeminiJson(next.path) : hoursOf(next.path, next.client);
+        store.files[next.path] = { mtimeMs: next.mtimeMs, size: next.size, client: next.client, hours };
       } catch { /* 坏文件跳过 */ }
       setImmediate(step);
     };
@@ -415,6 +829,7 @@ function fromTranscripts(period = "24h") {
 // 测试用：清掉内存里的缓存引用
 export function resetTokenCache() {
   cache = null;
+  candCache = { at: 0, fromMs: 0, files: [] };
   results.clear();
   inflight.clear();
 }

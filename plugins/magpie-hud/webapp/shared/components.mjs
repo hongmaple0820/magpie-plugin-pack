@@ -130,6 +130,19 @@ export function askCard(ask, { sessions = [], compact = false, onAnswered, onOpe
     go.addEventListener("click", (ev) => { ev.stopPropagation(); onOpenSession(ask.sessionId); });
     head.append(go);
   }
+  const askClient = String(ask.sessionId || "").includes(":") ? ask.sessionId.split(":")[0] : (ask.host && ask.host !== "magpie-demo" ? ask.host : "");
+  if (askClient) {
+    const appBtn = el("button", "mh-btn ghost", "打开 Agent");
+    appBtn.type = "button";
+    appBtn.style.height = "20px";
+    appBtn.style.padding = "0 6px";
+    appBtn.style.fontSize = "10.5px";
+    appBtn.addEventListener("click", (ev) => {
+      ev.stopPropagation();
+      api.launchAgent({ client: askClient, sessionId: ask.sessionId || "", project: matched?.project || "", mode: "focus" });
+    });
+    head.append(appBtn);
+  }
   box.append(head);
 
   const zh = ask.displayReason?.zh || "";
@@ -165,20 +178,23 @@ export function askCard(ask, { sessions = [], compact = false, onAnswered, onOpe
     const yes = el("button", "mh-btn primary", "允许一次");
     yes.type = "button";
     yes.addEventListener("click", () => submit("allowed-once", "允许"));
+    const always = el("button", "mh-btn", "始终允许");
+    always.type = "button";
+    always.addEventListener("click", () => submit("allowed-always", "始终允许"));
     const no = el("button", "mh-btn danger", "拒绝");
     no.type = "button";
     no.addEventListener("click", () => submit("rejected", "拒绝"));
-    acts.append(yes, no);
+    acts.append(yes, always, no);
     box.append(acts);
     return box;
   }
 
-  // 提问卡（单选/多选/自填）
+  // 提问卡（单选/多选/自填，支持回车秒回）
   const qs = Array.isArray(ask.questions) ? ask.questions : [];
   const parts = [];
   qs.forEach((q, idx) => {
     const wrap = el("div", "mh-ask-q");
-    wrap.append(el("div", "mh-ask-qlabel", q.label || "问题 " + (idx + 1)));
+    wrap.append(el("div", "mh-ask-qlabel", q.label || q.question || "问题 " + (idx + 1)));
     const opts = el("div", "mh-ask-opts");
     const sync = () => {
       const missing = parts.filter(({ opts: o, other: inp }) => !o.querySelector(".on") && !inp.value.trim()).length;
@@ -187,7 +203,7 @@ export function askCard(ask, { sessions = [], compact = false, onAnswered, onOpe
     for (const o of Array.isArray(q.options) ? q.options : []) {
       const btn = el("button", "mh-ask-opt", o.label || o.value || "");
       btn.type = "button";
-      btn.dataset.v = String(o.value ?? "");
+      btn.dataset.v = String(o.value ?? o.label ?? "");
       btn.addEventListener("click", () => {
         if (q.multiSelect) btn.classList.toggle("on");
         else for (const sib of opts.children) sib.classList.toggle("on", sib === btn);
@@ -197,10 +213,13 @@ export function askCard(ask, { sessions = [], compact = false, onAnswered, onOpe
     }
     wrap.append(opts);
     const other = el("input", "mh-ask-input");
-    other.placeholder = "或者直接输入回答…";
-    other.addEventListener("input", () => {
-      const missing = parts.filter(({ opts: o, other: inp }) => !o.querySelector(".on") && !inp.value.trim()).length;
-      if (goBtn) goBtn.disabled = missing > 0;
+    other.placeholder = "或者直接输入回答，按 Enter 快速提交…";
+    other.addEventListener("input", sync);
+    other.addEventListener("keydown", (ev) => {
+      if (ev.key === "Enter" && !ev.shiftKey && goBtn && !goBtn.disabled) {
+        ev.preventDefault();
+        goBtn.click();
+      }
     });
     wrap.append(other);
     parts.push({ q, opts, other });
@@ -238,6 +257,11 @@ export function attachTooltip(node, textFn) {
   const show = () => {
     const text = typeof textFn === "function" ? textFn() : textFn;
     if (!text) return;
+    // 在矮透明桌面 HUD 或窄桌宠窗口中 DOM tooltip 会被透明窗口边界截断，改用系统原生 title 气泡（可自由浮出窗口外）
+    if (window.innerHeight < 96 || window.innerWidth < 280) {
+      node.title = text;
+      return;
+    }
     const tip = ensureTip();
     tip.textContent = text;
     tip.classList.add("show");
@@ -256,4 +280,186 @@ export function attachTooltip(node, textFn) {
   node.addEventListener("mouseleave", hide);
   node.addEventListener("focus", show);
   node.addEventListener("blur", hide);
+}
+
+/**
+ * 通用高工艺模态确认/向导弹窗（纯安全 DOM，支持异步分步进度与可复制命令回执）。
+ */
+export function openConfirmDialog({
+  title = "确认操作",
+  subtitle = "",
+  tone = "default",
+  items = [],
+  checkboxes = [],
+  confirmLabel = "确认执行",
+  cancelLabel = "取消",
+  danger = false,
+  onConfirm,
+} = {}) {
+  const backdrop = el("div", "mh-modal-backdrop");
+  const modal = el("div", `mh-modal tone-${danger ? "danger" : tone}`);
+  modal.setAttribute("role", "dialog");
+  modal.setAttribute("aria-modal", "true");
+
+  const head = el("div", "mh-modal-head");
+  const headTxt = el("div", "mh-modal-title");
+  headTxt.append(el("h3", "", title));
+  if (subtitle) headTxt.append(el("p", "", subtitle));
+  const closeX = el("button", "mh-modal-x", "×");
+  closeX.type = "button";
+  closeX.title = "关闭";
+  head.append(headTxt, closeX);
+  modal.append(head);
+
+  const body = el("div", "mh-modal-body");
+  if (Array.isArray(items) && items.length) {
+    const ul = el("div", "mh-modal-list");
+    for (const it of items) {
+      const row = el("div", "mh-modal-item");
+      const txt = el("div", "mh-modal-item-txt");
+      txt.append(el("b", "", it.label || ""));
+      if (it.detail) txt.append(el("span", "", it.detail));
+      row.append(txt);
+      if (it.badge) row.append(el("span", `mh-pill ${it.tone || ""}`.trim(), it.badge));
+      ul.append(row);
+    }
+    body.append(ul);
+  }
+
+  const checkedMap = {};
+  if (Array.isArray(checkboxes) && checkboxes.length) {
+    const cList = el("div", "mh-modal-checks");
+    for (const cb of checkboxes) {
+      checkedMap[cb.id] = Boolean(cb.checked);
+      const label = el("label", "mh-modal-check" + (cb.disabled ? " is-locked" : ""));
+      const inp = document.createElement("input");
+      inp.type = "checkbox";
+      inp.checked = Boolean(cb.checked);
+      inp.disabled = Boolean(cb.disabled);
+      inp.addEventListener("change", () => {
+        checkedMap[cb.id] = inp.checked;
+      });
+      const txt = el("div", "mh-modal-check-txt");
+      txt.append(el("b", "", cb.label || ""));
+      if (cb.desc) txt.append(el("span", "", cb.desc));
+      label.append(inp, txt);
+      cList.append(label);
+    }
+    body.append(cList);
+  }
+
+  const progressBox = el("div", "mh-modal-progress");
+  progressBox.hidden = true;
+  body.append(progressBox);
+  modal.append(body);
+
+  const foot = el("div", "mh-modal-foot");
+  const cancelBtn = el("button", "mh-btn ghost", cancelLabel);
+  cancelBtn.type = "button";
+  const okBtn = el("button", `mh-btn ${danger ? "danger" : "primary"}`, confirmLabel);
+  okBtn.type = "button";
+  foot.append(cancelBtn, okBtn);
+  modal.append(foot);
+  backdrop.append(modal);
+  document.body.append(backdrop);
+
+  let busy = false;
+  const onKey = (ev) => {
+    if (ev.key === "Escape" && !busy) ui.close();
+  };
+  document.addEventListener("keydown", onKey);
+
+  const ui = {
+    close() {
+      document.removeEventListener("keydown", onKey);
+      backdrop.remove();
+    },
+    setBusy(msg) {
+      busy = true;
+      cancelBtn.disabled = true;
+      okBtn.disabled = true;
+      closeX.disabled = true;
+      okBtn.textContent = msg || "处理中…";
+      progressBox.hidden = false;
+      progressBox.replaceChildren(el("div", "mh-modal-status", msg || "正在执行，请稍候…"));
+    },
+    setSteps(steps) {
+      progressBox.hidden = false;
+      const list = el("div", "mh-modal-steps");
+      for (const s of Array.isArray(steps) ? steps : []) {
+        const row = el("div", `mh-step-row is-${s.status || "done"}`);
+        const tag = s.status === "failed" ? "失败" : s.status === "skipped" ? "跳过" : "完成";
+        const pillCls = s.status === "failed" ? "bad" : s.status === "skipped" ? "" : "ok";
+        const txt = el("div", "mh-step-txt");
+        txt.append(el("b", "", s.label || ""), s.detail ? el("span", "", s.detail) : el("span", ""));
+        row.append(el("span", `mh-pill ${pillCls}`.trim(), tag), txt);
+        list.append(row);
+      }
+      progressBox.replaceChildren(list);
+    },
+    setDone(summary, extraCmd) {
+      busy = false;
+      closeX.disabled = false;
+      if (summary) {
+        progressBox.hidden = false;
+        progressBox.prepend(el("div", "mh-modal-summary ok", summary));
+      }
+      if (extraCmd) {
+        const cmdBox = el("div", "mh-modal-cmd");
+        const code = el("code", "", extraCmd);
+        const cpBtn = el("button", "mh-btn xs ghost", "复制命令");
+        cpBtn.type = "button";
+        cpBtn.addEventListener("click", async () => {
+          try {
+            await navigator.clipboard?.writeText(extraCmd);
+            cpBtn.textContent = "已复制";
+          } catch {
+            cpBtn.textContent = "请手动复制";
+          }
+        });
+        cmdBox.append(code, cpBtn);
+        progressBox.append(cmdBox);
+      }
+      const doneBtn = el("button", "mh-btn primary", "完成");
+      doneBtn.type = "button";
+      doneBtn.addEventListener("click", () => ui.close());
+      foot.replaceChildren(doneBtn);
+    },
+    setError(msg, extraCmd) {
+      busy = false;
+      cancelBtn.disabled = false;
+      okBtn.disabled = false;
+      closeX.disabled = false;
+      okBtn.textContent = "重试";
+      progressBox.hidden = false;
+      progressBox.append(el("div", "mh-modal-summary bad", msg || "操作未能完全成功"));
+      if (extraCmd) {
+        const cmdBox = el("div", "mh-modal-cmd");
+        cmdBox.append(el("code", "", extraCmd));
+        progressBox.append(cmdBox);
+      }
+    },
+  };
+
+  cancelBtn.addEventListener("click", () => { if (!busy) ui.close(); });
+  closeX.addEventListener("click", () => { if (!busy) ui.close(); });
+  backdrop.addEventListener("click", (ev) => {
+    if (ev.target === backdrop && !busy) ui.close();
+  });
+  okBtn.addEventListener("click", async () => {
+    if (busy) return;
+    if (typeof onConfirm === "function") {
+      try {
+        await onConfirm({ ...checkedMap }, ui);
+      } catch (error) {
+        ui.setError(String(error?.message ?? error));
+      }
+    } else {
+      ui.close();
+    }
+  });
+
+  if (danger || tone === "danger") setTimeout(() => cancelBtn.focus(), 0);
+  else setTimeout(() => okBtn.focus(), 0);
+  return ui;
 }

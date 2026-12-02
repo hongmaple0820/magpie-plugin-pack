@@ -166,6 +166,29 @@ async function paintInspector(id, channelOnline) {
   if (s.folder || s.project) mRow.append(el("span", "privacy-blur", s.folder || s.project));
   mRow.append(el("span", "mh-pill " + (s.pending ? "warn" : s.state === "running" ? "ok" : ""), phaseText(s)));
   hBody.append(mRow);
+  const actRow = el("div", "insp-actions");
+  const openAgentBtn = el("button", "mh-btn primary xs", `打开 ${meta.short}`);
+  openAgentBtn.type = "button";
+  openAgentBtn.addEventListener("click", async () => {
+    openAgentBtn.disabled = true;
+    await api.launchAgent({
+      client: s.client === "deepseek" ? "dsh" : s.client,
+      sessionId: s.id,
+      project: s.project || "",
+      mode: "focus",
+    });
+    setTimeout(() => { openAgentBtn.disabled = false; }, 900);
+  });
+  actRow.append(openAgentBtn);
+  if (s.project) {
+    const dirBtn = el("button", "mh-btn ghost xs", "打开项目目录");
+    dirBtn.type = "button";
+    dirBtn.addEventListener("click", () => {
+      api.launchAgent({ client: s.client, project: s.project, mode: "folder" });
+    });
+    actRow.append(dirBtn);
+  }
+  hBody.append(actRow);
   head.append(hBody);
   frag.append(head);
 
@@ -196,6 +219,15 @@ async function paintInspector(id, channelOnline) {
       bars.append(c);
     }
     tokSec.append(bars);
+    const axis = el("div", "chart-axis");
+    const firstAt = data.tokens.buckets[0]?.at;
+    const lastAt = data.tokens.buckets[data.tokens.buckets.length - 1]?.at;
+    const fmtT = (ms) => ms ? new Date(ms).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" }) : "";
+    axis.append(
+      el("span", "", `${fmtT(firstAt)} · ${data.tokens.buckets.length} 个时段`),
+      el("span", "", `峰值 ${shortNum(peak)} · ${fmtT(lastAt)}`),
+    );
+    tokSec.append(axis);
   } else {
     tokSec.append(el("div", "kpi-k", "近 24h 用量：暂无单会话转录统计"));
   }
@@ -349,9 +381,13 @@ function updateList(ctx) {
       } else if (s.state === "running") {
         end.append(equalizer("var(--ok)"), el("span", "mh-pill ok", "工作中"));
       } else {
-        end.append(el("span", "mh-pill", phaseText(s)));
-        const badge = srcBadge(s);
-        if (badge) end.append(badge);
+        const pill = el("span", "mh-pill", phaseText(s));
+        if (s.source?.kind === "mtime") pill.title = "基于文件最近活跃时间估算";
+        end.append(pill);
+        if (s.source?.kind === "registry" && s.presence === "online") {
+          const badge = srcBadge(s);
+          if (badge) end.append(badge);
+        }
       }
       row.append(end);
       refs.list.append(row);

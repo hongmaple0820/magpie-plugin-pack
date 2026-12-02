@@ -17,8 +17,16 @@ export function renderUsageView(body, actEl, ctx) {
   const settings = store.settings ?? {};
   const tokens = store.tokens;
 
-  // 顶栏时间范围与币种切换
+  // 顶栏口径（全本机总计 / Magpie 网关）+ 时间范围 + 币种切换
   actEl.replaceChildren();
+  const curScope = settings.usageScope === "gateway" ? "gateway" : "all";
+  const sSeg = el("div", "seg");
+  for (const [val, lbl] of [["all", "全本机总计"], ["gateway", "Magpie 网关口径"]]) {
+    const b = el("button", curScope === val ? "on" : "", lbl);
+    b.type = "button";
+    b.addEventListener("click", () => actions.setUsageScope(val));
+    sSeg.append(b);
+  }
   const pSeg = el("div", "seg");
   for (const [val, lbl] of PERIODS) {
     const b = el("button", store.tokenPeriod === val ? "on" : "", lbl);
@@ -33,7 +41,7 @@ export function renderUsageView(body, actEl, ctx) {
     b.addEventListener("click", () => actions.updateSettings({ currency: val }, true));
     cSeg.append(b);
   }
-  actEl.append(pSeg, cSeg);
+  actEl.append(sSeg, pSeg, cSeg);
 
   if (!tokens) {
     body.replaceChildren(el("div", "empty-box", "正在加载用量数据…"));
@@ -49,6 +57,18 @@ export function renderUsageView(body, actEl, ctx) {
   const health = tokens.health ?? {};
   const cost = tokens.cost;
 
+  // 0. 双口径对齐对照横幅（让「全本机」与「Magpie 网关账簿 usage.jsonl」数字透明可核验）
+  const dual = tokens.dualScope;
+  if (dual && (dual.gateway || dual.local)) {
+    const dBar = el("div", "rec-banner info");
+    const left = el("div", "rec-left");
+    const gwT = dual.gateway ? `Magpie 网关账簿 ${shortNum(dual.gateway.total)} tok（${dual.gateway.events} 次 · ${fmtMoney(dual.gateway.usd, settings)}）` : "Magpie 网关暂无账簿";
+    const locT = dual.local ? `本地直连转录 ${shortNum(dual.local.total)} tok` : "无本地转录增量";
+    left.append(el("span", "", `双口径透明对照 · 当前查看「${curScope === "gateway" ? "Magpie 网关严格口径" : "全本机总计（网关+直连去重）"}」：${gwT} ｜ ${locT}`));
+    dBar.append(left);
+    frag.append(dBar);
+  }
+
   // 1. 4 块核心分析 KPI
   const kpiGrid = el("div", "kpi-grid");
   const kpis = [
@@ -60,12 +80,16 @@ export function renderUsageView(body, actEl, ctx) {
     },
     {
       k: "折算费用",
-      v: fmtMoney(cost?.usd, settings),
+      v: (cost && (cost.usd ?? 0) < 0.005 && (cost.unpriced ?? 0) > 0)
+        ? "—"
+        : fmtMoney(cost?.usd, settings),
       s: cost?.cacheSavedUsd > 0.01
         ? `缓存读已省 ${fmtMoney(cost.cacheSavedUsd, settings)}`
         : cost?.unpriced
-          ? `${cost.unpriced} 次未定价`
-          : tokens.source === "ledger" ? "基于 Magpie 请求账簿" : "本地转录无单价",
+          ? `${cost.unpriced} 次未定价（不编造）`
+          : tokens.source === "hybrid"
+            ? "网关账簿 + 本地转录（仅统计已定价模型）"
+            : tokens.source === "ledger" ? "基于 Magpie 请求账簿" : "本地转录暂无官方单价",
       cls: "",
       blur: true,
     },
@@ -100,7 +124,8 @@ export function renderUsageView(body, actEl, ctx) {
   const chartCard = el("section", "card");
   const cHead = el("div", "card-head");
   const srcBits = [];
-  if (tokens.source === "ledger") srcBits.push(`Magpie 账簿 · ${tokens.total} 条`);
+  if (tokens.source === "hybrid") srcBits.push(`混合计量 · Magpie 账簿 + 多引擎本地转录`);
+  else if (tokens.source === "ledger") srcBits.push(`Magpie 账簿 · ${tokens.total} 条`);
   else if (tokens.scanning) srcBits.push(`扫描中 ${tokens.parsed}/${tokens.total}`);
   else srcBits.push(`本地转录 · ${tokens.total} 份`);
   if (tokens.internal) srcBits.push(`已剔除 ${tokens.internal} 次网关内部调用`);
@@ -185,7 +210,40 @@ export function renderUsageView(body, actEl, ctx) {
     frag.append(hmCard);
   }
 
-  // 4. 下方两栏：按 Provider 表现（含 TTFT / 错误率 / 订阅回本倍率） + 按 Model 明细
+  // 4. 下方模块：按 Engine 消耗总览（全客户端） + 按 Provider 表现 + 按模型明细
+  const engRows = Object.entries(tokens.byClient ?? {})
+    .map(([client, v]) => ({ client, ...v, total: v.total ?? (v.in ?? 0) + (v.out ?? 0) }))
+    .filter((r) => r.total > 0)
+    .sort((a, b) => b.total - a.total);
+
+  const eCard = el("section", "card");
+  const eHead = el("div", "card-head");
+  const srcTag = tokens.source === "hybrid" ? "网关 + 本地全引擎混合" : tokens.source === "transcripts" ? "本地多引擎转录" : "Magpie 网关";
+  eHead.append(el("h2", "", "按 Engine 消耗总览"), el("span", "hint", `${engRows.length} 个活跃引擎 · ${srcTag}`));
+  eCard.append(eHead);
+  if (!engRows.length) {
+    eCard.append(el("div", "empty-box", "当前周期暂无各 Engine 的 Token 消耗记录。"));
+  } else {
+    const maxE = Math.max(1, ...engRows.map((r) => r.total));
+    const list = el("div", "rank-list");
+    for (const r of engRows) {
+      const row = el("div", "rank-row");
+      const name = el("div", "rank-name");
+      const srcPill = r.source === "local" ? "直连" : r.source === "hybrid" ? "混合" : "网关";
+      name.append(agentAvatar(r.client, 18), el("span", "", clientMeta(r.client).name), el("span", "mh-pill", srcPill));
+      const meter = linearMeter((r.total / maxE) * 100, "ok");
+      const meta = el("div", "rank-meta");
+      meta.append(
+        el("div", "privacy-blur", shortNum(r.total) + (r.cost ? ` · ${fmtMoney(r.cost, settings)}` : "")),
+        el("div", "rank-sub", `入 ${shortNum(r.in ?? 0)} · 出 ${shortNum(r.out ?? 0)}${r.cacheRead ? ` · 缓存 ${shortNum(r.cacheRead)}` : ""}`),
+      );
+      row.append(name, meter, meta);
+      list.append(row);
+    }
+    eCard.append(list);
+  }
+  frag.append(eCard);
+
   const two = el("div", "two-col");
 
   // 按 Provider
@@ -242,7 +300,10 @@ export function renderUsageView(body, actEl, ctx) {
       const tot = (m.in ?? 0) + (m.out ?? 0);
       const row = el("div", "rank-row");
       const name = el("div", "rank-name");
-      name.append(agentAvatar(m.provider || m.client, 16), el("span", "", m.model === "unknown" ? "未知模型" : m.model));
+      const mLabel = m.model === "unknown" ? "未知模型" : m.model;
+      const mSpan = el("span", "", mLabel);
+      mSpan.title = mLabel;
+      name.append(agentAvatar(m.provider || m.client, 16), mSpan);
       const meter = linearMeter((tot / maxM) * 100, "ok");
       const meta = el("div", "rank-meta");
       meta.append(

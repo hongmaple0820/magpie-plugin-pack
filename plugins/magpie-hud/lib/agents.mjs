@@ -10,12 +10,76 @@
 //   3. 注意边界：「已安装」= 数据目录存在或宿主已登记；「可扫描会话」取决于是否有对应
 //      转录/数据库扫描器（见 lib/clients.mjs）；「可发消息」目前支持 Claude Code / Codex / DSH。
 import { existsSync, readdirSync, readFileSync, statSync } from "node:fs";
+import { execFile } from "node:child_process";
 import { join } from "node:path";
 import { homedir } from "node:os";
 import { CLIENTS } from "./clients.mjs";
 
 function homeDir() {
   return process.env.MAGPIE_AGENTS_HOME || homedir();
+}
+
+function isIsolatedTest() {
+  return Boolean(process.env.MAGPIE_AGENTS_HOME);
+}
+
+// 跳过的巨型缓存目录，防止同步递归扫描阻塞 Bun/Node 事件循环
+const SKIP_DIRS = new Set([
+  "node_modules", ".git", "Cache", "Code Cache", "GPUCache", "CachedData",
+  "DawnCache", "GrShaderCache", "ShaderCache", "blob_storage", "Service Worker",
+  "Crashpad", "IndexedDB", "Local Storage", "Session Storage", "logs", "backups",
+  "auto-backups", "snapshots", "CachedExtensions", "CachedExtensionVSIXs", "WebStorage",
+]);
+
+// 运行中进程名 → Agent ID 精确映射（Windows/macOS/Linux 小写去后缀精确匹配，避免误伤 claudeweb / gemini-web2api 等无关进程）
+const PROCESS_EXACT_MAP = new Map([
+  ["antigravity", "antigravity"],
+  ["antigravity-cli", "antigravity"],
+  ["agy", "antigravity"],
+  ["codex", "codex"],
+  ["codex-cli", "codex"],
+  ["codex-desktop", "codex"],
+  ["claude", "claude"],
+  ["claude-code", "claude"],
+  ["claude-desktop", "claude-desktop"],
+  ["dsh", "dsh"],
+  ["deepseek harness", "dsh"],
+  ["opencode", "opencode"],
+  ["mimocode", "mimocode"],
+  ["gemini", "gemini"],
+  ["gemini-cli", "gemini"],
+  ["qwen", "qwen"],
+  ["qwen-code", "qwen"],
+  ["cursor", "cursor"],
+  ["trae cn", "trae-cn"],
+  ["trae-cn", "trae-cn"],
+  ["trae", "trae"],
+  ["windsurf", "windsurf"],
+  ["codebuddy", "codebuddy"],
+  ["workbuddy", "workbuddy"],
+  ["qoder", "qoder"],
+  ["zcode", "zcode"],
+  ["zed", "zed"],
+  ["kiro", "kiro"],
+  ["cherrystudio", "cherrystudio"],
+  ["cherry studio", "cherrystudio"],
+  ["obsidian", "obsidian"],
+  ["alma", "alma"],
+  ["openclaw", "openclaw"],
+  ["astrbot", "astrbot"],
+  ["code", "vscode"],
+]);
+
+/** 精确匹配进程名（支持传完整路径或带 .exe 后缀的进程名） */
+export function matchProcessName(rawName) {
+  const base = String(rawName ?? "")
+    .trim()
+    .split(/[\\/]/)
+    .pop()
+    .replace(/\.exe$/i, "")
+    .toLowerCase();
+  if (!base) return null;
+  return PROCESS_EXACT_MAP.get(base) ?? null;
 }
 
 // 统一跨平台目录助记：全部为相对 home 的路径片段，宁缺不猜。
@@ -126,7 +190,10 @@ export const AGENTS = {
   aionui: { name: "AionUi", dirs: [".aionui", "AppData/Roaming/AionUi", "Library/Application Support/AionUi"] },
   lody: { name: "Lody", dirs: [".lody", ".config/lody"] },
 
-  // ── 常见社区编码 Agent + 宿主自身 ────────────────────────────────────
+  // ── 常见社区编码 Agent + 宿主补齐 + 宿主自身 ──────────────────────────
+  bub: { name: "Bub", dirs: [".bub", ".config/bub"] },
+  "pi-desktop": { name: "PI-Desktop", dirs: [".pi-desktop", "AppData/Roaming/PI-Desktop", "Library/Application Support/PI-Desktop"] },
+  orca: { name: "Orca", dirs: [".orca", ".config/orca", "AppData/Roaming/Orca", "Library/Application Support/Orca"] },
   continue: { name: "Continue", dirs: [".continue"] },
   aider: { name: "Aider", dirs: [".aider"] },
   amp: { name: "Amp", dirs: [".amp", ".config/amp"] },
@@ -135,8 +202,18 @@ export const AGENTS = {
 };
 
 const RECENT_MS = 7 * 86_400_000;
+const DETECT_CACHE_TTL_MS = 15_000;
+const RUNTIME_CACHE_TTL_MS = 8_000;
 
-function newestUnder(target, depth = 2) {
+let detectCache = null; // { home, at, list }
+let liveProcsCache = { at: 0, ids: new Set(), inflight: null };
+let magpieCliCache = { at: 0, map: new Map(), inflight: null };
+
+export function invalidateAgentsCache() {
+  detectCache = null;
+}
+
+function newestUnder(target, depth = 1) {
   let newest = 0;
   try {
     const st = statSync(target);
@@ -149,7 +226,10 @@ function newestUnder(target, depth = 2) {
     if (level > depth) return;
     let entries;
     try { entries = readdirSync(d, { withFileTypes: true }); } catch { return; }
-    for (const e of entries) {
+    const limit = Math.min(entries.length, 120);
+    for (let i = 0; i < limit; i++) {
+      const e = entries[i];
+      if (e.isDirectory() && SKIP_DIRS.has(e.name)) continue;
       const p = join(d, e.name);
       try {
         const st = statSync(p);
@@ -160,6 +240,118 @@ function newestUnder(target, depth = 2) {
   };
   walk(target, 0);
   return newest;
+}
+
+function execAsync(cmd, args, timeout = 4000) {
+  return new Promise((resolve) => {
+    try {
+      execFile(cmd, args, { timeout, windowsHide: true, maxBuffer: 2 * 1024 * 1024 }, (err, stdout) => {
+        if (err) resolve("");
+        else resolve(String(stdout ?? ""));
+      });
+    } catch {
+      resolve("");
+    }
+  });
+}
+
+/**
+ * 异步扫描本机活进程（非阻塞、8s 缓存；隔离测试下跳过）。
+ */
+export function refreshLiveProcesses() {
+  if (isIsolatedTest()) return Promise.resolve(liveProcsCache.ids);
+  if (liveProcsCache.inflight) return liveProcsCache.inflight;
+  if (Date.now() - liveProcsCache.at < RUNTIME_CACHE_TTL_MS) return Promise.resolve(liveProcsCache.ids);
+
+  liveProcsCache.inflight = (async () => {
+    const found = new Set();
+    try {
+      const out = process.platform === "win32"
+        ? await execAsync("tasklist", ["/FO", "CSV", "/NH"], 3500)
+        : await execAsync("ps", ["-eo", "comm="], 3000);
+      const lines = out.split(/\r?\n/);
+      for (const raw of lines) {
+        if (!raw.trim()) continue;
+        const name = process.platform === "win32"
+          ? (raw.split(",")[0] || "").replace(/^"|"$/g, "")
+          : raw.trim();
+        const agentId = matchProcessName(name);
+        if (agentId) found.add(agentId);
+      }
+      liveProcsCache.ids = found;
+      liveProcsCache.at = Date.now();
+    } catch { /* ignore */ } finally {
+      liveProcsCache.inflight = null;
+    }
+    return liveProcsCache.ids;
+  })();
+  return liveProcsCache.inflight;
+}
+
+// 名称 → id 反向查找表，用于解析 `magpie agents` CLI 输出
+const NAME_TO_ID = (() => {
+  const m = new Map();
+  for (const [id, spec] of Object.entries(AGENTS)) {
+    m.set(spec.name.toLowerCase(), id);
+    m.set(id.toLowerCase(), id);
+  }
+  return m;
+})();
+
+function slugifyAgentName(name) {
+  return name.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "") || "agent";
+}
+
+/**
+ * 异步同步宿主 `magpie agents` 输出（解析当前配置模型与检测状态，60s 缓存）。
+ */
+export function refreshMagpieCliAgents(force = false) {
+  if (isIsolatedTest()) return Promise.resolve(magpieCliCache.map);
+  if (magpieCliCache.inflight) return magpieCliCache.inflight;
+  if (!force && Date.now() - magpieCliCache.at < 60_000) return Promise.resolve(magpieCliCache.map);
+
+  magpieCliCache.inflight = (async () => {
+    try {
+      const bin = process.platform === "win32" ? "magpie.com" : "magpie";
+      let out = await execAsync(bin, ["agents"], 5000);
+      if (!out && process.platform === "win32") out = await execAsync("magpie", ["agents"], 5000);
+      if (out) {
+        const next = new Map();
+        for (const line of out.split(/\r?\n/)) {
+          const trimmed = line.trim();
+          if (!trimmed) continue;
+          const cols = trimmed.split(/\s{2,}/);
+          const displayName = cols[0]?.trim();
+          if (!displayName || displayName.startsWith("magpie ")) continue;
+          const rest = cols.slice(1).join("  ");
+          const detected = !/not detected/i.test(rest);
+          const id = NAME_TO_ID.get(displayName.toLowerCase()) || slugifyAgentName(displayName);
+          next.set(id, {
+            id,
+            name: displayName,
+            detected,
+            model: detected ? (cols[1] || "").trim() : "",
+            configPath: detected ? (cols[2] || "").trim() : "",
+          });
+        }
+        if (next.size > 0) {
+          magpieCliCache.map = next;
+          magpieCliCache.at = Date.now();
+          detectCache = null;
+        }
+      }
+    } catch { /* ignore */ } finally {
+      magpieCliCache.inflight = null;
+    }
+    return magpieCliCache.map;
+  })();
+  return magpieCliCache.inflight;
+}
+
+export async function refreshAgentsRuntime(force = false) {
+  await Promise.all([refreshLiveProcesses(), refreshMagpieCliAgents(force)]);
+  if (force) detectCache = null;
+  return detectAgents({ force });
 }
 
 function readJsonSafe(path) {
@@ -240,10 +432,24 @@ export function agentName(id) {
  * 本机各 agent 的安装与活动情况（静态全量表 + 宿主 magpie 动态同步）。
  * @returns {Array<{id, name, installed, dir, lastActiveMs, active, transcripts, scanner, hostSynced}>}
  */
-export function detectAgents() {
+export function detectAgents(opts = {}) {
   const home = homeDir();
   const now = Date.now();
+  const force = Boolean(opts?.force);
+  if (!force && !isIsolatedTest() && detectCache && detectCache.home === home && now - detectCache.at < DETECT_CACHE_TTL_MS) {
+    // 后台触发异步刷新活进程与宿主 CLI 列表（不阻塞当前请求）
+    refreshLiveProcesses().catch(() => {});
+    refreshMagpieCliAgents(false).catch(() => {});
+    return detectCache.list;
+  }
+  if (!isIsolatedTest()) {
+    refreshLiveProcesses().catch(() => {});
+    refreshMagpieCliAgents(false).catch(() => {});
+  }
+
   const hostExtra = readHostMagpieAgents(home);
+  const liveProcs = isIsolatedTest() ? new Set() : liveProcsCache.ids;
+  const cliMap = isIsolatedTest() ? new Map() : magpieCliCache.map;
   const out = [];
   const seen = new Set();
 
@@ -255,38 +461,74 @@ export function detectAgents() {
       if (existsSync(p)) { foundDir = p; break; }
     }
     const hostInfo = hostExtra.get(id);
+    const cliInfo = cliMap.get(id);
+    const running = liveProcs.has(id);
     const dirMtime = foundDir ? newestUnder(foundDir) : 0;
     const lastActiveMs = Math.max(dirMtime, hostInfo?.atMs ?? 0);
-    const installed = !!foundDir || !!hostInfo;
+    const installed = !!foundDir || !!hostInfo || Boolean(cliInfo?.detected) || running;
     out.push({
       id,
       name: spec.name,
       installed,
-      dir: foundDir ?? hostInfo?.dir ?? null,
+      running,
+      dir: foundDir ?? hostInfo?.dir ?? (cliInfo?.configPath || null),
       lastActiveMs: lastActiveMs || null,
-      active: !!lastActiveMs && now - lastActiveMs < RECENT_MS,
+      active: running || (!!lastActiveMs && now - lastActiveMs < RECENT_MS),
       transcripts: spec.transcripts ?? [],
       scanner: Boolean(CLIENTS[id]),
-      hostSynced: !!hostInfo,
+      hostSynced: !!hostInfo || Boolean(cliInfo?.detected),
+      magpieModel: cliInfo?.model || "",
+      magpieSupported: cliMap.size ? cliMap.has(id) : true,
     });
   }
 
   // 追加宿主 magpie 动态发现的 agent（如 WSL 实例 `claude@wsl:Ubuntu-24.04` 或新版 magpie 新增 agent）
   for (const [id, hostInfo] of hostExtra.entries()) {
     if (seen.has(id)) continue;
+    seen.add(id);
     const lastActiveMs = hostInfo.atMs || 0;
     out.push({
       id,
       name: agentName(id),
       installed: true,
+      running: false,
       dir: hostInfo.dir ?? null,
       lastActiveMs: lastActiveMs || null,
       active: !!lastActiveMs && now - lastActiveMs < RECENT_MS,
       transcripts: [],
       scanner: Boolean(CLIENTS[id] || (hostInfo.baseId && CLIENTS[hostInfo.baseId])),
       hostSynced: true,
+      magpieModel: "",
+      magpieSupported: true,
     });
   }
 
-  return out.sort((a, b) => (Number(b.installed) - Number(a.installed)) || a.name.localeCompare(b.name));
+  // 追加宿主 `magpie agents` CLI 中未来可能新增的任意 agent
+  for (const [id, cliInfo] of cliMap.entries()) {
+    if (seen.has(id)) continue;
+    seen.add(id);
+    out.push({
+      id,
+      name: cliInfo.name || agentName(id),
+      installed: Boolean(cliInfo.detected),
+      running: liveProcs.has(id),
+      dir: cliInfo.configPath || null,
+      lastActiveMs: cliInfo.detected ? now : null,
+      active: Boolean(cliInfo.detected),
+      transcripts: [],
+      scanner: Boolean(CLIENTS[id]),
+      hostSynced: Boolean(cliInfo.detected),
+      magpieModel: cliInfo.model || "",
+      magpieSupported: true,
+    });
+  }
+
+  out.sort((a, b) =>
+    (Number(b.running) - Number(a.running)) ||
+    (Number(b.installed) - Number(a.installed)) ||
+    (Number(b.active) - Number(a.active)) ||
+    a.name.localeCompare(b.name)
+  );
+  if (!isIsolatedTest()) detectCache = { home, at: now, list: out };
+  return out;
 }

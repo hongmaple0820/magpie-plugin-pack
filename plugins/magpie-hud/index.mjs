@@ -13,11 +13,25 @@
 // 入口只导出这一个插件函数：host 把入口导出的每个函数都当作一个插件
 // 运行（magpie-nest 同款约定），多导出一个辅助函数都会被当成插件跑掉。
 import { AGENTS_TOOLS } from "./lib/tools.mjs";
-import { startPageService } from "./lib/pageservice.mjs";
+import { startPageService, stopPageServices } from "./lib/pageservice.mjs";
 import { bridgeEngine, startQuotaSampler } from "./lib/engine.mjs";
-import { desktopAlive, desktopWanted, launchDesktop, noteLaunch } from "./lib/desktop.mjs";
+import { desktopAlive, desktopStatus, desktopWanted, launchDesktop, noteLaunch, stopDesktop } from "./lib/desktop.mjs";
+
+let shutdownHooked = false;
+function registerShutdownCleanup() {
+  if (shutdownHooked) return;
+  shutdownHooked = true;
+  const cleanup = () => {
+    try { stopDesktop({ keepWanted: true }); } catch { /* ignore */ }
+    Promise.resolve(stopPageServices()).catch(() => {});
+  };
+  for (const sig of ["SIGTERM", "SIGINT"]) {
+    try { process.once(sig, cleanup); } catch { /* ignore */ }
+  }
+}
 
 export const MagpieHudPlugin = async (input, options) => {
+  registerShutdownCleanup();
   const engine = await bridgeEngine();
   const service = await startPageService(options, engine);
   if (service?.error) console.error("magpie-hud page service:", service.error);
@@ -30,13 +44,18 @@ export const MagpieHudPlugin = async (input, options) => {
     const { readSettings } = await import("./lib/settings.mjs");
     hudSettings = readSettings();
   } catch { /* 设置读不到就当没关 */ }
-  if (service?.port && desktopWanted(options, hudSettings)) {
+  if (service?.port && !service?.error && desktopWanted(options, hudSettings)) {
     const hud = noteLaunch({ wanted: true, ...launchDesktop({ port: service.port }) });
     if (hud.started) {
       console.error("magpie-hud desktop: started pid " + hud.pid + " (" + hud.bin + ")");
-      // 创建了进程 ≠ 窗口出现了：2 秒后回看一眼，死掉就如实报（失败标记由 lib/desktop.mjs 落盘）。
+      // 创建了进程 ≠ 窗口出现了：2 秒后回看一眼；单实例复用已有 HUD 时会以 exit 0 退出且无 failMark，不误报。
       setTimeout(() => {
-        if (!desktopAlive(hud.pid)) console.error("magpie-hud desktop: process exited within 2s; check the .failed mark beside the plugin");
+        const st = desktopStatus();
+        if (!desktopAlive(hud.pid) && st.failMark) {
+          console.error(
+            "magpie-hud desktop: process exited abnormally (code " + (st.failMark.code ?? "?") + "); check the .failed mark beside the plugin",
+          );
+        }
       }, 2000).unref?.();
     } else if (/no binary/.test(hud.reason ?? "")) { /* 没装桥，静默 */ }
     else console.error("magpie-hud desktop: " + hud.reason);

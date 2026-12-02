@@ -13,6 +13,7 @@ pub struct Tray {
     #[allow(dead_code)]
     pub icon: TrayIcon,
     pub toggle: MenuId,
+    pub toggle_pet: MenuId,
     pub switch_mode: MenuId,
     pub panel: MenuId,
     /// 点击穿透开关：HUD 挡住屏幕时让鼠标穿过去；再点一次恢复（只能从托盘点回来）
@@ -66,24 +67,27 @@ fn make_icon() -> Icon {
 pub fn build() -> Option<Tray> {
     let menu = Menu::new();
     let toggle = MenuItem::new("显示 / 隐藏 HUD", true, None);
-    let switch_mode = MenuItem::new("切换形态（药丸 / 悬浮球）", true, None);
+    let toggle_pet = MenuItem::new("显示 / 隐藏 桌宠小鹊", true, None);
+    let switch_mode = MenuItem::new("切换形态（药丸 / 刘海 / 星环）", true, None);
     let panel = MenuItem::new("打开完整指挥台", true, None);
     let through = MenuItem::new("点击穿透（开 / 关）", true, None);
     let quit = MenuItem::new("退出", true, None);
     menu.append(&toggle).ok()?;
+    menu.append(&toggle_pet).ok()?;
     menu.append(&switch_mode).ok()?;
     menu.append(&panel).ok()?;
     menu.append(&through).ok()?;
     menu.append(&quit).ok()?;
     let icon = TrayIconBuilder::new()
         .with_menu(Box::new(menu))
-        .with_tooltip("鹊楼 · agent HUD")
+        .with_tooltip("鹊楼 · 多 Engine HUD 与桌宠小鹊")
         .with_icon(make_icon())
         .build()
         .ok()?;
     Some(Tray {
         icon,
         toggle: toggle.id().clone(),
+        toggle_pet: toggle_pet.id().clone(),
         switch_mode: switch_mode.id().clone(),
         panel: panel.id().clone(),
         through: through.id().clone(),

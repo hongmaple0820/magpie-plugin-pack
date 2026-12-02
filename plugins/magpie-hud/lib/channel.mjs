@@ -139,7 +139,9 @@ export function answerAsk(id, value, root = channelRoot()) {
   const ask = readJson(join(root, "asks", id + ".json"));
   if (!ask) return { ok: false, error: "这张卡已经不在等回答了。" };
   if (ask.kind === "approval") {
-    if (value !== "allowed-once" && value !== "rejected") return { ok: false, error: "审批只有同意或拒绝两种答案。" };
+    if (value !== "allowed-once" && value !== "allowed-always" && value !== "rejected") {
+      return { ok: false, error: "审批只有同意或拒绝两种答案。" };
+    }
   } else {
     const answers = Array.isArray(value?.answers) ? value.answers : null;
     const wanted = Array.isArray(ask.questions) ? ask.questions : [];
@@ -152,15 +154,66 @@ export function answerAsk(id, value, root = channelRoot()) {
       }
     }
   }
-  const ok = writeJson(join(root, "asks", id + ".answer"), { value, at: Date.now(), by: "panel" });
+  const normalized = ask.kind === "approval" && value === "allowed-always" ? "allowed-once" : value;
+  const ok = writeJson(join(root, "asks", id + ".answer"), { value: normalized, rawValue: value, at: Date.now(), by: "panel" });
   if (!ok) return { ok: false, error: "写不进通道目录（权限或磁盘）。" };
+  // 模拟演练卡或 Claude 通道卡在用户应答后立即清理，形成即时闭环
+  if (ask.test === true || id.startsWith("ask_test") || id.startsWith("ask_cc")) {
+    try { unlinkSync(join(root, "asks", id + ".json")); } catch {}
+    try { unlinkSync(join(root, "asks", id + ".answer")); } catch {}
+  }
   try {
     appendFileSync(
       join(root, "asks.log.jsonl"),
-      JSON.stringify({ at: Date.now(), id, kind: ask.kind, sessionId: ask.sessionId, by: "panel" }) + "\n",
+      JSON.stringify({ at: Date.now(), id, kind: ask.kind, sessionId: ask.sessionId, by: "panel", value: normalized }) + "\n",
     );
   } catch {}
   return { ok: true };
+}
+
+/**
+ * 创建一条端到端模拟演练审批/提问卡（验证 HUD、桌宠气泡、通知、音效与审批闭环）。
+ */
+export function createTestAsk(kind = "approval", root = channelRoot()) {
+  const isQ = kind === "question";
+  const id = "ask_test" + Date.now().toString(36) + Math.random().toString(36).slice(2, 6);
+  const now = Date.now();
+  const payload = isQ
+    ? {
+        id,
+        kind: "question",
+        test: true,
+        sessionId: "dsh:demo-session",
+        host: "magpie-demo",
+        at: now,
+        reason: "演练测试：请选择接下来要优先优化的模块？",
+        displayReason: { zh: "演练测试：请选择接下来要优先优化的模块？", en: "Demo question: Which module should we optimize next?" },
+        questions: [
+          {
+            id: "q1",
+            question: "演练测试：小鹊收到一条 Agent 提问，请选择或直接回复：",
+            options: [
+              { label: "继续执行单元测试", description: "运行全量回归并检查性能" },
+              { label: "先展示改动摘要", description: "总结关键文件变更后再合并" },
+            ],
+            allowCustom: true,
+          },
+        ],
+      }
+    : {
+        id,
+        kind: "approval",
+        test: true,
+        sessionId: "claude:demo-session",
+        host: "magpie-demo",
+        at: now,
+        toolName: "run_terminal_command",
+        reason: "演练测试：请求执行 npm test 验证代码变更",
+        displayReason: { zh: "演练测试：Agent 请求执行命令 `npm test`", en: "Demo approval: Agent wants to run `npm test`" },
+        arguments: JSON.stringify({ command: "npm test", cwd: "./plugins/magpie-hud" }, null, 2),
+      };
+  const ok = writeJson(join(root, "asks", id + ".json"), payload);
+  return ok ? { ok: true, id, ask: payload } : { ok: false, error: "无法写入模拟测试卡。" };
 }
 
 // 下发一句话：写 prompts/<session>/<seq>.json，插件下一拍（≤1 秒）投进会话。

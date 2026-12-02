@@ -10,9 +10,9 @@
 //      子进程结束后原子更新回执为 state="done"（含提取出的真实回答文本）或 state="refused"（含真实错误）；
 //      get_message 读回执即可拿到最终答案。
 //   3. 每家命令都可用 `MAGPIE_AGENTS_<CLIENT>_CMD` 环境变量覆盖（方便测试或自定义路径）。
-import { existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from "node:fs";
-import { spawn, spawnSync } from "node:child_process";
-import { dirname, join } from "node:path";
+import { accessSync, constants as fsConstants, existsSync, mkdirSync, readFileSync, renameSync, statSync, writeFileSync } from "node:fs";
+import { spawn } from "node:child_process";
+import { delimiter, dirname, extname, join } from "node:path";
 import { homedir } from "node:os";
 import { randomUUID } from "node:crypto";
 
@@ -79,6 +79,45 @@ export function stripClientPrefix(client, sessionId) {
   return s.startsWith(prefix) ? s.slice(prefix.length) : s;
 }
 
+function findExecutableInPath(bin) {
+  const pathEnv = process.env.PATH ?? process.env.Path ?? "";
+  if (!pathEnv || !bin) return false;
+  const dirs = new Set(
+    pathEnv
+      .split(delimiter)
+      .map((d) => d.trim().replace(/^"(.*)"$/, "$1"))
+      .filter(Boolean),
+  );
+  if (process.platform === "win32") {
+    const hasExt = extname(bin) !== "";
+    const exts = hasExt
+      ? [""]
+      : (process.env.PATHEXT || ".COM;.EXE;.BAT;.CMD")
+          .split(";")
+          .map((e) => e.trim())
+          .filter(Boolean);
+    for (const dir of dirs) {
+      for (const ext of exts) {
+        const full = join(dir, hasExt ? bin : bin + ext);
+        try {
+          if (statSync(full).isFile()) return true;
+        } catch { /* ignore */ }
+      }
+    }
+    return false;
+  }
+  for (const dir of dirs) {
+    const full = join(dir, bin);
+    try {
+      if (statSync(full).isFile()) {
+        accessSync(full, fsConstants.X_OK);
+        return true;
+      }
+    } catch { /* ignore */ }
+  }
+  return false;
+}
+
 /**
  * 检查目标 CLI 是否可执行（带 60s 缓存；若设置了自定义 *_CMD 环境变量直接视为可用）。
  */
@@ -90,14 +129,7 @@ export function isCliAvailable(client) {
   const now = Date.now();
   const cached = availCache.get(bin);
   if (cached && now - cached.at < AVAIL_TTL_MS) return cached.ok;
-  let ok = false;
-  try {
-    const cmd = process.platform === "win32" ? "where" : "which";
-    const res = spawnSync(cmd, [bin], { stdio: "ignore", timeout: 2500, windowsHide: true });
-    ok = res.status === 0;
-  } catch {
-    ok = false;
-  }
+  const ok = findExecutableInPath(bin);
   availCache.set(bin, { ok, at: now });
   return ok;
 }
