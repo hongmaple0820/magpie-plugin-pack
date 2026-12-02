@@ -2,6 +2,12 @@
 
 本机 AI coding agent 的桌面 HUD，一个插件两半：给人看的面板 + 给 agent 用的七个 MCP 工具。数据引擎（会话扫描 / journal / 额度读取）在本插件自己的 lib 里，两半共用；引擎加载失败（通常是 fzstd 依赖损坏）只降级面板（API 返回 requires），工具半照常返回。
 
+<p align="center">
+  <img src="../../docs/magpie-hud-showcase.jpg" alt="鹊楼 (magpie-hud) 桌面悬浮 HUD、桌宠「小鹊」与总览面板（含 24h 用量趋势与 3D 热敏算力小票）" width="100%"/>
+  <br/>
+  <sub>鹊楼（magpie-hud）效果预览：顶部无边框悬浮 HUD 胶囊、桌面小宠「小鹊」、总览面板与 3D 柔性热敏算力小票</sub>
+</p>
+
 ## 工具半（给 agent）
 
 七个 MCP 工具经 magpie 的插件工具 MCP 服务器（internal/gateway/tools_mcp.go，/mcp/magpie/tools）对所有能接 MCP 的 agent 可用：`list_sessions` / `send_message` / `start_session` / `get_message` / `list_quotas` / `get_usage_summary` / `update_hud_settings`。共享服务器上带 `magpie-hud_` 前缀，插件专属服务器上是裸名。
@@ -40,39 +46,28 @@
 
 | 接口 | 用途 | 缓存 |
 | --- | --- | --- |
-| `GET /api/state` | 会话 + journal | 60s TTL + 启动预热 |
-| `GET /api/quotas` | 厂商额度 | 60s |
-| `GET /api/history` | 时序 + 烧录率 | 读落盘 |
-| `POST /api/send` | 面板发消息（human 旗标服务端定死） | — |
-| `GET /api/message?id=` | 消息状态与答案 | — |
+| `GET /api/hud-snapshot` | 桌面 HUD / 桌宠单请求合并内存快照（<15ms 零阻塞） | 10s–60s 后台刷新 |
+| `GET /api/events` | SSE 实时事件流（settings / channel / lifecycle） | 实时推送 |
+| `GET /api/state` | 会话 + journal | 10s TTL + 启动预热 |
+| `GET /api/quotas` | 厂商额度与仲裁状态 | 60s |
+| `GET /api/tokens` | 24h/7d/30d 用量与花费（支持 `scope=all\|gateway`） | 读落盘 |
+| `GET /api/intel` | 多源重置公告交叉对比、AI 日报、热点榜与免费算力羊毛 | 5m 缓存 + 容灾 |
+| `POST /api/send` / `/api/asks/answer` | 面板发消息与跨客户端批准/拒绝/回答提问 | — |
+| `GET/POST /api/lifecycle*` | 版本检查、安全更新、宿主自动更新、配置导入导出与安全卸载 | 按周期缓存 |
 
-前端零依赖、零构建：`app.js` 为 ESM，提醒判定抽成纯函数 `webapp/notify.mjs`（有单测）。
-分区渲染带内容 key，未变则跳过 DOM 重建，30 秒轮询不闪。
+前端零依赖、零构建：`app.js` / `hud.js` / `pet/` 为原生 ES Module，提醒与渲染均有独立单测。
 
 ## 桌面 HUD 桥（系统级）
 
 magpie 的插件只有「页面」和「面板」两个呈现位，都**不能常驻桌面**（`internal/gui/panelside.go` 只管快捷面板
 往哪边开，`trayusage*` 是 magpie 自己的托盘能力，插件伸不进去）。所以真正的系统级 HUD 是一个独立原生窗口：
 
-- `desktop/` 是 Go + wails v3 的小程序（**Windows 上不需要 cgo**，与 magpie 共用同一套 WebView2；
-  本机实测 CGO_ENABLED=0、无 gcc/cl 也能构建），产物 9.2MB 单文件、无运行时依赖。
-- 它只做一件事：开一个无边框、置顶、半透明的窗口加载本插件服务页的 `?hud=1`。数据与交互全在插件里，
-  桥只提供「常驻桌面」这个宿主给不了的能力。
-- **装插件即自动拉起**：插件装载后若 `desktop/magpie-hud-desktop[.exe]` 在，就 spawn 它并指向当前端口；
-  `MAGPIE_HUD_DESKTOP=0` 或插件 option `{"desktop": false}` 可关。拉不起来只记一行日志，不拦插件装载。
-- **可拖动、可吸附、会记住**：拖它就走，松手后桥在两拍内把位置 POST 回设置，存成 `position: "custom"`；
-  在插件页面改吸附位置（顶部居中 / 左上 / 右上 / 贴左 / 贴右），桥 1.5 秒内自动挪过去。
-  实测：`top-center` → (780,12)（(1920−360)/2、工作区顶 +12）；`left` → (12,410)（垂直居中）；
-  拖到 (640,520) → 设置自动变 `{position:"custom", x:640, y:520}`。
-- **刘海屏**：`notch` 开启后窗口贴到屏幕物理顶部（不吃工作区间距），页面同时把卡片顶部改成直角、底部圆角。
-- **多显示器**：桥枚举屏幕并把清单 POST 到 `/api/display`（`{screens:[{id,name,width,height,primary}], current}`），
-  页面据此渲染选择器（只有一块屏时自动隐藏）；设置里的 `screen` 存显示器 ID（`""` = 主屏），桥按它 `GetByID` 选屏。
-- **动效**：HUD 是常驻窗口，所以有「活」的感觉——额度环的呼吸光晕（rAF 驱动 `--glow`）、数字缓动（450ms ease-out）、
-  在跑会话的脉冲点、卡片淡入。三条纪律：尊重 `prefers-reduced-motion`；`?anim=0` 一键关（截图与自动化验证用）；
-  页面不可见时停 rAF。
-- 编译：`cd desktop && go build -tags production -ldflags "-s -w" -o magpie-hud-desktop.exe .`
-- HUD 视图：每个客户端最满的额度环 + 今日花费 / token / 请求数 + 「N 个会话 · M 个在跑」；
-  头部可拖拽（wails 的 `--wails-draggable: drag`），右上角 ⤢ 切到完整面板。
+- **`desktop-rust/`（默认）**：基于 `tao` + `wry`（Windows 共用系统 WebView2 + `WebView2Loader.dll`），无边框置顶透明窗口直接加载插件服务的 `/hud.html` 与 `/pet.html`，复用面板同一套 Obsidian / Ceramic 设计 token。
+- **`desktop-native/`（Windows 兜底）**：纯 Go + Win32 GDI 手绘兜底（无 WebView2 依赖）。两者都不存在或 `MAGPIE_HUD_DESKTOP=0` 时静默跳过，页面与 MCP 工具不受影响。
+- **装插件即自动拉起，卸载即自动退出**：插件装载后拉起 `--port <端口>`；当插件被卸载、禁用或宿主关闭导致 `/api/settings` 连续失联约 16 秒时，桌面桥优雅退出（退出码 0），彻底避免 Windows 文件锁。
+- **四形态与零延迟四边磁吸**：支持 **灵动药丸（bar）/ 刘海双翼（notch）/ 圆形星环（orb）/ 侧边竖条（dock）**；拖拽靠近或超出上下左右四边松手即刻贴边吸附，贴左右缘自动切换为 1:1 全功能 `dock` 竖条，拖回中央自动恢复横条（边界阈值与允许方向均可在设置中配置）。
+- **多显示器与全屏退让**：自动枚举显示器供设置选择，全屏演示/游戏时自动隐藏，退出后恢复；支持 `Esc` 隐藏、系统托盘切换点击穿透。
+- **编译**：见 [`desktop-rust/BUILD.md`](./desktop-rust/BUILD.md)（`cd desktop-rust && cargo build --release`）。
 
 ## 设置（插件页面里改，即时生效）
 

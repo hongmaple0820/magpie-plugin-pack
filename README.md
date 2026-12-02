@@ -145,15 +145,26 @@ magpie quota                          # 看墨点余额与 5h/7d 窗口
 magpie plugin                         # 看插件 / 账号 / 模型列表
 ```
 
-### 更新
+### 标准安装、更新、卸载与体检
+
+仓库根目录脚本支持完整生命周期参数（Windows / macOS / Linux 通用），也可直接在**鹊楼设置页 → 第 8 节「版本、自动更新与安全卸载」**图形化操作：
 
 ```powershell
-cd magpie-plugin-pack
-git pull
+# 查看当前安装形态、版本、桌面 HUD 与钩子健康度
+.\install.ps1 -Action status              # Windows
+# ./install.sh status                   # macOS / Linux
+
+# 安全更新（自动先停桌面 HUD 解除文件锁，保护未提交 Git 改动，再同步过期钩子）
+.\install.ps1 -Action update              # Windows
+# ./install.sh update                   # macOS / Linux
+
+# 安全卸载（分步停止 HUD、卸载托管钩子、从 Magpie 注销；默认保留个人设置与历史统计，加 -PurgeData / --purge-data 一并清除）
+.\uninstall.ps1                           # Windows
+# ./uninstall.sh                        # macOS / Linux
 ```
 
-- 终端 CLI：什么都不用做，每条命令按文件夹当前内容加载。
-- magpie 应用（GUI）：到「插件 → 已安装」把每个插件**关掉再打开**，或重启 magpie。
+- 通过 `npm` 或 `github:` 托管安装的插件，还可在鹊楼设置页开启**自动检查 / 自动静默更新**并同步设置 `magpie plugin autoupdate`。
+- 本地文件夹加载的插件在 GUI「插件 → 已安装」重载或重启 Magpie 后生效。
 
 ---
 

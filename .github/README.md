@@ -125,15 +125,21 @@ magpie quota                          # View balance & 5h/7d windows
 magpie plugin                         # Inspect installed plugins, accounts, and models
 ```
 
-### Update
+### Update, Status & Uninstall
 
 ```powershell
-cd magpie-plugin-pack
-git pull
+# Inspect versions, registration, desktop HUD process & agent hook health
+.\install.ps1 -Action status              # Windows (or ./install.sh status)
+
+# Safe update (stops HUD to avoid Windows file locks, preserves dirty git trees, syncs outdated hooks)
+.\install.ps1 -Action update              # Windows (or ./install.sh update)
+
+# Safe uninstall (stops HUD, removes managed hooks without overwriting user configs, keeps user data by default)
+.\uninstall.ps1                           # Windows (or ./uninstall.sh; add -PurgeData / --purge-data to clear data)
 ```
 
-- **CLI**: Takes effect immediately on the next command.
-- **Magpie GUI**: Toggle each plugin off and back on in **Plugins → Installed**, or restart Magpie.
+- **Managed (`npm` / `github:`) installs**: Can enable automatic update checks & silent updates in **Magpie HUD Settings → Section 8 (Version, Auto-Update & Safe Uninstall)**, aligned with `magpie plugin autoupdate`.
+- **Local folder / Git installs**: Toggle off & back on in **Plugins → Installed**, or restart Magpie after pulling updates.
 
 ---
 

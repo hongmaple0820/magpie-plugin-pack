@@ -142,15 +142,21 @@ magpie quota                          # 查看额度与 5h/7d 窗口
 magpie plugin                         # 查看插件 / 账号 / 模型列表
 ```
 
-### 更新
+### 更新、体检与安全卸载
 
 ```powershell
-cd magpie-plugin-pack
-git pull
+# 查看当前安装形态、版本、桌面 HUD 与钩子健康度
+.\install.ps1 -Action status              # Windows（或 ./install.sh status）
+
+# 安全更新（先停桌面 HUD 解除文件锁，保护未提交 Git 改动，并同步过期钩子）
+.\install.ps1 -Action update              # Windows（或 ./install.sh update）
+
+# 安全卸载（停止 HUD、卸载托管钩子、从 Magpie 注销；默认保留个人数据，加 -PurgeData / --purge-data 一并清除）
+.\uninstall.ps1                           # Windows（或 ./uninstall.sh）
 ```
 
-- **终端 CLI**：立即生效。
-- **Magpie GUI**：在「插件 → 已安装」里将插件关闭再打开，或重启 Magpie。
+- **npm / GitHub 托管安装**：可在鹊楼设置页第 8 节开启**自动检查 / 自动静默更新**并联动 `magpie plugin autoupdate`。
+- **本地目录 / Git 安装**：更新后在「插件 → 已安装」里开关一次或重启 Magpie 生效。
 
 ---
 

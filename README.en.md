@@ -26,8 +26,11 @@ Full channel table, screenshots, installation, and architecture notes are mainta
 ```powershell
 git clone https://github.com/hongmaple0820/magpie-plugin-pack.git
 cd magpie-plugin-pack
-.\install.ps1        # Windows (or ./install.sh on macOS / Linux)
-npm test             # Run cross-platform test suite for both plugins
+.\install.ps1                  # Idempotent install on Windows (or ./install.sh on macOS / Linux)
+.\install.ps1 -Action status   # Inspect version, registration, HUD & hook health
+.\install.ps1 -Action update   # Safe stop HUD, update repo/plugins, sync hooks
+.\uninstall.ps1                # Safe uninstall (keeps personal settings unless -PurgeData)
+npm test                       # Run cross-platform test suite for both plugins
 ```
 
 ## License, Author & Sponsorship

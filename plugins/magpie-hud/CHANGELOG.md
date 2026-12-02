@@ -1,6 +1,32 @@
 # 变更记录 · 鹊楼 (magpie-hud)
 
-## 未发布 — Codex 事件真值与 token 源修复（2026-11-18）
+## 0.3.1 — 2026-12-02
+
+面向全量本地 Agent 生态与工业级桌面的完整闭环版本，统一 `magpie-hud` 与 `magpie-nest` 为 `0.3.1`。
+
+### 桌面 HUD 与互动桌宠
+
+- **四形态桌面 HUD（`desktop-rust` + `webapp/hud/`）**：支持 **灵动药丸（bar）/ 刘海双翼（notch）/ 圆形星环（orb）/ 侧边竖条（dock）**，实时显示活跃 Engine、24h Token/花费与额度轮播。
+- **零延迟四边磁吸与横竖自适应**：16ms 拖拽采样 + 鼠标松手瞬时 settle，支持上下左右四边阈值可配吸附；拖贴屏幕左/右缘或左上/右上角自动切换为 1:1 全功能 `dock` 竖条并原子缩放（Win32 单次 `SetWindowPos` 同步边界与最小尺寸放开至 `56×40`），拖回中央自动恢复横条。
+- **独立互动桌宠「小鹊（Pip）」**：多皮肤动态矢量形象，支持审批/提问头顶自动气泡与圆形 Engine 快捷环。
+- **Rust 失联守卫与无锁退出**：`settings::try_fetch` 连续失联超过 `MAX_MISSED_POLLS`（~16s）优雅退出（退出码 0），彻底解决 Windows 下卸载/更新时的 `.exe` 文件锁与孤儿窗口；单实例复用退出不再误报 `.failed`。
+
+### 多源情报雷达、3D 算力小票与全引擎通道
+
+- **多源重置监控与 AI 情报雷达（`lib/intel/` + `/api/intel`）**：聚合 AIHOT、Si Reset（`si.160410.xyz`）、官方 Statuspage、OpenRouter、Hacker News 与 Hugging Face，交叉对比 Antigravity / Codex / Claude 重置预告与确认动态，支持 AI 日报、热点榜、Token 羊毛检索与故障自动容灾；活跃官方重置预告自动并入 HUD 与桌宠轮播（标有「公告」徽章，与个人额度严格区分）。
+- **双口径用量与 3D 热敏算力小票**：支持全本机 + 网关与纯网关双口径切换，提供复古热敏纸 / 暗夜赛博双主题可拖拽/可打印算力小票。
+- **三路 Agent 钩子自动接入、同步与安全卸载**：支持 DSH、Claude Code 原生 Hooks 与 OpenCode Observer，状态精准区分「在线 · 最新 / 已接入 · 最新 / 有新版可更新 / 检测到客户端 · 未接入 / 未检测到安装」，新增 `syncInstalledHooks` 与 `uninstallAllHooks`。
+
+### 标准化安装、更新、自动更新与安全卸载体系
+
+- **核心生命周期引擎（`lib/lifecycle.mjs` + `/api/lifecycle/*`）**：对齐宿主 Magpie 的 `plugins.json`、`settings.json`（`updateEvery`/`chinaMirror`）与 `plugin-updates.json`，诚实识别 `npm` / `github` / `local-git` / `local-dir` / `unregistered` 安装形态；支持 `npmmirror`/`npmjs`/`GitHub Releases` 多源检查更新、安全停锁升级、Git 脏工作区保护、配置 JSON 导出/导入/恢复默认与 4 步干跑预览安全卸载向导（默认保留个人数据）。
+- **跨平台标准脚本**：[install.ps1](../../install.ps1) / [uninstall.ps1](../../uninstall.ps1) / [install.sh](../../install.sh) / [uninstall.sh](../../uninstall.sh) 支持 `install` / `update` / `uninstall` / `status`。
+
+### 验收
+
+`cargo test` 27/27、`cargo build --release` 0 警告、`magpie-hud` 243/243、`magpie-nest` 300/300、`npm run check`（`honesty.mjs` 0 违例 + `packaging.mjs`）全绿。
+
+## 0.2.x 历史归档 — Codex 事件真值与 token 源修复（2026-11-18）
 
 「多 agent 状态没实现、token 计量不完善」的落地：本机 `~/.codex/sessions` 实测 763 个会话，
 543 个是 `.jsonl.zst`（zstd 压缩），而旧扫描只认 `.jsonl`——Codex 会话一个都扫不到。
@@ -33,7 +59,7 @@
 `node --test test/*.test.mjs` 199/199（含新增 codex 真值 12 项），仓库根 `npm test`
 全插件通过。
 
-## 未发布 — 桌面 HUD 换成页面外壳（2026-11-16）
+## 0.2.x 历史归档 — 桌面 HUD 换成页面外壳（2026-11-16）
 
 「桌面上没看到页面」「太丑太模糊」的直接修法：不再用 canvas 手绘，改成 tao + wry 开一个
 无边框透明窗口，里面加载插件自己的 `webapp/hud.html`。
