@@ -48,7 +48,8 @@
     "agents",
     "magpie-hud"
   ],
-  "license": "MIT",
+  "author": "鸿枫 / hongmaple <2496155694@qq.com> (https://scale-os.hongmaple.top/)",
+  "license": "SEE LICENSE IN LICENSE",
   "engines": {
     "node": ">=22"
   },

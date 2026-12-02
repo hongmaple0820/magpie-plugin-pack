@@ -1,0 +1,270 @@
+<p align="center"><img src="../logo.svg" width="128" alt="Magpie Plugin Pack logo"/></p>
+
+<h1 align="center">Magpie Plugin Pack · <code>magpie-plugin-pack</code></h1>
+
+<p align="center">Two independent Magpie / OpenCode v1 plugins: <strong>27 web-session &amp; IDE AI channels (<code>magpie-nest</code>)</strong> + <strong>Desktop HUD &amp; 7 MCP tools for local AI coding agents (<code>magpie-hud</code>)</strong></p>
+
+<p align="center">
+  <strong><a href="README.md">English</a> · <a href="README.zh-CN.md">简体中文</a></strong> · <strong><a href="https://hongmaple0820.github.io/magpie-plugin-pack/">Live Docs Website</a></strong> · <strong><a href="../CONTRIBUTING.md">Contributing</a></strong>
+</p>
+
+> \[ **Free for noncommercial use** \] · \[ **Derivative works allowed** \] · \[ **Attribution & upstream link required** \] · \[ **Commercial use: contact the author for a paid license — [2496155694@qq.com](mailto:2496155694@qq.com)** \] · [Full license](../LICENSE)
+
+<p align="center">
+  <a href="https://github.com/hongmaple0820/magpie-plugin-pack/actions/workflows/test.yml"><img src="https://github.com/hongmaple0820/magpie-plugin-pack/actions/workflows/test.yml/badge.svg" alt="tests"/></a>
+  <a href="../LICENSE"><img src="https://img.shields.io/badge/License-Community%20v1.0%20(Noncommercial)-10b981.svg" alt="License"/></a>
+  <a href="https://nodejs.org/"><img src="https://img.shields.io/badge/Node.js-%3E%3D22-339933.svg" alt="Node.js"/></a>
+  <a href="https://hongmaple0820.github.io/magpie-plugin-pack/"><img src="https://img.shields.io/badge/Website-GitHub%20Pages-6366f1.svg" alt="Docs Website"/></a>
+  <a href="../CONTRIBUTING.md"><img src="https://img.shields.io/badge/PRs-welcome-f59e0b.svg" alt="PRs Welcome"/></a>
+</p>
+
+This repository (`magpie-plugin-pack`) publishes **two independent plugins** under `plugins/`, both standard OpenCode v1 packages that you can install separately or together:
+
+| Plugin | What it is | Install |
+| --- | --- | --- |
+| **`magpie-nest`** | One zero-dependency omnibus package for **27 web-session & IDE AI channels** (`config` / `auth` / `provider`); its entry exports 27 plugin functions with a built-in **Coding-Agent Tool Bridge**, **RiskGuard v2 anti-ban guardrails**, and **one-click OAuth / browser login** — **one install, 27 independently signed-in providers**. | `magpie plugin add <repo>/plugins/magpie-nest` |
+| **`magpie-hud`** | A desktop HUD for local AI coding agents: two halves sharing one engine — a **panel** (105+ host-aligned agents, 27 local session scanners, provider quotas, usage/cost, RiskGuard cooldown visibility, message delivery) plus **7 MCP tools** (`list_sessions` / `send_message` / `start_session` / `get_message` / `list_quotas` / `get_usage_summary` / `update_hud_settings`); on Windows it spawns an always-on-top native window as soon as the plugin loads. | `magpie plugin add <repo>/plugins/magpie-hud` |
+
+Multi-account pools, failover, quota display, and auto-update are handled by `magpie`.
+
+---
+
+## Included Plugins
+
+### `magpie-nest`: 27 Web-Session & IDE AI Channels
+
+Everything lives in [plugins/magpie-nest](../plugins/magpie-nest). Each channel's implementation lives under `lib/<id>/` with its own README.
+
+| Provider ID | Channel | Sign-in |
+| --- | --- | --- |
+| `nest-inkstone` | Shusheng Inkstone (Discovery): Orbit Agent + TokenPlan API, credit usage | Windows desktop client import (one click, no browser), or web SSO |
+| `nest-lobsterai` | Youdao LobsterAI: 18 models (DeepSeek V4 / Kimi K2.x / Qwen3.x / MiniMax M3 / Doubao Seed 2.x / GLM-5.x), SSE-only endpoints, daily check-in | One-click loopback OAuth (recommended), or paste redirect URL / token |
+| `nest-zai-web` | Z.ai web: GLM-5.3 / 5.2 / 5.1 / 5, OpenAI-compatible passthrough | One-click browser login (recommended), or paste web token |
+| `nest-opencode-free` | OpenCode free anonymous pool: 9 models, no account | One click, no input |
+| `nest-glm` | Zhipu ChatGLM web: GLM-5.3 / 5.2 / 5, signed requests + cumulative shard stream + tool bridge | One-click browser login (recommended), or paste `chatglm_refresh_token` |
+| `nest-qwen-ai` | Qwen AI web (`chat.qwen.ai`): 10 models, session-then-message + tool bridge | One-click browser login (recommended), or paste web token |
+| `nest-perplexity` | Perplexity web: 11 models (auto / sonar / pplx_pro / GPT-5.4 / Claude / Gemini / Grok), SSE differential patch stream | One-click browser login (recommended), or paste session cookie |
+| `nest-kimi-web` | Kimi web: K3 / K2.7-Code / K2.6 / K2.5, gRPC-Web framing + tool bridge | One-click browser login (recommended), or paste access token |
+| `nest-qwen-web` | Tongyi Qianwen web: 9 Qwen3 models, full multi-turn memory + reasoning + tool bridge | One-click browser login (recommended), or paste cookie / `tongyi_sso_ticket` |
+| `nest-doubao` | Doubao web: real-browser `pageStream` / `pageRequest` + multi-turn memory + tool bridge | One-click browser login (recommended), or paste cookie |
+| `nest-loomy` | iFlytek Loomy: 8 models + dynamic catalog + points quota + daily check-in | SMS verification login (recommended), or paste session token |
+| `nest-gemini-code-assist` | Gemini Code Assist: v1internal native Function Calling (`thoughtSignature`) + 5h/7d quota | Google loopback OAuth (recommended), or paste credential JSON |
+| `nest-raccoon` | SenseTime Raccoon Work: dynamic catalog + points balance + auto-refresh | WeChat QR pure-API polling (recommended), browser login, or paste token |
+| `nest-agnes` | Agnes AI text models (image/video not implemented) | Paste API key |
+| `nest-deepseek-web` | DeepSeek web: sha3 PoW (wasm bundled) + deferred cleanup + tool bridge | One-click browser login (recommended), or paste token / JSON |
+| `nest-chatgpt-web` | ChatGPT web (**experimental**): sentinel + PoW/turnstile + `/f/conversation` + optional real-browser channel + tool bridge | One-click browser login (recommended), or paste token / JSON |
+| `nest-qoder` | Alibaba Qoder **Global** (`qoder.com`): 17 models, COSY encrypted envelope | Device-code OAuth, or PAT |
+| `nest-qoder-cn` | Alibaba Qoder **China** (`qoder.cn`): 11 models (`qmodel_*` family) | Device-code OAuth, or PAT |
+| `nest-trae-global` | ByteDance TRAE **Global** (`trae.ai`): ~67 models, SOLO protocol + auto-refresh | One-click loopback OAuth (recommended), or paste IDE token |
+| `nest-trae-cn` | ByteDance TRAE **China** (`trae.cn`): ~88 models, SOLO protocol + auto-refresh | One-click loopback OAuth (recommended), or paste IDE token |
+| `nest-workbuddy-ai` | Tencent WorkBuddy **Global** (`workbuddy.ai`): 21 models, OpenAI-compatible | One-click OAuth, or paste token |
+| `nest-workbuddy` | Tencent WorkBuddy **China** (`workbuddy.cn`): 17 models | One-click OAuth, or paste token |
+| `nest-codebuddy` | Tencent CodeBuddy **China** (`copilot.tencent.com`) | One-click OAuth, or paste token |
+| `nest-autoclaw` | Zhipu AutoClaw **Global** (`autoglm.ai`): 4 models | One-click OAuth, or paste token |
+| `nest-autoclaw-cn` | Zhipu AutoClaw **China** (`zhipuai.cn`): 4 models | SMS login, or paste token |
+| `nest-cline` | Cline: OpenAI-compatible, dynamic remote catalog (Free / Recommended / Cline Pass) | Device-code OAuth (recommended), or paste `workos:` token |
+| `nest-minimax` | MiniMax Code (China): Anthropic Messages bridge, 4 models (M3.1-Flash / M3 / M2.7-highspeed / M2.7) | Device-code OAuth |
+
+> **Zero-conflict namespace**: All 27 channels carry a `nest-*` provider ID prefix (and `"鹊巢 · "` display names) so `magpie-nest` never collides with, overrides, or shares credential slots with any existing or future community plugins.
+>
+> **Both editions ship** where a vendor separates accounts: Qwen (`nest-qwen-ai` / `nest-qwen-web`), Zhipu (`nest-zai-web` / `nest-glm`), Qoder, TRAE, Tencent WorkBuddy, and Zhipu AutoClaw each get independent provider IDs and credentials.
+>
+> ⚠️ All channels use reverse-engineered web/IDE protocols rather than official APIs: upstream changes may break them at any time, and accounts carry rate-limit or ban risks — do not use a primary account.
+
+#### One-Click Browser Login & RiskGuard v2 Guardrails
+
+- **10 web-session channels with automated browser token capture**: `zai-web`, `glm`, `qwen-web`, `qwen-ai`, `kimi-web`, `doubao`, `perplexity`, `raccoon`, `deepseek-web`, and `chatgpt-web`. Cross-platform Chrome/Edge discovery (Windows / macOS / Linux), proxy env passthrough (`MAGPIE_NEST_PROXY` / `HTTPS_PROXY`), stale JWT rejection, clean abort on manual window close, and distinct `accountId` derivation for **multi-account pools**.
+- **5 pure-API automated OAuth / QR / SMS flows**: `gemini-code-assist`, `trae-cn` / `trae-global`, `lobsterai` (loopback OAuth), `raccoon` (WeChat QR polling + auto-refresh), and `loomy` (HMAC-SHA1 SMS + quota + daily check-in).
+- **Coding-Agent Tool Bridge (`lib/bridge/toolBridge.mjs`)**: Brings `tools` / `tool_calls` and full multi-turn context to reverse-engineered web channels for OpenCode / DSH / Claude Code workflows; `gemini-code-assist` supports native `functionDeclarations` + `thoughtSignature` continuation.
+- **RiskGuard v2 & HUD Integration**: Strict per-account serialization (`maxConcurrency: 1`), human-like jitter, HTTP 200/4xx risk & 402 quota-exhaustion detection, exponential-backoff local circuit breaker (`429 + Retry-After` triggers automatic host failover), and sanitized cooldown telemetry synced to `magpie-hud`.
+
+### `magpie-hud`: Desktop HUD & 7 MCP Tools for Local AI Coding Agents
+
+<p align="center">
+  <img src="../docs/magpie-hud-showcase.jpg" alt="Magpie HUD (鹊楼) frameless floating desktop HUD, desktop pet Xiaoque, and overview dashboard with 24h usage chart and 3D thermal receipt" width="100%"/>
+  <br/>
+  <sub>Magpie HUD preview: frameless floating top HUD pill, desktop pet Xiaoque, overview dashboard, and interactive 3D thermal compute receipt</sub>
+</p>
+
+Two halves sharing one data engine (session scanner / journal / quota reader):
+
+- **Panel half**: Full parity with host `magpie` (105+ built-in agent definitions + dynamic sync from `applied.json` / `wsl.json` including WSL instances, plus **27 local session scanners** with strict honesty invariants); quota ring cards across local & host providers (progress, reset countdown, 24h sparkline, burn rate, smart recommendations), 24h/7d/30d/90d usage and cost (`unpriced` separated honestly); RiskGuard cooldown status and message delivery with 15-second reminder cards. Works both as a plugin page and inside `magpie`'s panel slots.
+- **Tool half**: **7 MCP tools** available to any MCP-capable agent — `list_sessions` / `send_message` / `start_session` / `get_message` / `list_quotas` / `get_usage_summary` / `update_hud_settings`.
+- **Desktop HUD (Windows)**: An always-on-top native window spawned as soon as the plugin loads. Default is the **Rust + WebView2 shell** (`desktop-rust/`, sharing the panel's design tokens: 52px floating status bar, double-click to expand running sessions, pending approvals with approve/deny, and totals); the **Go + Win32 GDI** build (`desktop-native/`) serves as a zero-WebView2 fallback. When neither binary is present the plugin skips it cleanly and the web page continues working.
+- **Answer for you**: Approvals and user-question prompts live in the agent client's process memory, so a companion DSH plugin can be installed directly from Settings ("Install to DSH", restart to apply) to surface approval/question prompts right in the panel.
+- **Platform boundary**: Full desktop shell functionality on Windows; macOS / Linux native shells are not yet built (a stub exits gracefully) while the web panel and MCP tools work cross-platform. See [plugins/magpie-hud/README.md](../plugins/magpie-hud/README.md).
+
+---
+
+## Install & Quick Start
+
+> **Requirements**: Node.js `>= 22`, Magpie (or OpenCode v1 compatible host).
+
+```powershell
+git clone https://github.com/hongmaple0820/magpie-plugin-pack.git
+cd magpie-plugin-pack
+
+# One-shot install for both plugins (safe to re-run)
+.\install.ps1                  # Windows
+# ./install.sh                 # macOS / Linux
+
+# Or install individually
+magpie plugin add "<path-to-repo>/plugins/magpie-nest"   # 27-channel omnibus
+magpie plugin add "<path-to-repo>/plugins/magpie-hud"    # Desktop HUD + 7 MCP tools
+```
+
+- Or in the Magpie app: **Plugins → Add plugin** and paste either plugin folder path. Each plugin is independent.
+- Channels you do not sign in to stay inert and never affect other channels.
+
+### Sign In & Smoke Test
+
+```powershell
+magpie plugin login nest-inkstone     # One-click desktop client import on Windows, or web SSO
+magpie provider test nest-inkstone    # Send a minimal health-check request
+magpie quota                          # View balance & 5h/7d windows
+magpie plugin                         # Inspect installed plugins, accounts, and models
+```
+
+### Update
+
+```powershell
+cd magpie-plugin-pack
+git pull
+```
+
+- **CLI**: Takes effect immediately on the next command.
+- **Magpie GUI**: Toggle each plugin off and back on in **Plugins → Installed**, or restart Magpie.
+
+---
+
+## Static Documentation Website
+
+- **Live Website (GitHub Pages)**: [https://hongmaple0820.github.io/magpie-plugin-pack/](https://hongmaple0820.github.io/magpie-plugin-pack/)
+- **Source**: [`docs/index.html`](../docs/index.html) / [`docs/site.css`](../docs/site.css) / [`docs/site.js`](../docs/site.js) (zero build step, English default with live `中文 / EN` toggle, Dark/Light theme switcher, searchable 27-channel directory, interactive install command generator, and license & sponsorship section).
+- **Auto-Deploy**: Configured via [`.github/workflows/pages.yml`](./workflows/pages.yml).
+- **Local Preview**: Open `docs/index.html` directly in a browser or run `npx serve docs`.
+
+---
+
+## Tests & Verification
+
+One command at the repo root runs both plugins' test suites across platforms:
+
+```bash
+npm test
+# Runs node scripts/test-all.mjs across plugins/*/package.json
+
+# Optional: HUD honesty + packaging check & offline channel smoke
+npm --workspace=plugins/magpie-hud run check
+npm run smoke:nest
+```
+
+Each package's load & packaging invariants are verified automatically: `magpie-nest` exports exactly 27 plugin functions (plus bundled deepseek wasm), and `magpie-hud` exports exactly 1 plugin function (`MagpieHudPlugin`). GitHub Actions ([`.github/workflows/test.yml`](./workflows/test.yml)) runs the full suite on **Ubuntu + Windows** on every push and PR.
+
+---
+
+## Repository Layout
+
+```text
+magpie-plugin-pack/
+├── .github/
+│   ├── README.md / README.zh-CN.md     # GitHub default EN + ZH READMEs
+│   ├── PULL_REQUEST_TEMPLATE.md        # PR checklist
+│   ├── ISSUE_TEMPLATE/                 # Bug & Feature templates
+│   └── workflows/                      # test.yml, hud-native.yml, pages.yml
+├── docs/                               # Static docs website (GitHub Pages) & design notes
+│   ├── index.html / site.css / site.js / .nojekyll
+│   ├── magpie-hud-showcase.jpg
+│   └── assets/                         # Sponsorship QR codes (wxPay.jpg, zfb.jpg)
+├── README.md                           # Root Simplified Chinese README (for Gitee / domestic hosts)
+├── CONTRIBUTING.md / .zh-CN.md         # Bilingual contributor guides
+├── LICENSE                             # Magpie Plugin Pack Community License v1.0
+├── install.ps1 / install.sh            # One-shot installer for both plugins
+├── scripts/test-all.mjs                # Cross-platform test runner
+└── plugins/
+    ├── magpie-nest/                    # 27-channel omnibus (zero runtime dependencies)
+    │   ├── index.mjs                   # Exports exactly 27 plugin functions
+    │   ├── lib/<id>/                   # Per-channel protocol code + README
+    │   ├── assets/                     # deepseek-web sha3 wasm
+    │   └── test/                       # Unit & packaging tests
+    └── magpie-hud/                     # Desktop HUD: panel + 7 MCP tools
+        ├── index.mjs                   # Exports exactly 1 plugin function
+        ├── lib/                        # Engine (sessions / journal / quotas / 7 MCP tools)
+        ├── page/ webapp/               # Zero-build web panel assets
+        ├── desktop-rust/               # Windows native shell (Rust + WebView2, default)
+        ├── desktop-native/             # Windows fallback shell (Go + Win32 GDI)
+        └── test/                       # Unit & integrity tests
+```
+
+---
+
+## Contributing
+
+Bug fixes, protocol adaptations, new channels, translations, and HUD improvements are warmly welcome! Please read [CONTRIBUTING.md](../CONTRIBUTING.md) ([简体中文贡献指南](../CONTRIBUTING.zh-CN.md)) and open a [Pull Request](https://github.com/hongmaple0820/magpie-plugin-pack/pulls).
+
+---
+
+## License
+
+> **Free for noncommercial use · Derivative works allowed · Attribution & upstream notice required · Commercial use requires a paid license from the author**
+
+This project is licensed under the **[Magpie Plugin Pack Community License v1.0](../LICENSE)** — built on the PolyForm Noncommercial License 1.0.0, plus additional terms covering attribution, commercial licensing, and prohibited uses.
+
+| You may | You must | You may not |
+| :--- | :--- | :--- |
+| ✅ Download, run, and modify the source for free | 📌 Keep the `LICENSE` file and all copyright notices | ❌ Generate any direct or indirect commercial benefit (selling, paid API relays, subscriptions, ad monetization, company production deployment…) |
+| ✅ Build derivative works, including closed-source forks | 📌 Prominently credit the original author and upstream repository in your README **and** in your UI / release notes | ❌ Bundle this project or a derivative into a paid product |
+| ✅ Use it for personal study, research, teaching, and nonprofit purposes | 📌 Ship the full license text (or its permanent URL) with every derivative | ❌ Use it for any illegal, infringing, or public-order-violating purpose |
+| ✅ Share it publicly in non-profit demos and community events | 📌 Never imply the original author endorses your derivative | ❌ Use "Magpie Plugin Pack" / "鹊巢" / "鹊楼" / "鸿枫" / "hongmaple" as your own trademark or product name |
+
+### Required Attribution Notice
+
+Every redistributed copy and derivative must display the following notice both at the top of its documentation and in its UI or release notes:
+
+```text
+This project is a derivative of Magpie Plugin Pack (magpie-nest / magpie-hud)
+Original author: 鸿枫 / hongmaple
+Upstream repository: https://github.com/hongmaple0820/magpie-plugin-pack
+Licensed under the Magpie Plugin Pack Community License v1.0 — see the LICENSE file
+```
+
+### Commercial Licensing
+
+**Any commercial use requires the author's prior written authorization and a paid license fee.** Unauthorized commercial use is a breach of this license and the author reserves all legal remedies.
+
+License applications should state: the using entity, intended use case, deployment model, expected revenue scale, and license term.
+
+- Email: **[2496155694@qq.com](mailto:2496155694@qq.com)** (subject line: `"Magpie Plugin Pack Commercial License"`)
+- Author Website: **[https://scale-os.hongmaple.top/](https://scale-os.hongmaple.top/)**
+- Project Docs Website: **[https://hongmaple0820.github.io/magpie-plugin-pack/](https://hongmaple0820.github.io/magpie-plugin-pack/)**
+- Upstream Issues: **[https://github.com/hongmaple0820/magpie-plugin-pack/issues](https://github.com/hongmaple0820/magpie-plugin-pack/issues)**
+
+### Disclaimer
+
+This software is provided **"AS IS"**, without warranty or condition of any kind, express or implied. **You assume all risk** for using, modifying, deploying, or distributing it (including any upstream protocol changes, rate limits, or third-party account restrictions). The author is not liable for any direct or indirect damages — including device damage, account suspension, data loss, business interruption, or lost profits — arising from its use. To the maximum extent permitted by applicable law, the author's total liability is zero.
+
+---
+
+## Author & Sponsorship
+
+**Author:** 鸿枫 / hongmaple · Author Website: [https://scale-os.hongmaple.top/](https://scale-os.hongmaple.top/) · Project Docs: [https://hongmaple0820.github.io/magpie-plugin-pack/](https://hongmaple0820.github.io/magpie-plugin-pack/) · Email: [2496155694@qq.com](mailto:2496155694@qq.com)
+
+Magpie Plugin Pack ships **27 web-session & IDE AI channels (`magpie-nest`)** alongside a **native Desktop HUD + 7 MCP tools (`magpie-hud`)**. If these plugins saved you time or improved your AI coding workflow, a voluntary sponsorship is warmly appreciated to support ongoing protocol maintenance and new features.
+
+> Sponsorship is entirely voluntary and does not affect any noncommercial rights granted by the license.
+
+<p align="center">
+  <img src="../docs/assets/wxPay.jpg" alt="Sponsor via WeChat Pay" width="220" />
+  &nbsp;&nbsp;&nbsp;&nbsp;
+  <img src="../docs/assets/zfb.jpg" alt="Sponsor via Alipay" width="220" />
+</p>
+
+**Community & Contact:**
+
+| Channel | Link |
+| --- | --- |
+| QQ Group | `628043364` (technical discussion & feedback; **for commercial licensing use email or the website**) |
+| Email | [2496155694@qq.com](mailto:2496155694@qq.com) |
+| Author Website | https://scale-os.hongmaple.top/ |
+| Project Docs Site | https://hongmaple0820.github.io/magpie-plugin-pack/ |
+| GitHub Upstream | https://github.com/hongmaple0820/magpie-plugin-pack |

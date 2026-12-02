@@ -1,0 +1,336 @@
+<!doctype html>
+<html lang="en" data-theme="dark">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Magpie Plugin Pack · 27 AI Channels &amp; Desktop HUD for Magpie</title>
+  <meta name="description" content="Two independent open-source Magpie / OpenCode v1 plugins: magpie-nest (27 web-session &amp; IDE AI channels with Tool Bridge and RiskGuard v2) and magpie-hud (native Desktop HUD, 105+ host-aligned agents, 27 session scanners &amp; 7 MCP tools)." />
+  <link rel="stylesheet" href="./site.css" />
+</head>
+<body>
+  <div class="page-backdrop" aria-hidden="true"></div>
+
+  <header class="site-header">
+    <div class="container header-inner">
+      <a class="brand" href="#top">
+        <span class="brand-mark" aria-hidden="true">
+          <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 128" width="28" height="28">
+            <defs>
+              <linearGradient id="bmSky" x1="0" x2="0" y1="0" y2="1"><stop offset="0" stop-color="#243353"/><stop offset="1" stop-color="#0d1420"/></linearGradient>
+              <linearGradient id="bmTail" x1="1" x2="0" y1="1" y2="0"><stop offset="0" stop-color="#12404b"/><stop offset="1" stop-color="#46cbe2"/></linearGradient>
+              <linearGradient id="bmNest" x1="0" x2="0" y1="0" y2="1"><stop offset="0" stop-color="#9a6a33"/><stop offset="1" stop-color="#5c3a16"/></linearGradient>
+            </defs>
+            <rect width="128" height="128" rx="28" fill="url(#bmSky)"/>
+            <path d="M68 76 C56 62 46 48 38 36 C33 29 30 24 26 19 C33 23 38 29 44 37 C52 49 60 60 72 70 Z" fill="url(#bmTail)"/>
+            <ellipse cx="74" cy="66" rx="17" ry="14" fill="#f2f5f7"/>
+            <path d="M56 59 Q68 51 83 57 Q76 67 63 68 Q55 65 56 59 Z" fill="#20242c"/>
+            <circle cx="88" cy="50" r="12" fill="#20242c"/>
+            <circle cx="92" cy="48" r="2.2" fill="#ffc44d"/>
+            <path d="M99 48 L110 51.5 L99 55 Z" fill="#ffc44d"/>
+            <path d="M20 90 Q64 82 108 90 Q104 112 64 116 Q24 112 20 90 Z" fill="url(#bmNest)"/>
+          </svg>
+        </span>
+        <span>Magpie Plugin Pack</span>
+        <span class="version-pill">v0.3.1</span>
+      </a>
+
+      <nav class="nav-links" aria-label="Primary Navigation">
+        <a href="#top" data-i18n="navOverview">Overview</a>
+        <a href="#plugins" data-i18n="navPlugins">Plugins</a>
+        <a href="#channels" data-i18n="navChannels">27 Channels</a>
+        <a href="#install" data-i18n="navInstall">Install</a>
+        <a href="#contributing" data-i18n="navContrib">Contributing</a>
+        <a href="#sponsorship" data-i18n="navSponsor">License &amp; Sponsor</a>
+      </nav>
+
+      <div class="header-actions">
+        <button id="langToggle" class="icon-btn" type="button" aria-label="Switch Language">中文</button>
+        <button id="themeToggle" class="icon-btn" type="button" aria-label="Toggle Theme">☀ Light</button>
+        <a class="icon-btn" href="https://github.com/hongmaple0820/magpie-plugin-pack" target="_blank" rel="noreferrer noopener">GitHub ↗</a>
+      </div>
+    </div>
+  </header>
+
+  <main id="top">
+    <section class="hero">
+      <div class="container hero-grid">
+        <div>
+          <div class="eyebrow">
+            <span class="eyebrow-dot" aria-hidden="true"></span>
+            <span data-i18n="eyebrow">Open Source · 27 Web/IDE Channels · Desktop HUD + 7 MCP Tools</span>
+          </div>
+          <h1>
+            <span data-i18n="heroTitlePre">Two Independent Plugins for</span><br />
+            <span class="grad" data-i18n="heroTitleGrad">Magpie &amp; Local AI Agents</span>
+          </h1>
+          <p class="hero-lead" data-i18n="heroLead">
+            Install magpie-nest for 27 isolated web-session &amp; IDE AI channels with Coding-Agent Tool Bridge and RiskGuard v2, and magpie-hud for an always-on-top native Desktop HUD, 105+ host-aligned agents, 27 session scanners, and 7 MCP tools.
+          </p>
+          <div class="hero-cta">
+            <a class="btn btn-primary" href="#plugins" data-i18n="ctaExplore">Explore Plugins</a>
+            <a class="btn btn-secondary" href="#channels" data-i18n="ctaChannels">Browse 27 Channels</a>
+            <a class="btn btn-secondary" href="#install" data-i18n="ctaInstall">Install Commands</a>
+          </div>
+
+          <div class="metrics-row">
+            <div class="metric-chip">
+              <div class="metric-value">27</div>
+              <div class="metric-label" data-i18n="metricChannels">Web &amp; IDE Channels</div>
+            </div>
+            <div class="metric-chip">
+              <div class="metric-value">105+</div>
+              <div class="metric-label" data-i18n="metricAgents">Host-Aligned Agents</div>
+            </div>
+            <div class="metric-chip">
+              <div class="metric-value">27</div>
+              <div class="metric-label" data-i18n="metricScanners">Session Scanners</div>
+            </div>
+            <div class="metric-chip">
+              <div class="metric-value">7</div>
+              <div class="metric-label" data-i18n="metricMcp">MCP Agent Tools</div>
+            </div>
+          </div>
+        </div>
+
+        <div class="hero-terminal" aria-label="Quick start preview">
+          <div class="terminal-bar">
+            <div class="terminal-dots"><span></span><span></span><span></span></div>
+            <span class="terminal-title">magpie-plugin-pack · quickstart</span>
+          </div>
+          <div class="terminal-body">
+            <div><span class="t-comment"># 1. Clone &amp; register both plugins in Magpie</span></div>
+            <div><span class="t-cmd">$</span> git clone https://github.com/hongmaple0820/magpie-plugin-pack.git</div>
+            <div><span class="t-cmd">$</span> magpie plugin add <span class="t-pkg">./plugins/magpie-nest</span></div>
+            <div><span class="t-cmd">$</span> magpie plugin add <span class="t-pkg">./plugins/magpie-hud</span></div>
+            <br />
+            <div><span class="t-comment"># 2. Sign in to any channel &amp; verify workspace</span></div>
+            <div><span class="t-cmd">$</span> magpie plugin login <span class="t-pkg">nest-inkstone</span></div>
+            <div><span class="t-cmd">$</span> npm test</div>
+            <div><span class="t-ok">  ✓ magpie-nest</span> (27 nest-* channels · 0 runtime deps)</div>
+            <div><span class="t-ok">  ✓ magpie-hud</span> (105+ agents · 27 scanners · 7 MCP tools)</div>
+            <div><span class="t-ok">PASS: Ubuntu + Windows CI verified</span></div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <section class="section" id="plugins">
+      <div class="container">
+        <div class="section-head">
+          <div>
+            <h2 class="section-title" data-i18n="pluginsTitle">Two Independent Plugins</h2>
+            <p class="section-desc" data-i18n="pluginsDesc">
+              Each package under plugins/ is a standard OpenCode v1 plugin you can install, enable, or update on its own. Click Read Docs for full capabilities, login flows, and test commands.
+            </p>
+          </div>
+        </div>
+
+        <div id="pluginGrid" class="plugin-grid-two"></div>
+
+        <figure class="showcase-card">
+          <img src="./magpie-hud-showcase.jpg" alt="Magpie HUD desktop floating pill, Xiaoque desktop pet, overview dashboard with 24h usage chart and 3D thermal compute receipt" loading="lazy" />
+          <figcaption data-i18n="showcaseCaption">
+            Magpie HUD (鹊楼) preview: frameless floating top HUD pill, desktop pet Xiaoque, overview dashboard with 24h usage curves, and interactive 3D thermal compute receipt.
+          </figcaption>
+        </figure>
+      </div>
+    </section>
+
+    <section class="section" id="channels">
+      <div class="container">
+        <div class="section-head">
+          <div>
+            <h2 class="section-title" data-i18n="channelsTitle">27-Channel Directory (magpie-nest)</h2>
+            <p class="section-desc" data-i18n="channelsDesc">
+              Every channel uses an isolated nest-* namespace with independent credentials. Vendors with China &amp; Global editions ship both. Click any Provider ID to copy it.
+            </p>
+          </div>
+        </div>
+
+        <div class="catalog-controls">
+          <div class="filter-pills" role="tablist" aria-label="Channel Login Categories">
+            <button type="button" class="pill is-active" data-channel-filter="all" data-i18n="filterAll">All (27)</button>
+            <button type="button" class="pill" data-channel-filter="browser" data-i18n="filterBrowser">Browser Login (9)</button>
+            <button type="button" class="pill" data-channel-filter="oauth" data-i18n="filterOauth">OAuth / QR / SMS (15)</button>
+            <button type="button" class="pill" data-channel-filter="direct" data-i18n="filterDirect">Client Import / Direct (3)</button>
+          </div>
+          <input id="channelSearch" class="search-input" type="search" placeholder="Search provider ID, vendor, or model…" aria-label="Search channels" />
+        </div>
+
+        <div id="channelGrid" class="channel-grid"></div>
+      </div>
+    </section>
+
+    <section class="section" id="install">
+      <div class="container">
+        <div class="section-head">
+          <div>
+            <h2 class="section-title" data-i18n="installTitle">Interactive Install &amp; CLI Command Builder</h2>
+            <p class="section-desc" data-i18n="installDesc">
+              Select the plugins you want to install, choose your platform or workflow, and copy ready-to-run commands.
+            </p>
+          </div>
+          <div style="display:flex;gap:8px;">
+            <button id="selectAllPkgs" type="button" class="btn btn-secondary btn-sm" data-i18n="selectAll">Select Both</button>
+          </div>
+        </div>
+
+        <div class="install-box">
+          <div id="pkgSelector" class="selector-row" role="group" aria-label="Select plugins"></div>
+
+          <div class="tabs-bar">
+            <div class="tab-group" role="tablist">
+              <button type="button" class="tab-btn is-active" data-install-tab="windows" role="tab" aria-selected="true" data-i18n="tabWindows">Windows (PowerShell)</button>
+              <button type="button" class="tab-btn" data-install-tab="unix" role="tab" aria-selected="false" data-i18n="tabUnix">macOS / Linux (Bash)</button>
+              <button type="button" class="tab-btn" data-install-tab="cli-verify" role="tab" aria-selected="false" data-i18n="tabVerify">Login &amp; Verify</button>
+            </div>
+            <button id="copyInstallBtn" type="button" class="btn btn-primary btn-sm" data-i18n="copyBtn">Copy</button>
+          </div>
+
+          <pre id="installCode" class="code-block"></pre>
+        </div>
+      </div>
+    </section>
+
+    <section class="section" id="architecture">
+      <div class="container">
+        <div class="section-head">
+          <div>
+            <h2 class="section-title" data-i18n="archTitle">Engineering Principles &amp; Guardrails</h2>
+            <p class="section-desc" data-i18n="archDesc">
+              Built for reliability, zero-conflict isolation, honest telemetry, and cross-platform testability.
+            </p>
+          </div>
+        </div>
+        <div id="pillarsGrid" class="pillars-grid"></div>
+      </div>
+    </section>
+
+    <section class="section" id="contributing">
+      <div class="container">
+        <div class="section-head">
+          <div>
+            <h2 class="section-title" data-i18n="contribTitle">Open-Source Contributing</h2>
+            <p class="section-desc" data-i18n="contribDesc">
+              Bug fixes, upstream protocol drift patches, new AI channel adapters, translations, and Desktop HUD enhancements are all warmly welcome!
+            </p>
+          </div>
+        </div>
+
+        <div id="contribGrid" class="contrib-grid"></div>
+
+        <div class="contrib-links">
+          <a class="btn btn-primary" href="https://github.com/hongmaple0820/magpie-plugin-pack/blob/main/CONTRIBUTING.md" target="_blank" rel="noreferrer noopener" data-i18n="contribGuideBtn">Read CONTRIBUTING.md</a>
+          <a class="btn btn-secondary" href="https://github.com/hongmaple0820/magpie-plugin-pack/issues" target="_blank" rel="noreferrer noopener" data-i18n="contribIssueBtn">Open an Issue</a>
+          <a class="btn btn-secondary" href="https://github.com/hongmaple0820/magpie-plugin-pack/pulls" target="_blank" rel="noreferrer noopener" data-i18n="contribPrBtn">Submit a PR</a>
+          <a class="btn btn-secondary" href="https://github.com/hongmaple0820/magpie-plugin-pack/blob/main/LICENSE" target="_blank" rel="noreferrer noopener" data-i18n="contribLicenseBtn">Community License v1.0</a>
+        </div>
+      </div>
+    </section>
+
+    <section class="section" id="sponsorship">
+      <div class="container">
+        <div class="section-head">
+          <div>
+            <h2 class="section-title" data-i18n="sponsorSectionTitle">License, Author &amp; Sponsorship</h2>
+            <p class="section-desc" data-i18n="sponsorSectionDesc">
+              Free for noncommercial use with mandatory attribution; commercial use requires a paid license from the author. Voluntary sponsorship helps fund ongoing maintenance.
+            </p>
+          </div>
+        </div>
+
+        <div class="sponsor-grid">
+          <div class="sponsor-card">
+            <h3 data-i18n="licenseCardTitle">Magpie Plugin Pack Community License v1.0</h3>
+            <p data-i18n="licenseCardDesc">
+              Built on PolyForm Noncommercial License 1.0.0 plus attribution and commercial licensing terms. Free to use, study, fork, and modify for noncommercial purposes; credit the author &amp; upstream repository; contact the author for commercial licensing.
+            </p>
+            <div class="tag-row" style="margin-bottom:4px;">
+              <span class="meta-tag accent" data-i18n="licTagFree">Noncommercial Free</span>
+              <span class="meta-tag" data-i18n="licTagDerive">Derivatives Allowed</span>
+              <span class="meta-tag" data-i18n="licTagCredit">Attribution Required</span>
+              <span class="meta-tag" data-i18n="licTagComm">Commercial: Paid License</span>
+            </div>
+            <div class="contact-list">
+              <div class="contact-item">
+                <div class="contact-label" data-i18n="contactAuthorLabel">Author</div>
+                <div class="contact-value">鸿枫 / hongmaple</div>
+              </div>
+              <div class="contact-item">
+                <div class="contact-label" data-i18n="contactEmailLabel">Email (Commercial License)</div>
+                <div class="contact-value"><a href="mailto:2496155694@qq.com">2496155694@qq.com</a></div>
+              </div>
+              <div class="contact-item">
+                <div class="contact-label" data-i18n="contactWebsiteLabel">Author Website</div>
+                <div class="contact-value"><a href="https://scale-os.hongmaple.top/" target="_blank" rel="noreferrer noopener">scale-os.hongmaple.top ↗</a></div>
+              </div>
+              <div class="contact-item">
+                <div class="contact-label" data-i18n="contactQqLabel">QQ Group (Tech Discussion)</div>
+                <div class="contact-value">628043364</div>
+              </div>
+              <div class="contact-item contact-span">
+                <div class="contact-label" data-i18n="contactGithubLabel">GitHub Upstream</div>
+                <div class="contact-value"><a href="https://github.com/hongmaple0820/magpie-plugin-pack" target="_blank" rel="noreferrer noopener">github.com/hongmaple0820/magpie-plugin-pack ↗</a></div>
+              </div>
+            </div>
+            <div class="contrib-links">
+              <a class="btn btn-primary btn-sm" href="https://github.com/hongmaple0820/magpie-plugin-pack/blob/main/LICENSE" target="_blank" rel="noreferrer noopener" data-i18n="readLicenseBtn">Read Full License ↗</a>
+              <a class="btn btn-secondary btn-sm" href="mailto:2496155694@qq.com?subject=Magpie%20Plugin%20Pack%20Commercial%20License" data-i18n="commercialInquiryBtn">Commercial Licensing Inquiry</a>
+            </div>
+          </div>
+
+          <div class="sponsor-card">
+            <h3 data-i18n="sponsorCardTitle">Voluntary Sponsorship</h3>
+            <p data-i18n="sponsorCardDesc">
+              If Magpie Nest (27 AI channels) or Magpie HUD saved you time in your AI coding workflow, voluntary sponsorship helps fund ongoing protocol updates and community maintenance. Sponsorship is completely optional and does not affect noncommercial license rights.
+            </p>
+            <div class="qr-grid">
+              <div class="qr-box">
+                <img src="./assets/wxPay.jpg" alt="WeChat Pay Sponsorship" loading="lazy" />
+                <div class="qr-caption" data-i18n="qrWechat">WeChat Pay</div>
+              </div>
+              <div class="qr-box">
+                <img src="./assets/zfb.jpg" alt="Alipay Sponsorship" loading="lazy" />
+                <div class="qr-caption" data-i18n="qrAlipay">Alipay</div>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <footer class="site-footer">
+    <div class="container footer-inner">
+      <div>
+        <strong>Magpie Plugin Pack</strong> · <span data-i18n="footerText">Community License v1.0 (Noncommercial Free) · By 鸿枫 / hongmaple</span>
+      </div>
+      <div class="footer-links">
+        <a href="https://scale-os.hongmaple.top/" target="_blank" rel="noreferrer noopener">Website</a>
+        <a href="https://github.com/hongmaple0820/magpie-plugin-pack" target="_blank" rel="noreferrer noopener">GitHub</a>
+        <a href="https://github.com/hongmaple0820/magpie-plugin-pack/blob/main/LICENSE" target="_blank" rel="noreferrer noopener">LICENSE</a>
+        <a href="https://github.com/hongmaple0820/magpie-plugin-pack/blob/main/CONTRIBUTING.md" target="_blank" rel="noreferrer noopener">CONTRIBUTING</a>
+      </div>
+    </div>
+  </footer>
+
+  <!-- Slide-over Plugin Docs Drawer -->
+  <div id="docsModal" class="modal-backdrop" aria-hidden="true" role="dialog" aria-modal="true" aria-labelledby="drawerTitle">
+    <div class="docs-drawer">
+      <div class="drawer-header">
+        <div class="drawer-title-group">
+          <div id="drawerIcon" class="plugin-icon-wrap" aria-hidden="true"></div>
+          <div>
+            <h3 id="drawerTitle" class="plugin-name"></h3>
+            <div id="drawerPkg" class="plugin-pkg"></div>
+          </div>
+        </div>
+        <button id="drawerClose" type="button" class="icon-btn" data-i18n="closeLabel">Close</button>
+      </div>
+      <div id="drawerBody" class="drawer-body"></div>
+    </div>
+  </div>
+
+  <script src="./site.js"></script>
+</body>
+</html>
