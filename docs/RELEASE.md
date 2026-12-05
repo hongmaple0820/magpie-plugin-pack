@@ -311,7 +311,7 @@ Invoke-WebRequest http://127.0.0.1:3477/api/state -UseBasicParsing | Select-Obje
 Select-String -Path "$env:LOCALAPPDATA\magpie\logs\app.log" -Pattern 'magpie-hud page service|Failed to start server|EADDRINUSE' | Select-Object -Last 10
 ```
 
-端口被占时 Magpie 日志会写 `Failed to start server. Is port 3477 in use?`。关掉占用该端口的旧宿主进程（或重启 Magpie 让插件重新绑定）即可；插件自身已带 12 次短退避重试。
+端口被占时 Magpie 日志会写 `Failed to start server. Is port 3477 in use?`。关掉占用该端口的旧宿主进程（或重启 Magpie 让插件重新绑定）即可；插件自身带 12 次短退避重试。
 
 **第二步：服务活着但页面空白 → 一定是前端脚本/资源加载失败。**
 
