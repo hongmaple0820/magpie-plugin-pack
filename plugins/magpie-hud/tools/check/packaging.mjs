@@ -91,6 +91,18 @@ try {
       ? bad(`页面存在根绝对资源路径（反代后会 404）：${absoluteHits.join(", ")}`)
       : ok("页面资源路径均为相对路径（反代可用）");
 
+    // 3c) 空白页兜底：app.html 必须带一个「普通脚本」的启动守卫，且它真的在包里。
+    // 没有它的话，任何前端模块语法错误都会表现成「一片空白 + 零报错」，用户无从下手。
+    const appHtmlPath = join(root, "webapp/app.html");
+    if (existsSync(appHtmlPath)) {
+      const html = readFileSync(appHtmlPath, "utf8");
+      const hasGuard = /<script\s+src="boot-guard\.js"\s*><\/script>/.test(html);
+      const hasFile = existsSync(join(root, "webapp/boot-guard.js"));
+      hasGuard && hasFile
+        ? ok("app.html 带启动守卫（空白页会给出可读提示）")
+        : bad(`app.html 缺少启动守卫：引用=${hasGuard}，文件=${hasFile}`);
+    }
+
     const deps = Object.keys(pkg.dependencies ?? {});
     let linked = 0;
     for (const dep of deps) {

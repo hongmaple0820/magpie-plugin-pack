@@ -60,6 +60,43 @@ test("HTML entry pages use relative asset paths so the magpie service proxy keep
   }
 });
 
+test("app.html ships a non-module boot guard so blank pages become a visible message", () => {
+  const html = readFileSync(join(WEBAPP, "app.html"), "utf8");
+  // 守卫必须先于 module 脚本、且不能是 type="module"（模块解析失败会连带它一起死）
+  const guardIdx = html.indexOf('src="boot-guard.js"');
+  const appIdx = html.indexOf('src="app.js"');
+  assert.ok(guardIdx > -1, "app.html 必须引用 boot-guard.js");
+  assert.ok(appIdx > guardIdx, "boot-guard.js 必须排在 app.js 之前");
+  const guardTag = html.slice(html.lastIndexOf("<script", guardIdx), html.indexOf(">", guardIdx) + 1);
+  assert.equal(
+    /type\s*=\s*"module"/.test(guardTag),
+    false,
+    "boot-guard 必须是普通脚本，否则它会和出问题的模块一起挂掉",
+  );
+
+  // 守卫自身必须能通过语法检查，且真的挂了错误与超时两道兜底
+  const guardSrc = readFileSync(join(WEBAPP, "boot-guard.js"), "utf8");
+  execFileSync(process.execPath, ["--check", join(WEBAPP, "boot-guard.js")], { encoding: "utf8", stdio: "pipe" });
+  assert.match(guardSrc, /addEventListener\("error"/, "要抓同步脚本/资源错误");
+  assert.match(guardSrc, /unhandledrejection/, "要抓未处理的异步错误");
+  assert.match(guardSrc, /6000/, "要有「N 秒内没渲染」的兜底提示");
+});
+
+test("page service serves boot-guard.js from its static whitelist", async () => {
+  const { createPageService } = await import("../lib/pageservice.mjs");
+  const service = createPageService({ port: 0, engine: null });
+  const port = await service.start();
+  try {
+    const res = await fetch(`http://127.0.0.1:${port}/boot-guard.js`, { headers: { origin: "null" } });
+    assert.equal(res.status, 200, "白名单没有登记 boot-guard.js 的话浏览器会拿到 404");
+    assert.match(res.headers.get("content-type") || "", /javascript/);
+    const body = await res.text();
+    assert.ok(body.includes("unhandledrejection"), "返回的应是真正的守卫脚本");
+  } finally {
+    await service.stop();
+  }
+});
+
 test("pageUrl keeps the reverse-proxy prefix so in-page links open the right place", () => {
   const saved = globalThis.location;
   try {
