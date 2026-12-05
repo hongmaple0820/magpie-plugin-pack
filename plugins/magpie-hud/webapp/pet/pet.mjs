@@ -1,10 +1,10 @@
-// 互动桌宠「小鹊（Pip）」独立窗口控制器 v2.0
+﻿// 互动桌宠「小鹊（Pip）」独立窗口控制器 v2.0
 // 交互升级：
 //   - 地面胶囊：一眼可见关键状态（待办数 / 工作中 / 24h Token + 最近重置倒计时）
 //   - 悬停快捷浮坞：卡片 / 换肤 / 指挥台 / 隐藏，一键直达，不必盲记手势
 //   - 单击小鹊：展开底部锚定快捷指挥卡（审批快回 + 单击直达启动/前置 Agent + Token 计量 + 额度与重置预告）
 //   - 双击小鹊：摸摸头趣味互动；右键小鹊：直接选择皮肤 / 尺寸 / 指挥台 / 隐藏
-import { api } from "../shared/api.mjs";
+import { api, pageUrl } from "../shared/api.mjs";
 import { agentAvatar, askCard, attachTooltip, el } from "../shared/components.mjs";
 import { effectiveTheme, fmtMoney, quotaMetric, shortNum, shortUntil, until, upcomingResets } from "../shared/format.mjs";
 import { clientMeta, uiIcon } from "../shared/icons.mjs";
@@ -95,14 +95,14 @@ function syncSize(wantW, wantH) {
 }
 
 function openDashboard() {
-  const url = location.origin + "/";
+  const url = pageUrl("");
   if (bridge.ok) bridge.post({ cmd: "open", url });
   else window.open(url, "_blank", "noopener");
 }
 
 function openSession(id) {
   if (bridge.ok) bridge.post({ cmd: "open", id });
-  else window.open(location.origin + "/?session=" + encodeURIComponent(id), "_blank", "noopener");
+  else window.open(pageUrl("?session=" + encodeURIComponent(id)), "_blank", "noopener");
 }
 
 function buildQuickCard({ settings, petCfg, skin, asks, engines, providers, tokens, quotas, mood }) {

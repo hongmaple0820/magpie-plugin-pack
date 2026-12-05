@@ -1,4 +1,4 @@
-# 鹊巢 / 鹊楼 部署、双轨发版与纯 GitHub 离线分发手册（`magpie-plugin-pack`）
+﻿# 鹊巢 / 鹊楼 部署、双轨发版与纯 GitHub 离线分发手册（`magpie-plugin-pack`）
 
 > 适用版本：`v0.3.1` 及以上 · 双插件协同仓库：`magpie-nest`（27 渠道） + `magpie-hud`（桌面 HUD / WebApp / 7 个 MCP 工具）
 
@@ -62,7 +62,22 @@
 
 ---
 
-## 2. 终端部署与离线安装（面向使用方 / 内网环境）
+## 2. 界面预览（v0.3.1 实机截图）
+
+发版验收时请对照以下界面，确认三端都正常，而不是只看命令退出码。
+
+| 形态 | 截图 | 验收要点 |
+| --- | --- | --- |
+| 顶部常驻 HUD 条（bar / notch / dock / orb 可切换） | ![顶部 HUD 胶囊](assets/hud-bar.png) | 左侧品牌球、Agent 胶囊、24h 用量、最紧额度环卡、折叠箭头都在；切横/竖时宽度自适应不抖动 |
+| 完整指挥台：会话视图（`page/` 主入口） | ![指挥台会话视图](assets/hud-panel-sessions.png) | 左侧 7 项导航全部渲染、状态显示「N 个会话」、活跃/待处理/刚完成分色、TOKEN 计量四格有值 |
+| Magpie「插件 → 供应商」页（渠道列表） | ![Magpie 渠道页](assets/magpie-channels.jpg) | `nest-*` 27 个渠道独立列出、不与社区插件冲突、来源显示为本地目录 `plugins/magpie-nest` |
+| HUD 与宿主 Magpie 同屏共存 | ![HUD 与 Magpie 同屏](assets/hud-in-chat.jpg) | HUD 悬浮在窗口上方不被遮挡、桌宠「小鹊」可独立拖动 |
+
+> 截图均为 `v0.3.1` 实机运行状态；如果你的界面与上图不一致（例如导航空白、状态一直「连接中…」），先看下面第 7 节的「面板整页加载不出来」。
+
+---
+
+## 3. 终端部署与离线安装（面向使用方 / 内网环境）
 
 | 部署方式 | 适用场景 | 网络要求 | 安装入口 |
 | --- | --- | --- | --- |
@@ -117,7 +132,7 @@ $env:MAGPIE_HUD_GITHUB_MIRROR = "https://ghfast.top/"
 
 ---
 
-## 3. 维护者发版前置条件与账号授权
+## 4. 维护者发版前置条件与账号授权
 
 | 检查项 | 要求与校验命令 |
 | --- | --- |
@@ -148,7 +163,7 @@ gh auth status
 
 ---
 
-## 4. 维护者发版操作指南
+## 5. 维护者发版操作指南
 
 根目录已封装跨平台统一入口，底层全部调用 [`scripts/release.mjs`](../scripts/release.mjs)：
 - Windows 鼠标双击一键发版：**[`release.cmd`](../release.cmd)**
@@ -219,7 +234,7 @@ git commit -m "chore(release): bump version to 0.3.2"
 
 ---
 
-## 5. 发版前检查清单 & 发版后验收
+## 6. 发版前检查清单 & 发版后验收
 
 ### 发版前检查清单
 
@@ -261,7 +276,46 @@ git commit -m "chore(release): bump version to 0.3.2"
 
 ---
 
-## 6. 实战故障排查、补发与回滚
+## 7. 实战故障排查、补发与回滚
+
+### 0) 面板整页加载不出来（Magpie 插件页空白、状态永远「连接中…」）
+
+这是本地目录加载（把 `plugins/magpie-hud` 直接挂进 Magpie）时最容易遇到的一类故障，判据与处理如下。
+
+**第一步：先看服务本身活没活。** 本插件页面其实是个 loader，真正的 UI 由 `magpie.page.service` 的本地服务（默认 `127.0.0.1:3477`）提供：
+
+```powershell
+# 服务活着 → 会返回 200 与整页 HTML
+Invoke-WebRequest http://127.0.0.1:3477/app.html -UseBasicParsing | Select-Object StatusCode
+# 数据接口
+Invoke-WebRequest http://127.0.0.1:3477/api/state -UseBasicParsing | Select-Object StatusCode
+```
+
+- 若这里就是连接失败，看 Magpie 日志里有没有 `magpie-hud page service:` 报错（常见是端口被占）：
+
+```powershell
+Select-String -Path "$env:LOCALAPPDATA\magpie\logs\app.log" -Pattern 'magpie-hud page service|Failed to start server|EADDRINUSE' | Select-Object -Last 10
+```
+
+端口被占时 Magpie 日志会写 `Failed to start server. Is port 3477 in use?`。关掉占用该端口的旧宿主进程（或重启 Magpie 让插件重新绑定）即可；插件自身已带 12 次短退避重试。
+
+**第二步：服务活着但页面空白 → 一定是前端脚本/资源加载失败。**
+
+2026-12-05 的实机故障就属于这一类，两个真实原因：
+
+1. **前端模块语法错误**：`webapp/app/view-settings.mjs` 在同一函数作用域里用 `const` 声明了两次 `modeSeg`，整个模块抛
+   `SyntaxError: Identifier 'modeSeg' has already been declared`，`/app.js` 的 import 链断掉 —— 左侧导航 0 项、状态一直「连接中…」、正文空白。
+   已修复（第二个改名为 `updateModeSeg`），并新增回归测试 `test/webapp-assets.test.mjs` 用 `node --check` 逐个校验所有前端模块。
+2. **根绝对路径资源在反代下 404**：`app.html` / `hud.html` / `pet.html` 曾写 `/app.css`、`/shared/tokens.css`、`/app.js`。
+   直连 `127.0.0.1:3477` 正常，但 magpie web 会把页面反代到 `/_magpie/plugin/<token>/_magpie/service/`，此时 `/app.css` 会打到 magpie 自己的 GUI 上返回 404，样式与模块全丢。
+   已全部改为相对路径（`app.css`、`shared/tokens.css`、`app.js`），页面内跳转改用 `shared/api.mjs` 的 `pageUrl()` 保留反代前缀。
+
+自己快速复查（在浏览器控制台或 F12 → Network）：
+
+- 控制台是否出现 `Identifier 'xxx' has already been declared` → 前端模块语法错误，先 `node --check` 该文件；
+- Network 里 `app.css` / `tokens.css` / `app.js` 是否 404，且 URL 少了 `_magpie/service/` 前缀 → 根绝对路径问题。
+
+**第三步：本地目录加载的插件必须重载后才生效。** 改完 `webapp/**` 后，在 Magpie「插件 → 已安装」里重载该插件或重启 Magpie；服务端已对所有静态资源返回 `Cache-Control: no-store`，不会吃到旧缓存。
 
 ### 1) 非交互终端执行 `npm publish` 报 `EOTP` 且 URL 被打码 `https://www.npmjs.com/auth/cli/***`
 

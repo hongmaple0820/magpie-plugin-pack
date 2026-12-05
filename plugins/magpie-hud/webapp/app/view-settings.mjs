@@ -1,4 +1,4 @@
-// 视图 6：产品闭环设置中心 v3.0
+﻿// 视图 6：产品闭环设置中心 v3.0
 // 六大闭环分组：
 //   1. 桌面 HUD 形态与双屏适配（刘海双翼 / 标准灵动药丸 / 圆形多 Engine 星环 / 侧边竖条 + 实时动态预览）
 //   2. 多 Engine 发现与 HUD 上屏编排器（100% 宿主 Magpie 对齐、上屏勾选、左右排序、一键打开应用）
@@ -9,7 +9,7 @@
 import { agentAvatar, el, openConfirmDialog } from "../shared/components.mjs";
 import { ago } from "../shared/format.mjs";
 import { brandSvg, clientMeta, uiIcon } from "../shared/icons.mjs";
-import { api } from "../shared/api.mjs";
+import { api, pageUrl } from "../shared/api.mjs";
 import { playSound } from "../shared/sound.mjs";
 import { dispatchAlert } from "../shared/notify-center.mjs";
 import { resolveHudEngines, statusLabel } from "../hud/engine-bar.mjs";
@@ -455,7 +455,7 @@ export function renderSettingsView(body, actEl, ctx) {
   }
   const hudPreviewLink = el("button", "mh-btn ghost", "浏览器预览 HUD");
   hudPreviewLink.type = "button";
-  hudPreviewLink.addEventListener("click", () => window.open(location.origin + "/hud.html", "_blank", "noopener"));
+  hudPreviewLink.addEventListener("click", () => window.open(pageUrl("hud.html"), "_blank", "noopener"));
   deskBtns.push(hudPreviewLink);
   g1.append(makeRow("启用桌面常驻 HUD", "关闭后会停止原生浮窗进程；单进程同时托管顶部 HUD 与小鹊桌宠", ...deskBtns));
 
@@ -762,7 +762,7 @@ export function renderSettingsView(body, actEl, ctx) {
 
   const petPreviewWin = el("button", "mh-btn ghost", "浏览器预览小鹊");
   petPreviewWin.type = "button";
-  petPreviewWin.addEventListener("click", () => window.open(location.origin + "/pet.html", "_blank", "noopener"));
+  petPreviewWin.addEventListener("click", () => window.open(pageUrl("pet.html"), "_blank", "noopener"));
   const resetPetPos = el("button", "mh-btn ghost", "归位右下角");
   resetPetPos.type = "button";
   resetPetPos.addEventListener("click", () => actions.updateSettings({ pet: { x: -1, y: -1 } }, true));
@@ -1292,19 +1292,21 @@ export function renderSettingsView(body, actEl, ctx) {
     makeToggle(updCfg.autoCheck !== false, (v) => actions.updateSettings({ updates: { autoCheck: v } }, true)),
   ));
 
-  const modeSeg = el("div", "seg");
+  // 注意：函数作用域里第 468 行已有一个 modeSeg（HUD 展示形态）。同一作用域重复
+  // 用 const 声明会让整个模块抛 SyntaxError（标识符已声明），页面因此一片空白。
+  const updateModeSeg = el("div", "seg");
   for (const [mv, ml] of [["notify", "仅通知提醒（推荐）"], ["auto", "自动静默更新"]]) {
     const b = el("button", (updCfg.mode || "notify") === mv ? "on" : "", ml);
     b.type = "button";
     b.addEventListener("click", () => actions.updateSettings({ updates: { mode: mv } }, true));
-    modeSeg.append(b);
+    updateModeSeg.append(b);
   }
   g8.append(makeRow(
     "发现新版时的处理方式",
     install.mode === "local-git" || install.mode === "local-dir"
       ? "当前为本地开发/离线目录加载：自动更新仅作安全检测提醒，绝不擅自覆盖你的本地代码"
       : "仅托管安装（npm / GitHub）允许后台自动升级，升级前会自动平滑关闭桌面 HUD 防文件锁定",
-    modeSeg,
+    updateModeSeg,
   ));
 
   const ivSeg = el("div", "seg");

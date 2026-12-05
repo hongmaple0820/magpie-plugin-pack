@@ -1,8 +1,8 @@
-// 桌面 HUD 主控制器 v3.0：
+﻿// 桌面 HUD 主控制器 v3.0：
 //   - 统一消费 /api/settings、/api/channel、/api/state、/api/quotas、/api/tokens、/api/recommendations、/api/agents
 //   - 支持四大形态：bar（标准屏灵动药丸）/ notch（刘海双翼融合）/ orb（圆形多 Engine 星环）/ dock（侧边竖条）
 //   - 支持实时通知 + Web Audio 音效调度、单 Engine 筛选、以及一键打开/前置目标 Agent 应用
-import { api } from "../shared/api.mjs";
+import { api, pageUrl } from "../shared/api.mjs";
 import { effectiveTheme, summarizeProviders } from "../shared/format.mjs";
 import { clientMeta } from "../shared/icons.mjs";
 import { dispatchAlert } from "../shared/notify-center.mjs";
@@ -359,18 +359,18 @@ function render() {
       render();
     },
     onOpenPanel: () => {
-      const url = location.origin + "/";
+      const url = pageUrl("");
       if (bridge.ok) bridge.post({ cmd: "open", url });
       else window.open(url, "_blank", "noopener");
     },
     onOpenIntel: () => {
-      const url = location.origin + "/?tab=intel";
+      const url = pageUrl("?tab=intel");
       if (bridge.ok) bridge.post({ cmd: "open", url });
       else window.open(url, "_blank", "noopener");
     },
     onOpenSession: (id) => {
       if (bridge.ok) bridge.post({ cmd: "open", id });
-      else window.open(location.origin + "/?session=" + encodeURIComponent(id), "_blank", "noopener");
+      else window.open(pageUrl("?session=" + encodeURIComponent(id)), "_blank", "noopener");
     },
     onAnswered: () => {
       setTimeout(pollChannel, 450);

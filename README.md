@@ -108,6 +108,14 @@
   <sub>鹊楼（magpie-hud）效果预览：顶部无边框悬浮 HUD 胶囊、桌面小宠「小鹊」、总览面板与 3D 柔性热敏算力小票</sub>
 </p>
 
+| 顶部常驻 HUD（bar / notch / dock / orb 四种形态） | 完整指挥台 · 会话视图 |
+| --- | --- |
+| ![顶部 HUD 胶囊](docs/assets/hud-bar.png) | ![指挥台会话视图](docs/assets/hud-panel-sessions.png) |
+
+| Magpie「插件 → 供应商」渠道列表 | HUD 与宿主 Magpie 同屏 |
+| --- | --- |
+| ![Magpie 渠道页](docs/assets/magpie-channels.jpg) | ![HUD 与 Magpie 同屏](docs/assets/hud-in-chat.jpg) |
+
 一个插件两半，数据引擎（会话扫描 / journal / 额度读取）共用：
 
 - **面板半**（给人看）：与宿主 `magpie` 全量对齐（静态 105+ agent + 动态同步 `applied.json`/`wsl.json` 含 WSL 变体，**27 类主流 agent 本地会话扫描**，严格遵守 `mtime` 诚实口径）；每客户端/全渠道额度环卡（最满窗口百分比 + 重置倒计时 + 24h 走势 + 烧录率 + 智能切号推荐）、24h/7d/30d/90d 用量花费（**对不上价的请求单列 `unpriced`**）；消息投递与 15 秒提醒卡。插件的「页面」与 magpie 的「面板」两个呈现位都能用。

@@ -1,5 +1,21 @@
 // 统一 API 客户端：主面板与桌面 HUD 共享，不走任何 Wails 残留上报。
 
+// 页面所在目录（带尾斜杠）。为什么不能直接写 location.origin + "/x"：
+// magpie web 模式下页面经 /_magpie/plugin/<token>/_magpie/service/ 反代，
+// 根路径 "/x" 会打到 magpie 自己的 GUI 上 404。用相对基准才能两边都通。
+export function pageBase() {
+  try {
+    return location.pathname.replace(/[^/]*$/, "");
+  } catch {
+    return "/";
+  }
+}
+
+// 拼出页面内的绝对 URL（保留反代前缀）。
+export function pageUrl(rel) {
+  return location.origin + pageBase() + String(rel).replace(/^\//, "");
+}
+
 export const API_BASE = (() => {
   try { return new URLSearchParams(location.search).get("base") || ""; } catch { return ""; }
 })();
