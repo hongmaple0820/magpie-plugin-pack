@@ -130,6 +130,20 @@ magpie plugin add magpie-hud
 $env:MAGPIE_HUD_GITHUB_MIRROR = "https://ghfast.top/"
 ```
 
+### 方式三：本地目录直接加载（开发者 / 本仓库调试）
+
+把 `plugins/magpie-nest` 与 `plugins/magpie-hud` 直接挂进 Magpie（`plugins.json` 里 spec 形如 `e:\...\plugins\magpie-hud`）时请注意：
+
+- **静态资源是按请求实时读盘的**（服务端对 `webapp/**` 一律 `readFileSync` + `Cache-Control: no-store`），所以改完前端文件**只需在面板里刷新一次**（或重开插件页），不必重启 Magpie。
+- **改完 `lib/**` 或 `index.mjs` 必须重载插件**（Magpie「插件 → 已安装」里重载，或重启 Magpie），因为 Node 侧模块已在宿主进程内加载。
+- 想确认当前到底是哪份代码在跑，直接问服务：
+
+  ```powershell
+  Invoke-WebRequest http://127.0.0.1:3477/api/lifecycle -UseBasicParsing | Select-Object -ExpandProperty Content
+  ```
+
+  返回里的 `install.mode` 会是 `local-git` / `local-dir`，`install.dir` 就是实际的插件路径。
+
 ---
 
 ## 4. 维护者发版前置条件与账号授权
