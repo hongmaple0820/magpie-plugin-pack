@@ -86,6 +86,26 @@ Everything lives in [plugins/magpie-nest](../plugins/magpie-nest). Each channel'
   <sub>Magpie HUD preview: frameless floating top HUD pill, desktop pet Xiaoque, overview dashboard, and interactive 3D thermal compute receipt</sub>
 </p>
 
+| Floating HUD (bar / notch) | Side dock (auto-switches at screen edge) |
+| --- | --- |
+| ![Floating HUD pill](../docs/assets/hud-bar.png) | ![Side dock mode](../docs/assets/hud-dock-vertical.png) |
+
+| Dashboard · sessions | Quotas (risk alert + 429 log) |
+| --- | --- |
+| ![Dashboard sessions view](../docs/assets/hud-panel-sessions.png) | ![Quotas view](../docs/assets/view-quotas.jpg) |
+
+| Usage and performance (dual-ledger) | Intel radar (multi-source cross-check) |
+| --- | --- |
+| ![Usage view](../docs/assets/view-usage.png) | ![Intel radar view](../docs/assets/view-intel-radar.png) |
+
+| Settings · pet skins \& moods | 3D thermal compute receipt |
+| --- | --- |
+| ![Pet skins settings](../docs/assets/settings-pet-skins.jpg) | ![3D thermal receipt](../docs/assets/receipt-thermal.jpg) |
+
+| Magpie "Plugins → Providers" channel list | HUD floating over the host window |
+| --- | --- |
+| ![Magpie provider list](../docs/assets/magpie-channels.jpg) | ![HUD over Magpie](../docs/assets/hud-in-chat.jpg) |
+
 Two halves sharing one data engine (session scanner / journal / quota reader):
 
 - **Panel half**: Full parity with host `magpie` (105+ built-in agent definitions + dynamic sync from `applied.json` / `wsl.json` including WSL instances, plus **27 local session scanners** with strict honesty invariants); quota ring cards across local & host providers (progress, reset countdown, 24h sparkline, burn rate, smart recommendations), 24h/7d/30d/90d usage and cost (`unpriced` separated honestly); RiskGuard cooldown status and message delivery with 15-second reminder cards. Works both as a plugin page and inside `magpie`'s panel slots.

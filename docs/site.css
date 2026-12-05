@@ -575,6 +575,60 @@ input {
   text-align: center;
 }
 
+/* Showcase grid (ten real screenshots: HUD modes, seven dashboard views, receipt) */
+.showcase-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(280px, 1fr));
+  gap: 16px;
+  margin-top: 16px;
+}
+
+.showcase-grid .showcase-card {
+  display: flex;
+  flex-direction: column;
+}
+
+.showcase-grid .showcase-card img {
+  flex: 1;
+  /* 用 contain 而不是 cover：这批截图有极窄的 dock 竖条（74×298）和竖版小票（576×1024），
+     cover 会把它们裁到看不出内容。contain 保证整张图都能看见。 */
+  object-fit: contain;
+  object-position: center top;
+  max-height: 340px;
+  width: 100%;
+  background: var(--bg-soft, rgba(127, 127, 127, 0.06));
+}
+
+/* 极窄截图（dock 竖条 74×298）：让它保持真实比例居中，两侧留白，而不是被拉满整格 */
+.showcase-grid .showcase-card.narrow img {
+  max-width: 132px;
+  margin: 0 auto;
+}
+
+/* 竖版截图（热敏小票 576×1024）：给更高一点的展示区 */
+.showcase-grid .showcase-card.portrait img {
+  max-height: 420px;
+}
+
+/* 超宽扁条（顶部 HUD 608×61）：按原始比例显示，不要被拉成大块空白 */
+.showcase-grid .showcase-card.wide img {
+  flex: 0 0 auto;
+  align-self: center;
+  max-height: none;
+  height: auto;
+}
+
+.showcase-grid .showcase-card figcaption {
+  font-size: 12.5px;
+  line-height: 1.5;
+  text-align: left;
+}
+
+@media (max-width: 640px) {
+  .showcase-grid { grid-template-columns: 1fr; }
+  .showcase-grid .showcase-card img { max-height: none; }
+}
+
 /* Filter & Search bar */
 .catalog-controls {
   display: flex;

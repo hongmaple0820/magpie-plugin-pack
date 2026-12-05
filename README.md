@@ -108,9 +108,21 @@
   <sub>鹊楼（magpie-hud）效果预览：顶部无边框悬浮 HUD 胶囊、桌面小宠「小鹊」、总览面板与 3D 柔性热敏算力小票</sub>
 </p>
 
-| 顶部常驻 HUD（bar / notch / dock / orb 四种形态） | 完整指挥台 · 会话视图 |
+| 顶部常驻 HUD（bar / notch 横条） | 侧边竖条 dock（贴边缘自动切换） |
 | --- | --- |
-| ![顶部 HUD 胶囊](docs/assets/hud-bar.png) | ![指挥台会话视图](docs/assets/hud-panel-sessions.png) |
+| ![顶部 HUD 胶囊](docs/assets/hud-bar.png) | ![侧边竖条 dock](docs/assets/hud-dock-vertical.png) |
+
+| 完整指挥台 · 会话视图 | 额度视图（高危预警 + 429 记录） |
+| --- | --- |
+| ![指挥台会话视图](docs/assets/hud-panel-sessions.png) | ![额度视图](docs/assets/view-quotas.jpg) |
+
+| 用量与性能（双口径透明对照） | 情报雷达（多源交叉核验） |
+| --- | --- |
+| ![用量与性能视图](docs/assets/view-usage.png) | ![情报雷达视图](docs/assets/view-intel-radar.png) |
+
+| 设置 · 桌宠皮肤与情绪预览 | 3D 热敏算力小票 |
+| --- | --- |
+| ![设置 · 桌宠皮肤](docs/assets/settings-pet-skins.jpg) | ![3D 热敏算力小票](docs/assets/receipt-thermal.jpg) |
 
 | Magpie「插件 → 供应商」渠道列表 | HUD 与宿主 Magpie 同屏 |
 | --- | --- |

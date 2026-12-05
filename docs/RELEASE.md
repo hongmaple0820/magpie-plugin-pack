@@ -1,6 +1,6 @@
 ﻿# 鹊巢 / 鹊楼 部署、双轨发版与纯 GitHub 离线分发手册（`magpie-plugin-pack`）
 
-> 适用版本：`v0.3.1` 及以上 · 双插件协同仓库：`magpie-nest`（27 渠道） + `magpie-hud`（桌面 HUD / WebApp / 7 个 MCP 工具）
+> 适用版本：`v0.3.2` 及以上 · 双插件协同仓库：`magpie-nest`（27 渠道） + `magpie-hud`（桌面 HUD / WebApp / 7 个 MCP 工具）
 
 本手册面向**终端部署用户**与**仓库维护者**，系统说明三种部署形态（在线 npm、纯 GitHub 离线整包、离线 `.tgz`）、**npm 浏览器一键授权直发 + GitHub Actions 云端四平台 Rust & 纯离线整包分发**架构、标准发版步骤、上线验收及实战故障排查。
 
@@ -8,7 +8,7 @@
 
 ## 1. 架构总览：双轨解耦 + 纯 GitHub 离线分发
 
-为同时满足「**npmjs 在线秒级轻量更新**」与「**GitHub Releases 彻底断网开箱即用**」，自 `v0.3.1` 起仓库采用双轨 + 离线整包统一分发架构：
+为同时满足「**npmjs 在线秒级轻量更新**」与「**GitHub Releases 彻底断网开箱即用**」，自 `v0.3.1` 起仓库采用双轨 + 离线整包统一分发架构（`v0.3.2` 起增加发布门禁，见第 6 节）：
 
 ```text
                   ┌────────────────────────────────────────────────────────┐
@@ -62,18 +62,52 @@
 
 ---
 
-## 2. 界面预览（v0.3.1 实机截图）
+## 2. 界面预览与功能验收（v0.3.2 实机截图）
 
-发版验收时请对照以下界面，确认三端都正常，而不是只看命令退出码。
+发版验收不能只看命令退出码。请对照下表逐个点开面板七个视图与三种 HUD 形态，确认**渲染、数据、交互**三者都正常。
+
+### 2.1 桌面 HUD 四种形态
 
 | 形态 | 截图 | 验收要点 |
 | --- | --- | --- |
-| 顶部常驻 HUD 条（bar / notch / dock / orb 可切换） | ![顶部 HUD 胶囊](assets/hud-bar.png) | 左侧品牌球、Agent 胶囊、24h 用量、最紧额度环卡、折叠箭头都在；切横/竖时宽度自适应不抖动 |
-| 完整指挥台：会话视图（`page/` 主入口） | ![指挥台会话视图](assets/hud-panel-sessions.png) | 左侧 7 项导航全部渲染、状态显示「N 个会话」、活跃/待处理/刚完成分色、TOKEN 计量四格有值 |
-| Magpie「插件 → 供应商」页（渠道列表） | ![Magpie 渠道页](assets/magpie-channels.jpg) | `nest-*` 27 个渠道独立列出、不与社区插件冲突、来源显示为本地目录 `plugins/magpie-nest` |
-| HUD 与宿主 Magpie 同屏共存 | ![HUD 与 Magpie 同屏](assets/hud-in-chat.jpg) | HUD 悬浮在窗口上方不被遮挡、桌宠「小鹊」可独立拖动 |
+| 顶部横条 `bar` / `notch` | ![顶部 HUD 胶囊](assets/hud-bar.png) | 品牌球 + Agent 胶囊 + 24h 用量 + 最紧额度环卡 + 折叠箭头齐全；切横/竖时宽度自适应不抖动 |
+| 侧边竖条 `dock`（贴左/右边缘自动切换） | ![侧边竖条 dock](assets/hud-dock-vertical.png) | 竖排 Agent 圆环带在线小圆点、用量与额度卡上下堆叠、底部收起与折叠按钮可点；拖离边缘自动恢复横条 |
 
-> 截图均为 `v0.3.1` 实机运行状态；如果你的界面与上图不一致（例如导航空白、状态一直「连接中…」），先看下面第 7 节的「面板整页加载不出来」。
+> `dock` 是「拖贴屏幕左/右缘或上角」自动进入的形态（`edgeAutoOrient`）。验收时请真的拖一次：靠近边缘应磁吸并原子缩放，拖回中央恢复横条，中途不应闪白或跳位。
+
+### 2.2 完整指挥台七个视图
+
+| 视图 | 截图 | 验收要点 |
+| --- | --- | --- |
+| **总览 / 会话** `#focus=agents` | ![指挥台会话视图](assets/hud-panel-sessions.png) | 左侧 7 项导航全部渲染、状态显示「N 个会话」、活跃/待处理/刚完成分色、TOKEN 计量四格有值 |
+| **额度** `#focus=usage` | ![额度视图](assets/view-quotas.jpg) | 高危预警条列出「剩 0%」窗口并给出可切换备用渠道；Magpie 实时 429 限流/爆额记录；Agent 原生订阅额度（Claude Code 无套餐、Codex free 剩余 0% 20 天后重置）；29 个账号「仅看在用 / 展开全部」可切 |
+| **用量与性能** | ![用量与性能视图](assets/view-usage.png) | 双口径横幅（全本机总计 / Magpie 网关口径）显式声明当前口径；总 Token、折算费用、缓存命中率、网关性能脉搏（P95 延迟、错误率）四张卡；Token 时序分布柱图 + hover 明细；按 Engine / Provider 汇总 |
+| **情报雷达** | ![情报雷达视图](assets/view-intel-radar.png) | 「重置对比 / 热点与日报 / Token 羊毛 / 数据源健康」四个页签；每个厂商卡区分「待生效预告」与「最近确认重置（确认帖时间，不是重置时刻）」；多源交叉核验徽章（一致 / 单源孤证 / 官网 minor）；页脚标注巡检时间 |
+| **设置**（8 组） | ![设置 · 桌宠皮肤](assets/settings-pet-skins.jpg) | 顶部 TOC 八组可跳转；桌宠区可切三套皮肤（赛博灵鹊 / 水墨团鹊 / 极简星灵）、可切「空闲 / 工作中 / 待审批 / 摸头开心 / 打盹」情绪预览；「归位右下角」与「浏览器预览小鹊」可用 |
+
+### 2.3 3D 热敏算力小票
+
+![3D 热敏算力小票](assets/receipt-thermal.jpg)
+
+验收要点（这是最容易「数字对不上」的界面，请逐行核对）：
+
+- **双口径核对**：`当前：Magpie 网关` 与 `对照：Magpie 网关账簿` 两行的 Token / 次数 / 延迟应一致；不一致时应显式提示，而不是静默取其一。
+- **口径声明**：头部写明 `24H · Magpie 网关严格口径`，与「用量与性能」页当前选择一致。
+- **Engine 消耗明细**：每个 Engine 一行，Token 与估算费用并列。
+- **TOP 模型明细**：取当前口径下消耗最大的模型，列出 Token 数。
+- **Magpie 额度与 429 健康**：账号总数、状态分布（正常 / tight / 429）、最紧渠道与备用渠道、Agent 原生订阅在线数。
+- **输入 / 输出 / 缓存命中读**：三者之和应等于总 Token；缓存命中率单独给百分比。
+- **CACHE SAVED 缓存省钱**：给出折算金额（负数表示省下的钱），与「用量与性能」页的「缓存读已省」一致。
+- **TOTAL (24h)**：Token 与费用；有 429 时底部打 `[ 1 RATE LIMITED ]` 标记。
+
+### 2.4 与宿主 Magpie 共存
+
+| 场景 | 截图 | 验收要点 |
+| --- | --- | --- |
+| HUD 悬浮在宿主窗口之上 | ![HUD 与 Magpie 同屏](assets/hud-in-chat.jpg) | HUD 不被遮住、可拖动、双击展开抽屉；桌宠「小鹊」独立于 HUD 可单拖 |
+| Magpie「插件 → 供应商」渠道列表 | ![Magpie 渠道页](assets/magpie-channels.jpg) | `nest-*` 27 个渠道独立列出、不与社区插件冲突、来源显示为本地目录 `plugins/magpie-nest` |
+
+> 若你的界面与上表不符（导航 0 项、状态一直「连接中…」、空白页、HUD 与桌宠都不出现），请直接跳第 7 节「故障排查」的第 0 条，那里按装法（npm 市场 vs 本地目录）分别给了判据与命令。
 
 ---
 
@@ -259,8 +293,9 @@ git commit -m "chore(release): bump version to 0.3.2"
   - `node --test scripts/release.test.mjs`（发版工具与离线整包构建、SHA-256、独立加载自检）
   - `npm test`（`magpie-hud` + `magpie-nest` 全套单测）
   - `npm run smoke:nest`（27 渠道离线巡检）
-  - `npm --workspace=plugins/magpie-hud run check`（`honesty.mjs` 诚实性检查 + `packaging.mjs` `< 1 MB` 轻量包检验）
-- [ ] **Git 工作区干净**：`git status --short` 无未提交改动或测试残留标记。
+  - `npm --workspace=plugins/magpie-hud run check`（`honesty.mjs` 诚实性检查 + `packaging.mjs` 轻量包检验 **与两项发布门禁**：包内每个前端脚本 `node --check`、页面不得含根绝对资源路径）
+- [ ] **`0.3.1` 的教训已内建**：任何前端模块语法错误或根绝对路径都会让面板整片空白，`packaging.mjs` 现在会让发版直接失败（`✓ 包内前端脚本全部通过语法解析`、`✓ 页面资源路径均为相对路径`）。
+- [ ] **Git 工作区干净**：`git status --short` 无未提交改动或测试残留标记（测试可能留下 `plugins/magpie-hud/.magpie-hud-native.exe.failed`，删掉即可）。
 
 ### 发版后上线验收
 
@@ -285,7 +320,12 @@ git commit -m "chore(release): bump version to 0.3.2"
    - **2 份离线 `.tgz`**：`magpie-nest-<ver>.tgz`、`magpie-hud-<ver>.tgz`
    - **5 个在线按需拉取原生文件**：`magpie-hud-native.exe`、`WebView2Loader.dll`、`magpie-hud-native-darwin-arm64`、`magpie-hud-native-darwin-x64`、`magpie-hud-native-linux-x64`
    - **校验清单**：`SHA256SUMS.txt`
-4. **临时 `dist/` 目录确认**：
+4. **对照第 2 节界面表逐个点开验收**（这一条比看退出码更重要）：
+   - 七视图导航齐全、面板状态显示「N 个会话」而非「连接中…」；
+   - 三种 HUD 形态（bar / notch / dock）都能切换并拖拽磁吸；
+   - 热敏小票的双口径两行数字一致、`TOTAL` 与「用量与性能」页对得上；
+   - 桌宠能看到且能切换皮肤与情绪预览。
+5. **临时 `dist/` 目录确认**：
    `split` / `npm-only` 成功后脚本默认自动清理 `dist/`；仅 `pack` 模式或传入 `-KeepDist` 时保留。
 
 ---
