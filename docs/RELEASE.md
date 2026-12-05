@@ -292,44 +292,82 @@ git commit -m "chore(release): bump version to 0.3.2"
 
 ## 7. 实战故障排查、补发与回滚
 
-### 0) 面板整页加载不出来（Magpie 插件页空白、状态永远「连接中…」）
+### 0) 面板整页加载不出来 / 桌面 HUD 与桌宠都不出现
 
-这是本地目录加载（把 `plugins/magpie-hud` 直接挂进 Magpie）时最容易遇到的一类故障，判据与处理如下。
+先分清是**哪种装法**。Magpie「插件 → 市场」装的是 npm 包；把 `plugins/magpie-hud` 文件夹直接挂进 `plugins.json` 的是本地目录装法。两者故障表现一样，根因不同。
 
-**第一步：先看服务本身活没活。** 本插件页面其实是个 loader，真正的 UI 由 `magpie.page.service` 的本地服务（默认 `127.0.0.1:3477`）提供：
-
-```powershell
-# 服务活着 → 会返回 200 与整页 HTML
-Invoke-WebRequest http://127.0.0.1:3477/app.html -UseBasicParsing | Select-Object StatusCode
-# 数据接口
-Invoke-WebRequest http://127.0.0.1:3477/api/state -UseBasicParsing | Select-Object StatusCode
-```
-
-- 若这里就是连接失败，看 Magpie 日志里有没有 `magpie-hud page service:` 报错（常见是端口被占）：
+**装法速查**：
 
 ```powershell
-Select-String -Path "$env:LOCALAPPDATA\magpie\logs\app.log" -Pattern 'magpie-hud page service|Failed to start server|EADDRINUSE' | Select-Object -Last 10
+& 'E:\Program Files\magpie\magpie.com' plugin ls | Select-String -Pattern 'magpie-hud' -Context 0,3
 ```
 
-端口被占时 Magpie 日志会写 `Failed to start server. Is port 3477 in use?`。关掉占用该端口的旧宿主进程（或重启 Magpie 让插件重新绑定）即可；插件自身带 12 次短退避重试。
+输出里 `magpie-hud@0.3.1` 这种是 npm 市场装法；`e:\...\plugins\magpie-hud` 这种是本地目录装法。
 
-**第二步：服务活着但页面空白 → 一定是前端脚本/资源加载失败。**
+**A. 如果你从市场装了 `magpie-hud@0.3.1` → 直接升级到 `0.3.2`。**
 
-2026-12-05 的实机故障就属于这一类，两个真实原因：
+`0.3.1` 的 npm 包里有两个已确认的缺陷（本地目录装法同样受影响，只是你在本地改过就看不到了）：
 
-1. **前端模块语法错误**：`webapp/app/view-settings.mjs` 在同一函数作用域里用 `const` 声明了两次 `modeSeg`，整个模块抛
+1. `webapp/app/view-settings.mjs` 同一作用域重复 `const modeSeg` → 整个模块 `SyntaxError`，`/app.js` 的 import 链全断 → 导航 0 项、正文空白、状态永远「连接中…」；
+2. `app.html` / `hud.html` / `pet.html` 用根绝对路径（`/app.css`）→ Magpie 反代到 `/_magpie/plugin/<token>/_magpie/service/` 时 404 → 样式与脚本全丢。
+
+两者叠加，页面必然整片空白；页面服务没起来，插件装载就不算完成，桌面 HUD 与桌宠也不会被拉起。
+
+`0.3.2` 已修复并把这两类问题做成发布门禁（见第 6 节）。两条升级路径任选：
+
+```powershell
+# 路径 1：从 GitHub Release 拿 0.3.2 离线整包（零联网、最省事）
+#   下载 magpie-plugin-pack-v0.3.2-win32-x64.zip → 解压 → 在解压目录执行：
+powershell -NoProfile -ExecutionPolicy Bypass -File .\install.ps1
+
+# 路径 2：仍用 npm（0.3.2 发布后）
+& 'E:\Program Files\magpie\magpie.com' plugin update magpie-hud
+```
+
+**B. 如果你是本地目录装法 → 只需刷新页面，必要时重载插件。**
+
+- `webapp/**` 的静态资源是**按请求实时读盘**且 `Cache-Control: no-store`，改完前端文件刷新一次面板即可；
+- `lib/**` / `index.mjs` 改动必须重载插件（Magpie「插件 → 已安装」重载，或重启 Magpie）；
+- 用 `/api/lifecycle` 确认当前跑的到底是哪份代码：
+
+```powershell
+(Invoke-WebRequest http://127.0.0.1:3477/api/lifecycle -UseBasicParsing).Content | ConvertFrom-Json |
+  Select-Object version, @{n='mode';e={$_.install.mode}}, @{n='dir';e={$_.install.dir}}
+```
+
+**C. 桌面 HUD / 桌宠完全不出现，但页面正常。**
+
+```powershell
+# 1) 插件侧怎么看这个二进制：来源、是否在跑、失败标记
+(Invoke-WebRequest http://127.0.0.1:3477/api/desktop -UseBasicParsing).Content | ConvertFrom-Json |
+  Select-Object binary, source, started, pid, alive, reason, failMark
+```
+
+- `binary: null` + `reason: 离线模式未下载桌面引擎` → 设置了 `MAGPIE_HUD_OFFLINE=1` / `MAGPIE_HUD_INTEL_OFFLINE=1`，去掉即可；
+- `binary: null` 且 `download.state: idle` → 本机既无 `desktop-rust/` 二进制也不在缓存里，打开设置页第 1 节点「下载并启用桌面 HUD」；
+- `failMark` 非空 → 上一次启动崩了，删掉插件目录旁 `.<binName>.failed` 后点「重试」；
+- `started: true, alive: true` 但看不到窗口 → 窗口可能在副屏/屏幕外，用设置页「屏幕停靠位置」或把 `x/y` 归位；也可先 `taskkill` 该 pid 再重启。
+
+**D. Magpie 日志里写 `the plugin's load didn't finish in 20s`。**
+
+宿主重启后旧 host 进程仍占着 `127.0.0.1:3477`，而旧版 `startPageService` 会硬等 12 次退避（≈8.6 秒），叠在 `bridgeEngine` 上就把 20 秒装载预算顶爆 —— 插件被判加载失败，HUD 也随之不拉起。`0.3.2` 已改成「先用 `/api/lifecycle` 的独有形状做身份探测，是自家服务就直接复用（实测 0.3 秒）」；被外人占用时只做 ≤1 秒的短退避并如实报错。
+
+```powershell
+Select-String -Path "$env:LOCALAPPDATA\magpie\logs\app.log" -Pattern "didn't load|page service|EADDRINUSE" | Select-Object -Last 10
+```
+
+**E. 自查清单：前端脚本与资源到底加载成功没有。**
+
+`0.3.1` 的两个空白页根因，检查方法如下（F12 → Console / Network，或直接 `node --check`）：
+
+1. **前端模块语法错误**：`webapp/app/view-settings.mjs` 曾在同一函数作用域里用 `const` 声明两次 `modeSeg`，整个模块抛
    `SyntaxError: Identifier 'modeSeg' has already been declared`，`/app.js` 的 import 链断掉 —— 左侧导航 0 项、状态一直「连接中…」、正文空白。
-   已修复（第二个改名为 `updateModeSeg`），并新增回归测试 `test/webapp-assets.test.mjs` 用 `node --check` 逐个校验所有前端模块。
+   现在第二个已改名 `updateModeSeg`，并由 `test/webapp-assets.test.mjs` 与 `packaging.mjs` 用 `node --check` 逐个校验所有前端模块。
 2. **根绝对路径资源在反代下 404**：`app.html` / `hud.html` / `pet.html` 曾写 `/app.css`、`/shared/tokens.css`、`/app.js`。
-   直连 `127.0.0.1:3477` 正常，但 magpie web 会把页面反代到 `/_magpie/plugin/<token>/_magpie/service/`，此时 `/app.css` 会打到 magpie 自己的 GUI 上返回 404，样式与模块全丢。
-   已全部改为相对路径（`app.css`、`shared/tokens.css`、`app.js`），页面内跳转改用 `shared/api.mjs` 的 `pageUrl()` 保留反代前缀。
+   直连 `127.0.0.1:3477` 正常，但 magpie web 把页面反代到 `/_magpie/plugin/<token>/_magpie/service/` 时，`/app.css` 会打到 Magpie 自己的 GUI 上返回 404，样式与模块全丢。
+   现在全部改为相对路径，页面内跳转统一走 `shared/api.mjs` 的 `pageUrl()`（保留反代前缀）。
 
-自己快速复查（在浏览器控制台或 F12 → Network）：
-
-- 控制台是否出现 `Identifier 'xxx' has already been declared` → 前端模块语法错误，先 `node --check` 该文件；
-- Network 里 `app.css` / `tokens.css` / `app.js` 是否 404，且 URL 少了 `_magpie/service/` 前缀 → 根绝对路径问题。
-
-**第三步：本地目录加载的插件必须重载后才生效。** 改完 `webapp/**` 后，在 Magpie「插件 → 已安装」里重载该插件或重启 Magpie；服务端已对所有静态资源返回 `Cache-Control: no-store`，不会吃到旧缓存。
+判据：控制台出现 `Identifier 'xxx' has already been declared` → 模块语法错误；Network 里 `app.css` / `app.js` 404 且 URL 少了 `_magpie/service/` 前缀 → 根绝对路径问题。
 
 ### 1) 非交互终端执行 `npm publish` 报 `EOTP` 且 URL 被打码 `https://www.npmjs.com/auth/cli/***`
 
