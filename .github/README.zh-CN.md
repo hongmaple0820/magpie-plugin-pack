@@ -130,7 +130,7 @@
 - **工具半**（给 agent）：**7 个 MCP 工具**对所有能接 MCP 的 agent 可用——`list_sessions` / `send_message` / `start_session` / `get_message` / `list_quotas` / `get_usage_summary` / `update_hud_settings`。
 - **桌面 HUD**（Windows）：装插件即自动拉起一个常驻桌面的原生窗口。默认 **Rust + WebView2 壳 + 真页面**（`desktop-rust/`，52px 状态栏，双击展开在跑会话、待批审批的批准/拒绝与汇总）；**Go + Win32 GDI 手绘版**（`desktop-native/`）作兜底，不依赖 WebView2；两种都缺则静默跳过，页面功能不受影响。
 - 能**替你答**：通过设置页「回话通道 → 装到 DSH」（重启生效）把 approval / user-question 抢过来，直接在面板侧作答。
-- **平台边界**：Windows 全功能；macOS / Linux 原生桌面窗口暂未构建（占位退出，插件自动跳过），页面与 MCP 工具跨平台照常可用。详见 [plugins/magpie-hud/README.md](../plugins/magpie-hud/README.md)。
+- **平台边界**：桌面 HUD 三平台都有（Windows x64 / macOS Apple Silicon + Intel / Linux x64，均由 GitHub Actions 云端编译）。各平台差异见 [plugins/magpie-hud/README.md](../plugins/magpie-hud/README.md#平台支持矩阵)：Linux 无托盘与点击穿透，macOS 无「第二实例前置窗口」。页面与 7 个 MCP 工具全平台可用。
 
 ---
 

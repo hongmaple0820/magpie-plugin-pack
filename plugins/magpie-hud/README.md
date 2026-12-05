@@ -84,12 +84,12 @@
 magpie 的插件只有「页面」和「面板」两个呈现位，都**不能常驻桌面**（`internal/gui/panelside.go` 只管快捷面板
 往哪边开，`trayusage*` 是 magpie 自己的托盘能力，插件伸不进去）。所以真正的系统级 HUD 是一个独立原生窗口：
 
-- **`desktop-rust/`（默认）**：基于 `tao` + `wry`（Windows 共用系统 WebView2 + `WebView2Loader.dll`），无边框置顶透明窗口直接加载插件服务的 `/hud.html` 与 `/pet.html`，复用面板同一套 Obsidian / Ceramic 设计 token。
-- **`desktop-native/`（Windows 兜底）**：纯 Go + Win32 GDI 手绘兜底（无 WebView2 依赖）。两者都不存在或 `MAGPIE_HUD_DESKTOP=0` 时静默跳过，页面与 MCP 工具不受影响。
+- **`desktop-rust/`（默认，三平台）**：基于 `tao` + `wry`，用系统自带 WebView（Windows: WebView2 + `WebView2Loader.dll` / macOS: WKWebView / Linux: WebKitGTK），无边框置顶透明窗口直接加载插件服务的 `/hud.html` 与 `/pet.html`，复用面板同一套 Obsidian / Ceramic 设计 token。
+- **`desktop-native/`（仅 Windows 兜底）**：纯 Go + Win32 GDI 手绘兜底（无 WebView2 依赖）。两者都不存在或 `MAGPIE_HUD_DESKTOP=0` 时静默跳过，页面与 MCP 工具不受影响。
 - **装插件即自动拉起，卸载即自动退出**：插件装载后拉起 `--port <端口>`；当插件被卸载、禁用或宿主关闭导致 `/api/settings` 连续失联约 16 秒时，桌面桥优雅退出（退出码 0），彻底避免 Windows 文件锁。
 - **四形态与零延迟四边磁吸**：支持 **灵动药丸（bar）/ 刘海双翼（notch）/ 圆形星环（orb）/ 侧边竖条（dock）**；拖拽靠近或超出上下左右四边松手即刻贴边吸附，贴左右缘自动切换为 1:1 全功能 `dock` 竖条，拖回中央自动恢复横条（边界阈值与允许方向均可在设置中配置）。
-- **多显示器与全屏退让**：自动枚举显示器供设置选择，全屏演示/游戏时自动隐藏，退出后恢复；支持 `Esc` 隐藏、系统托盘切换点击穿透。
-- **编译**：见 [`desktop-rust/BUILD.md`](./desktop-rust/BUILD.md)（`cd desktop-rust && cargo build --release`）。
+- **多显示器与全屏退让**：自动枚举显示器供设置选择，全屏演示/游戏时自动隐藏（Windows 用 `SHQueryUserNotificationState`），退出后恢复；支持 `Esc` 隐藏、系统托盘切换点击穿透（Linux 无统一穿透开关，恒为可点击）。
+- **编译**：见 [`desktop-rust/BUILD.md`](./desktop-rust/BUILD.md)（`cd desktop-rust && cargo build --release`）。Windows / macOS / Linux 的正式产物由 GitHub Actions 云端编译，见下方平台矩阵。
 
 ## 设置（插件页面里改，即时生效）
 
@@ -115,51 +115,75 @@ magpie 的插件只有「页面」和「面板」两个呈现位，都**不能�
   - **转录文件 / 本地 SQLite 只读监控（24 类，严格 `source.kind="mtime"` + `phase="unknown"` 诚实口径）**：Antigravity、Gemini CLI、OpenCode、MiMo Code、Kilo Code、Qwen Code、CodeBuddy、WorkBuddy、WorkBuddy AI、Cline (v3/v4)、Roo Code、Qoder、Qoder CN、ZCode、Kimi Code、OpenClaw、Pi、omp、Goose、Hermes Agent、Factory Droid、Copilot CLI、Cursor、Devin。
   - **其余已装宿主 Agent**：支持安装/活跃检测、宿主全渠道账簿用量（`usage.jsonl`）与全渠道额度监控（`quotas.json`）。
 
-## 桌面 HUD：原生 GDI 实现（零浏览器依赖）
+## 桌面 HUD：Rust + 系统 WebView（主实现）
 
-`desktop-native/` 是**纯 Go + Win32 GDI** 的 HUD，**不依赖 WebView2 / 任何浏览器引擎**：
+`desktop-rust/` 是当前主实现：tao 开无边框透明置顶窗口，wry 把插件页面服务的 `/hud.html` 装进去，
+**界面与主面板共用同一套设计 token**。每个平台用系统自带 WebView（Windows: WebView2 / macOS: WKWebView / Linux: WebKitGTK），
+不需要用户额外装浏览器引擎。
 
-- 单文件 5.4MB，`CGO_ENABLED=0`，无第三方 Go 依赖（只用标准库 `syscall` 调 user32/gdi32/shell32）
-- 分层窗口（`UpdateLayeredWindow`）逐像素 alpha → **真透明 + 圆角**，没有 WebView2 的磨砂白边问题
-- `WM_NCHITTEST` 返回 `HTCAPTION` → **顶部 34px 原生拖动**，不需要任何前端运行时
-- 右键菜单（打开完整面板 / 隐藏 / 刷新 / 退出）、托盘图标（`Shell_NotifyIcon`）、Esc 隐藏
-- 数据只读插件服务的 `/api/state`、`/api/quotas`、`/api/tokens`、`/api/settings`，每 8 秒刷新
-- 位置与尺寸跟设置走：顶边 560×160 / 左侧 240×520 / 刘海 560×140 / custom 用存的 x,y
-
-**实测**：插件装载即自动拉起，窗口 `(680,10) 560×160`，`layered=True topmost=True`；
-像素直方图确认面板 20579 深色像素、文字 301 亮像素、额度环 319 红 + 44 绿——确实画出来了。
+`desktop-native/` 是**仅 Windows** 的兜底：纯 Go + Win32 GDI 手绘，`CGO_ENABLED=0`、零第三方依赖。
+它不依赖 WebView2，但**不支持审批 / 展开列表**，也不跟页面同源；macOS 与 Linux 没有这个兜底。
+插件按 `desktop-rust → desktop-native` 顺序选二进制；都缺就静默跳过，页面功能不受影响。
 
 **旧实现**：`desktop/`（Go + wails/WebView2）保留但**不再自动拉起**——它在旧 WebView2 运行时上会
 `CreateCoreWebView2Controller` 失败（0x8000FFFF），正是用户要求里不允许的依赖。
 
 ## 平台支持矩阵
 
-| 平台 | 桌面 HUD | 页面/工具 | 说明 |
+桌面 HUD 是 **Rust + tao + wry**，每个平台用系统自带 WebView（Windows: WebView2 / macOS: WKWebView / Linux: WebKitGTK），**不需要用户额外装浏览器运行时**（Windows 附带的 `WebView2Loader.dll` 会随 Release 一起分发）。
+
+| 平台 | 桌面 HUD | 页面 / 7 个 MCP 工具 | 说明 |
 | --- | --- | --- | --- |
-| Windows | ✅ 原生 GDI（`desktop-native/`，零浏览器依赖） | ✅ | 全部功能 |
-| macOS | ⏳ 待实现（`main_other.go` 以 0 退出，插件自动跳过） | ✅ | 页面与 MCP 工具照常可用 |
-| Linux | ⏳ 同上 | ✅ | 同上 |
+| **Windows 10/11 x64** | ✅ 全功能 | ✅ | 含托盘、点击穿透、松手瞬时磁吸（`GetAsyncKeyState`）、单实例前置窗口、任务栏隐藏 |
+| **macOS 12+（Apple Silicon / Intel）** | ✅ 可用 | ✅ | 无边框透明窗口、四形态、桌宠、托盘、点击穿透（`setIgnoresMouseEvents:`）、单实例锁（`flock`）；菜单栏高度已计入工作区 |
+| **Linux x64** | ✅ 可用 | ✅ | 无边框透明窗口、四形态、桌宠；需要系统已装 `libwebkit2gtk-4.1` 与 GTK3 |
 
-源码已按**构建标签**隔离：`main_windows.go`（user32/gdi32）与 `main_other.go`（占位）。
-实测交叉编译：windows/amd64、darwin/arm64、darwin/amd64、linux/amd64 **全部编译通过**——
-Windows 代码没有泄漏到其它平台。
+各平台二进制由 GitHub Actions 云端编译（[`.github/workflows/hud-native.yml`](../../.github/workflows/hud-native.yml)），Release 里按平台分发：
 
-### macOS 要做什么（路线已定）
-
-参照 agent-hud-open（Rust + Tauri，`objc2`/`objc2-app-kit`，并为 macOS 的 nonactivating `NSPanel`
-fork 了 `tao`，见其 `docs/tao-panel-patch.md`）。我们的 Go 对等物是一一对应的：
-
-| Windows（已实现） | macOS（待实现） |
+| 平台 | 产物 |
 | --- | --- |
-| `CreateWindowExW` + `WS_EX_LAYERED/TOPMOST/TOOLWINDOW` | `NSWindow`/`NSPanel`，`NSFloatingWindowLevel`、`nonactivating`、`setOpaque(false)`、`setBackgroundColor(clear)` |
-| `UpdateLayeredWindow` 逐像素 alpha | `NSView.drawRect` + CoreGraphics（`CGContextSetAlpha`、路径裁剪圆角） |
-| `DrawTextW` + `CreateFontW` | `NSAttributedString` + `NSFont` |
-| `WM_NCHITTEST → HTCAPTION` 拖动 | `setMovableByWindowBackground:YES` 或 `performWindowDragWithEvent:` |
-| `Shell_NotifyIcon` 托盘 | `NSStatusItem` + `NSMenu` |
-| 纯 `syscall`（无 cgo） | **必须 cgo**（objc_msgSend），因此只能在 Mac 上构建 |
+| Windows x64 | `magpie-hud-native.exe` + `WebView2Loader.dll` |
+| macOS Apple Silicon | `magpie-hud-native-darwin-arm64` |
+| macOS Intel | `magpie-hud-native-darwin-x64` |
+| Linux x64 | `magpie-hud-native-linux-x64` |
 
-> 结论：跨平台从来不是一份代码通吃，而是「同一份数据与绘制意图 + 每平台一个原生后端」。
-> 这正是 agent-hud-open 的做法（Tauri 提供跨平台窗口 + 每 OS 一段 objc2/Win32 代码）。
+`lib/desktop.mjs` 的 `desktopAssetSpec()` 按 `process.platform` / `process.arch` 选择对应文件，下载后校验 SHA-256 并 `chmod 755`（非 Windows），落到 `~/.magpie-agents/bin/v<ver>/`。
+
+### 各平台的行为差异（诚实说明）
+
+| 能力 | Windows | macOS | Linux |
+| --- | --- | --- | --- |
+| 无边框透明 + 置顶 | ✅ | ✅ | ✅ |
+| 四形态（bar / notch / orb / dock）+ 桌宠 | ✅ | ✅ | ✅ |
+| 点击穿透 | ✅ | ✅（`setIgnoresMouseEvents:`） | ❌ 无统一开关，恒为可点击 |
+| 托盘图标 | ✅ | ✅（`NSStatusItem`） | ❌ 未启用（避免引入 GTK 托盘依赖）；「隐藏」退化为「退出」 |
+| 松手瞬时磁吸 | ✅ `GetAsyncKeyState` | ⏳ 退回 220ms 轮询结算 | ⏳ 同上 |
+| 第二实例把已有窗口提到前面 | ✅ `FindWindowW` | ❌ 第二实例直接退出（不抢占） | ❌ 同上 |
+| 工作区（扣掉菜单栏 / 任务栏） | ✅ `GetMonitorInfoW` | ✅ 扣除约 25pt 菜单栏 | ⏳ 回退整屏 |
+
+> 说明：上表「❌ / ⏳」项都**不影响 HUD 正常显示与使用**，只是个别细节的平台差异。桌面 HUD 起不来时插件会静默跳过，页面与 MCP 工具完全不受影响。
+
+### macOS 首次运行（Gatekeeper）
+
+Release 里的 darwin 二进制**没有经过 Apple 公证（notarization）**，首次运行可能被 Gatekeeper 拦下（提示「无法验证开发者」）。任选一种处理：
+
+```sh
+# 1) 去掉隔离属性（推荐，一次性；版本升级后新文件需要再做一次）
+xattr -dr com.apple.quarantine ~/.magpie-agents/bin/v<ver>/magpie-hud-native-darwin-arm64
+
+# 2) 或在「系统设置 → 隐私与安全性」底部点「仍要打开」
+```
+
+npm 在线装法由 `lib/desktop.mjs` 自动下载到 `~/.magpie-agents/bin/v<ver>/` 并 `chmod 755`；离线整包里的二进制已在包内，同样适用上面的命令。
+
+Linux 侧需要系统已装 WebKitGTK：
+
+```sh
+# Debian / Ubuntu
+sudo apt-get install -y libwebkit2gtk-4.1-0
+# Arch
+sudo pacman -S webkit2gtk-4.1
+```
 
 ## 失败安全（用户安装不允许有依赖问题）
 

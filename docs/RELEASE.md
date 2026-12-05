@@ -62,7 +62,7 @@
 
 ---
 
-## 2. 界面预览与功能验收（v0.3.2 实机截图）
+## 2. 界面预览与功能验收（v0.3.3 实机截图）
 
 发版验收不能只看命令退出码。请对照下表逐个点开面板七个视图与三种 HUD 形态，确认**渲染、数据、交互**三者都正常。
 
@@ -112,6 +112,19 @@
 ---
 
 ## 3. 终端部署与离线安装（面向使用方 / 内网环境）
+
+### 3.1 三平台桌面 HUD 能力一览
+
+| 平台 | 桌面 HUD | 页面 / 7 个 MCP 工具 | 说明 |
+| --- | --- | --- | --- |
+| Windows 10/11 x64 | ✅ 全功能 | ✅ | 含托盘、点击穿透、松手瞬时磁吸、单实例前置窗口 |
+| macOS 12+（Apple Silicon / Intel） | ✅ 可用 | ✅ | 无边框透明、四形态、桌宠、托盘、点击穿透；无「第二实例前置窗口」，磁吸退回 220ms 轮询 |
+| Linux x64 | ✅ 可用 | ✅ | 需系统已装 `libwebkit2gtk-4.1` 与 GTK3；无托盘、无点击穿透 |
+
+完整能力对照（含每项 ❌/⏳ 的具体原因）见
+[plugins/magpie-hud/README.md 的平台支持矩阵](../plugins/magpie-hud/README.md#平台支持矩阵)。
+
+### 3.2 三种安装形态
 
 | 部署方式 | 适用场景 | 网络要求 | 安装入口 |
 | --- | --- | --- | --- |
@@ -163,6 +176,40 @@ magpie plugin add magpie-hud
 ```powershell
 $env:MAGPIE_HUD_GITHUB_MIRROR = "https://ghfast.top/"
 ```
+
+### 方式二之补充：macOS 与 Linux 的桌面 HUD
+
+桌面 HUD **三平台都发布**，由 GitHub Actions 云端编译（`.github/workflows/hud-native.yml` 的 4 个矩阵任务）：
+
+| 平台 | Release 里的原生文件 | 说明 |
+| --- | --- | --- |
+| Windows 10/11 x64 | `magpie-hud-native.exe` + `WebView2Loader.dll` | WebView2 运行时 |
+| macOS Apple Silicon（M1–M4） | `magpie-hud-native-darwin-arm64` | 系统 WKWebView，无额外运行时 |
+| macOS Intel x64 | `magpie-hud-native-darwin-x64` | 同上 |
+| Linux x64 | `magpie-hud-native-linux-x64` | 需系统已装 `libwebkit2gtk-4.1` 与 GTK3 |
+
+macOS 上安装（两种方式都可用）：
+
+```sh
+# A. 离线整包（推荐，包内已带对应架构的二进制）
+tar -xzf magpie-plugin-pack-v<ver>-darwin-arm64.tar.gz   # Intel 用 -darwin-x64
+cd magpie-plugin-pack-v<ver>-darwin-arm64
+chmod +x ./install.sh ./uninstall.sh && ./install.sh
+```
+
+```powershell
+# B. npm 在线（首次启动会按 process.arch 自动拉对应架构的二进制，校验 SHA-256 后 chmod 755）
+magpie plugin add magpie-hud
+```
+
+macOS 首次运行可能被 Gatekeeper 拦：
+
+```sh
+xattr -dr com.apple.quarantine ~/.magpie-agents/bin/v<ver>/magpie-hud-native-darwin-arm64
+```
+
+各平台能力差异（Linux 无托盘/点击穿透、macOS 无「第二实例前置窗口」等）见
+[plugins/magpie-hud/README.md 的平台支持矩阵](../plugins/magpie-hud/README.md#平台支持矩阵)。
 
 ### 方式三：本地目录直接加载（开发者 / 本仓库调试）
 

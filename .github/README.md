@@ -112,7 +112,7 @@ Two halves sharing one data engine (session scanner / journal / quota reader):
 - **Tool half**: **7 MCP tools** available to any MCP-capable agent — `list_sessions` / `send_message` / `start_session` / `get_message` / `list_quotas` / `get_usage_summary` / `update_hud_settings`.
 - **Desktop HUD (Windows)**: An always-on-top native window spawned as soon as the plugin loads. Default is the **Rust + WebView2 shell** (`desktop-rust/`, sharing the panel's design tokens: 52px floating status bar, double-click to expand running sessions, pending approvals with approve/deny, and totals); the **Go + Win32 GDI** build (`desktop-native/`) serves as a zero-WebView2 fallback. When neither binary is present the plugin skips it cleanly and the web page continues working.
 - **Answer for you**: Approvals and user-question prompts live in the agent client's process memory, so a companion DSH plugin can be installed directly from Settings ("Install to DSH", restart to apply) to surface approval/question prompts right in the panel.
-- **Platform boundary**: Full desktop shell functionality on Windows; macOS / Linux native shells are not yet built (a stub exits gracefully) while the web panel and MCP tools work cross-platform. See [plugins/magpie-hud/README.md](../plugins/magpie-hud/README.md).
+- **Platform boundary**: The desktop HUD ships on all three platforms (Windows x64 / macOS Apple Silicon + Intel / Linux x64, built in the cloud by GitHub Actions). Per-platform differences are documented in [plugins/magpie-hud/README.md](../plugins/magpie-hud/README.md#平台支持矩阵): Linux has no tray icon and no click-through, and macOS cannot raise an existing HUD window from a second instance. The web panel and the 7 MCP tools work everywhere.
 
 ---
 
