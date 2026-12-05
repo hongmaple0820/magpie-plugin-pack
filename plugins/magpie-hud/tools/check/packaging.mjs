@@ -57,6 +57,40 @@ try {
   if (!existsSync(join(root, "index.mjs"))) {
     bad("解开后没有 index.mjs");
   } else {
+    // 3a) 发布门禁：包内每个前端脚本都必须能通过语法解析。
+    // v0.3.1 曾经把一个「同一作用域重复 const」的模块发上 npmjs，用户装完页面整片空白，
+    // 而当时的检查只比对入口能否 import，抓不到这种语法错误。这里逐个 --check。
+    const brokenScripts = [];
+    const walkWebapp = (dir) => {
+      for (const ent of readdirSync(dir, { withFileTypes: true })) {
+        const p = join(dir, ent.name);
+        if (ent.isDirectory()) walkWebapp(p);
+        else if (p.endsWith(".mjs") || p.endsWith(".js")) {
+          try {
+            execFileSync(process.execPath, ["--check", p], { encoding: "utf8", stdio: "pipe" });
+          } catch (error) {
+            brokenScripts.push(`${p.slice(root.length + 1)}: ${String(error.stderr || error.message).split("\n")[0]}`);
+          }
+        }
+      }
+    };
+    if (existsSync(join(root, "webapp"))) walkWebapp(join(root, "webapp"));
+    brokenScripts.length
+      ? bad(`包内前端脚本有语法错误（用户会看到空白页）：${brokenScripts.join("; ")}`)
+      : ok("包内前端脚本全部通过语法解析");
+
+    // 3b) 页面不得使用根绝对资源路径：magpie web 反代到 /_magpie/... 时会 404
+    const absoluteHits = [];
+    for (const name of ["webapp/app.html", "webapp/hud.html", "webapp/pet.html"]) {
+      const pagePath = join(root, name);
+      if (!existsSync(pagePath)) continue;
+      const html = readFileSync(pagePath, "utf8");
+      for (const m of html.matchAll(/(?:href|src)="(\/[^"]*)"/g)) absoluteHits.push(`${name} → ${m[1]}`);
+    }
+    absoluteHits.length
+      ? bad(`页面存在根绝对资源路径（反代后会 404）：${absoluteHits.join(", ")}`)
+      : ok("页面资源路径均为相对路径（反代可用）");
+
     const deps = Object.keys(pkg.dependencies ?? {});
     let linked = 0;
     for (const dep of deps) {

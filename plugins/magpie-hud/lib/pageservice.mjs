@@ -1214,13 +1214,46 @@ export function createPageService({ port = 0, engine = null, quotaCacheMs = QUOT
 }
 
 // 插件 host 部分用的启动器：读 package.json 的 service 规格 + 用户 option。
-// 若遇宿主重启旧进程尚未完全释放端口（EADDRINUSE），自动短退避重试以免服务永久缺席。
+//
+// 这里有两件必须做对的事（2026-12-05 现场事故教训）：
+//   1) 宿主重启后旧 host 进程常 lingering 占着 3477。旧实现会硬等 12 次退避
+//      （≈8.6 秒），叠在 bridgeEngine 之上就把「插件装载 20 秒超时」顶爆，
+//      于是 Magpie 判定插件加载失败、页面空白。现在退避预算压到 ≤1 秒。
+//   2) 端口被占时先确认那是不是「我们自己的服务」。是的话直接复用（adopt），
+//      页面与 HUD 立刻可用，不必等旧进程退出，也不产生第二个服务实例。
+const ADOPT_TIMEOUT_MS = 700;
+
+/** 探测 127.0.0.1:port 上是不是鹊楼自己的页面服务（/api/lifecycle 的形状是独有的）。 */
+export async function probeHudService(port, { timeoutMs = ADOPT_TIMEOUT_MS, fetchFn = fetch } = {}) {
+  if (!Number.isInteger(port) || port <= 0) return null;
+  const ac = new AbortController();
+  const timer = setTimeout(() => ac.abort(), timeoutMs);
+  timer.unref?.();
+  try {
+    const res = await fetchFn(`http://127.0.0.1:${port}/api/lifecycle`, {
+      signal: ac.signal,
+      headers: { accept: "application/json" },
+    });
+    if (!res.ok) return null;
+    const body = await res.json();
+    // 只认鹊楼服务的独有形状：既有 install 又有 desktop，且带 version
+    if (body && typeof body === "object" && body.install && typeof body.install === "object" && body.desktop) {
+      return { port, body };
+    }
+    return null;
+  } catch {
+    return null;
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
 const started = [];
 export async function startPageService(options, engine, retryOpts = {}) {
   const port = pageServicePort(options);
   if (port == null) return null;
-  const maxAttempts = port === 0 ? 1 : Math.max(1, Number(retryOpts.maxAttempts ?? 12));
-  const baseDelay = Math.max(20, Number(retryOpts.retryDelayMs ?? 400));
+  const maxAttempts = port === 0 ? 1 : Math.max(1, Number(retryOpts.maxAttempts ?? 4));
+  const baseDelay = Math.max(20, Number(retryOpts.retryDelayMs ?? 250));
 
   for (let attempt = 1; attempt <= maxAttempts; attempt++) {
     const service = createPageService({ port, engine });
@@ -1231,10 +1264,19 @@ export async function startPageService(options, engine, retryOpts = {}) {
     } catch (error) {
       const msg = String(error?.message ?? error);
       const isAddrInUse = error?.code === "EADDRINUSE" || /EADDRINUSE/i.test(msg);
-      if (!isAddrInUse || attempt >= maxAttempts) {
+      if (!isAddrInUse) {
         return { port, error: msg };
       }
-      const waitMs = Math.min(1000, baseDelay + (attempt - 1) * 80);
+      // 端口被占：先看是不是旧 host 的鹊楼服务，是就直接复用，绝不干等
+      const adopt = await probeHudService(port, { timeoutMs: retryOpts.adoptTimeoutMs ?? ADOPT_TIMEOUT_MS });
+      if (adopt) {
+        console.error(`magpie-hud page service: 复用已在 ${port} 上运行的鹊楼服务（旧宿主未退出），不再重复监听`);
+        return { port, adopted: true, stop: async () => {} };
+      }
+      if (attempt >= maxAttempts) {
+        return { port, error: `${msg}（${port} 被其他程序占用，请在设置里换端口或结束该进程）` };
+      }
+      const waitMs = Math.min(400, baseDelay + (attempt - 1) * 80);
       await new Promise((r) => setTimeout(r, waitMs));
     }
   }

@@ -1,5 +1,25 @@
 # 变更记录 · 鹊楼 (magpie-hud)
 
+## 0.3.2 — 2026-12-05
+
+修掉 `0.3.1` 从 npm 安装后「页面全白 + 没有 HUD」的现场事故，并把这类问题变成发布前必拦的门禁。
+
+### 修复
+
+- **整页空白（npm 装法独有）**：`webapp/app/view-settings.mjs` 在同一函数作用域里用 `const` 重复声明了 `modeSeg`，整个模块抛 `SyntaxError: Identifier 'modeSeg' has already been declared`，静态 `import` 链从 `/app.js` 起全部断掉 —— 导航 0 项、状态永远「连接中…」、正文空白。已改名 `updateModeSeg`。
+- **反代下资源 404**：`app.html` / `hud.html` / `pet.html` 原先写根绝对路径（`/app.css`、`/shared/tokens.css`、`/app.js`）。直连 `127.0.0.1:3477` 正常，但 Magpie web 把页面反代到 `/_magpie/plugin/<token>/_magpie/service/` 时这些路径打到 Magpie 自己的 GUI 上 404，样式与模块全丢。现在全部改为相对路径，页面内跳转统一走 `shared/api.mjs` 的 `pageUrl()`（保留反代前缀）。
+- **插件装载超时导致 HUD 不启动**：宿主重启后旧 host 进程还占着 `127.0.0.1:3477`，旧 `startPageService` 会硬等 12 次退避（≈8.6 秒），叠在 `bridgeEngine` 之上顶爆 Magpie 的 20 秒装载超时，于是插件被判「load didn't finish in 20s」，桌面 HUD 也不再拉起。现在端口被占时先用 `/api/lifecycle` 的独有形状做身份探测：是自家服务就**直接复用**（秒级），不是才短退避重试（总预算 ≤1 秒），并在错误里说清「端口被其他程序占用」。
+
+### 新增发布门禁
+
+- `tools/check/packaging.mjs` 增加两项：**包内每个前端脚本逐个 `node --check`**（语法错误不许发版）、**页面不得含根绝对资源路径**。
+- 新增 `test/webapp-assets.test.mjs`：前端模块语法、页面相对路径、`pageUrl()` 反代前缀三条回归。
+- 新增 `pageservice.test.mjs` 两条：端口被自家服务占用必须秒级复用；被外人占用必须如实报错。
+
+### 验收
+
+`magpie-hud` 251/251、`magpie-nest` 300/300、`npm run check`（0 违例 + 门禁全过）全绿；真实浏览器验证七个视图全部渲染、控制台 0 错误。
+
 ## 0.3.1 — 2026-12-02
 
 面向全量本地 Agent 生态与工业级桌面的完整闭环版本，统一 `magpie-hud` 与 `magpie-nest` 为 `0.3.1`。

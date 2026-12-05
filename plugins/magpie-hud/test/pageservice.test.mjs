@@ -9,7 +9,7 @@ import { tmpdir } from "node:os";
 import { join, dirname } from "node:path";
 import { createServer as createNetServer } from "node:net";
 import { fileURLToPath, pathToFileURL } from "node:url";
-import { pageServicePort, createPageService, startPageService, stopPageServices } from "../lib/pageservice.mjs";
+import { pageServicePort, createPageService, probeHudService, startPageService, stopPageServices } from "../lib/pageservice.mjs";
 import { bridgeEngine } from "../lib/engine.mjs";
 
 const fakeEngine = () => ({
@@ -300,6 +300,53 @@ test("startPageService retries EADDRINUSE during host restart and binds once por
   } finally {
     await stopPageServices();
     try { blocker.close(); } catch { /* ignore */ }
+    if (prev != null) process.env.MAGPIE_HUD_PAGE_PORT = prev;
+  }
+});
+
+// 回归（2026-12-05 现场事故）：宿主重启后旧 host 还占着 3477，新 host 的插件装载
+// 必须「秒级」判断出那是我们自己的服务并直接复用，而不是傻等十来次退避。
+// 旧实现等满 12 次退避 ≈8.6s，叠在 bridgeEngine 之上顶爆了 Magpie 的 20s 装载超时，
+// 表现就是「插件加载失败 + 页面空白 + 没有 HUD」。
+test("startPageService adopts an already-running hud service instead of waiting for the port", async () => {
+  const owner = createPageService({ port: 0, engine: fakeEngine() });
+  const port = await owner.start();
+  const prev = process.env.MAGPIE_HUD_PAGE_PORT;
+  delete process.env.MAGPIE_HUD_PAGE_PORT;
+  try {
+    const t0 = Date.now();
+    const svc = await startPageService({ port }, fakeEngine());
+    const elapsed = Date.now() - t0;
+    assert.equal(svc?.port, port);
+    assert.equal(svc?.adopted, true, "端口被自家服务占用时应复用而不是报错或长期等待");
+    assert.ok(elapsed < 2000, `复用必须秒级完成（实测 ${elapsed}ms），否则会顶爆宿主装载超时`);
+    assert.equal(typeof svc.stop, "function", "复用分支也要给出可调用 stop，保持形状一致");
+  } finally {
+    await owner.stop();
+    await stopPageServices();
+    if (prev != null) process.env.MAGPIE_HUD_PAGE_PORT = prev;
+  }
+});
+
+test("probeHudService refuses a stranger occupying the port", async () => {
+  const stranger = createNetServer();
+  await new Promise((resolve) => stranger.listen(0, "127.0.0.1", resolve));
+  const port = stranger.address().port;
+  const prev = process.env.MAGPIE_HUD_PAGE_PORT;
+  delete process.env.MAGPIE_HUD_PAGE_PORT;
+  try {
+    // 别人的服务返回普通 JSON，形状对不上 → 不能认成鹊楼服务
+    stranger.on("request", (_req, res) => {
+      res.writeHead(200, { "content-type": "application/json" });
+      res.end(JSON.stringify({ hello: "not magpie-hud" }));
+    });
+    const adopted = await probeHudService(port);
+    assert.equal(adopted, null);
+    const svc = await startPageService({ port }, fakeEngine(), { maxAttempts: 2, retryDelayMs: 40 });
+    assert.ok(svc?.error, "端口被外人占用时必须如实报错，而不是假装启动成功");
+  } finally {
+    try { stranger.close(); } catch { /* ignore */ }
+    await stopPageServices();
     if (prev != null) process.env.MAGPIE_HUD_PAGE_PORT = prev;
   }
 });
