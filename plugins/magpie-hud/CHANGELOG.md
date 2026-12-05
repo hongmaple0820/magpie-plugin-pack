@@ -1,5 +1,30 @@
 # 变更记录 · 鹊楼 (magpie-hud)
 
+## 0.3.3 — 2026-12-05
+
+`0.3.2` 的收尾版本：把「页面空白却没有任何报错」这一类故障彻底堵死，并补齐发布门禁。
+
+### 修复与加固
+
+- **新增启动守卫 [`webapp/boot-guard.js`](../webapp/boot-guard.js)**：普通脚本（非 ES module，因此不会被别的模块语法错误带死），监听 `error` / `unhandledrejection`，并在 **6 秒内页面仍未渲染**时，直接在页面顶部画出「鹊楼页面没能加载起来 + 原因 + 升级指引」。`0.3.1` 那种「HTML 200、服务在跑、界面全白、宿主零日志」的静默失败从此会自报家门。
+- **`app.html` 在 `app.js` 之前引入守卫**，并在 `lib/pageservice.mjs` 的静态白名单登记 `boot-guard.js`（CSP 无 `unsafe-inline`，守卫必须是独立文件）。
+
+### 发布门禁（第三项）
+
+`tools/check/packaging.mjs` 现在强制三项，任一不过直接发版失败：
+
+1. 包内每个前端脚本逐个 `node --check`（`0.3.1` 的重复 `const modeSeg` 会被拦下）；
+2. 页面不得含根绝对资源路径（Magpie 反代到 `/_magpie/...` 时会 404）；
+3. `app.html` 必须引用启动守卫且包内确实带该文件。
+
+### 回归测试
+
+- `test/webapp-assets.test.mjs` 新增两条：守卫必须排在 `app.js` 之前且必须是普通脚本；`/boot-guard.js` 必须能从页面服务白名单取到 200。
+
+### 验收
+
+`magpie-hud` 252/252、`magpie-nest` 300/300、`npm run check` 三项门禁全绿；npm 包体 406 KB < 1 MB。
+
 ## 0.3.2 — 2026-12-05
 
 修掉 `0.3.1` 从 npm 安装后「页面全白 + 没有 HUD」的现场事故，并把这类问题变成发布前必拦的门禁。
