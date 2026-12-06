@@ -1,5 +1,27 @@
 # 变更记录 · 鹊楼 (magpie-hud)
 
+## 0.3.4 — 2026-12-06
+
+修掉「点『下载并启用桌面 HUD』只弹一句 `Failed to fetch`」的现场故障。
+
+### 修复
+
+- **引擎下载改为异步受理**：`POST /api/desktop {action:"download"}` 之前把整个下载 `await` 在同一个 HTTP 请求里 —— 单文件 fetch 超时 45 秒、Windows 还要多下 `WebView2Loader.dll`，Magpie 的反代与浏览器自身会先断开，页面只剩一句没有上下文的 `Failed to fetch`（无进度、无真实原因）。
+  - 现在服务端立刻返回 `202 {accepted:true, download:{state:"downloading"}, status}`（实测 **84 ms**，原先几十秒），下载在后台跑；
+  - 并发点击不会起第二个下载（`download.state === "downloading"` 时返回 `alreadyRunning:true`）；
+  - 后台任务结束通过 SSE 广播 `desktop` 事件（`started` / `failed`），页面据此收尾。
+- **前端新增 `pollDesktopDownload()`**：点按钮后每 1.5 秒读 `GET /api/desktop` 的 `download.state`，按钮文案随状态变化（`下载中… N KB` → `重启浮窗` / `重试下载`），失败时把真实 `download.error` 弹出来，而不是 `Failed to fetch`。
+- **`actions.getDesktop()`**：只读一次 `/api/desktop`、**不**触发整页重渲染（重渲染会把正在轮询的按钮换掉，进度就断了）。
+- **SSE 增加 `desktop` 事件订阅**（`shared/api.mjs`），下载完成/失败即时反映到设置页。
+
+### 回归测试
+
+- 新增 `test/desktop-download.test.mjs`：断言 `POST /api/desktop {action:"download"}` **必须在 4 秒内返回 202/200 且 `accepted:true`**（真下载要几十秒，等于把「再次阻塞」钉死在测试里）；并断言 `GET /api/desktop` 暴露合法 `download.state` 供页面轮询。
+
+### 验收
+
+`magpie-hud` 254/254、`magpie-nest` 300/300、`npm run check` 8 项门禁全绿；包体 408 KB < 1 MB。
+
 ## 0.3.3 — 2026-12-05
 
 `0.3.2` 的收尾版本：把「页面空白却没有任何报错」这一类故障彻底堵死，并补齐发布门禁。

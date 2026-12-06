@@ -117,6 +117,47 @@ function renderHookRow({ id, title, desc, online = false, installed = false, upT
   return makeRow(title, desc, el("span", `mh-pill ${pillCls}`.trim(), pillText), ...btns);
 }
 
+// 轮询桌面引擎下载进度：服务端已改为 202 + 后台下载，进度只能靠这个读。
+// 旧实现把下载压在同一个 POST 里，被 Magpie 反代超时掐断 → 页面只剩 "Failed to fetch"。
+function pollDesktopDownload(actions, btn, { intervalMs = 1500, maxMs = 180_000 } = {}) {
+  const startedAt = Date.now();
+  let timer = null;
+  const stop = () => { if (timer) { clearInterval(timer); timer = null; } };
+  const tick = async () => {
+    if (Date.now() - startedAt > maxMs) {
+      stop();
+      if (btn) { btn.disabled = false; btn.textContent = "重试下载"; }
+      actions.toast?.({ title: "下载超时", detail: "超过 3 分钟仍未完成，请检查网络或配置 MAGPIE_HUD_GITHUB_MIRROR 后重试。", kind: "bad" });
+      return;
+    }
+    const desk = await actions.getDesktop?.();
+    const dl = desk?.download ?? {};
+    if (dl.state === "downloading") {
+      if (btn) btn.textContent = dl.bytes ? `下载中… ${Math.round(dl.bytes / 1024)} KB` : "下载中…";
+      return;
+    }
+    stop();
+    if (desk?.alive) {
+      if (btn) { btn.disabled = false; btn.textContent = "重启浮窗"; }
+      actions.toast?.({ title: "桌面 HUD 引擎已就绪并启动", kind: "ok" });
+    } else if (dl.state === "error") {
+      if (btn) { btn.disabled = false; btn.textContent = "重试下载"; }
+      actions.toast?.({ title: "桌面 HUD 引擎获取失败", detail: dl.error || "请检查网络或配置 MAGPIE_HUD_GITHUB_MIRROR", kind: "bad" });
+    } else if (dl.state === "offline") {
+      if (btn) { btn.disabled = false; btn.textContent = "重试下载"; }
+      actions.toast?.({ title: "当前为离线模式", detail: "已跳过下载；去掉 MAGPIE_HUD_OFFLINE / MAGPIE_HUD_INTEL_OFFLINE 后重试。", kind: "info" });
+    } else if (desk?.binary) {
+      if (btn) { btn.disabled = false; btn.textContent = "重启浮窗"; }
+      actions.toast?.({ title: "引擎已下载，正在拉起", detail: desk?.reason || "", kind: "info" });
+    } else {
+      if (btn) { btn.disabled = false; btn.textContent = "重试下载"; }
+    }
+  };
+  timer = setInterval(tick, intervalMs);
+  tick();
+  return stop;
+}
+
 function openUpdateWizard(actions, lc) {
   const cur = lc?.package?.version || "?";
   const latest = lc?.update?.latestVersion || cur;
@@ -432,14 +473,23 @@ export function renderSettingsView(body, actEl, ctx) {
       dlBtn.disabled = dlState === "downloading";
       dlBtn.addEventListener("click", async () => {
         dlBtn.disabled = true;
-        dlBtn.textContent = "下载并校验中…";
+        dlBtn.textContent = "已受理，正在下载…";
+        // 服务端不等下载完成就回 202 + accepted，真正进度要靠轮询 /api/desktop。
+        // 旧实现同步等下载，被 Magpie 反代超时掐断后页面只看到 "Failed to fetch"。
         const res = await actions.controlDesktop("download");
-        actions.refreshLifecycle?.(false);
-        if (res?.started) {
-          actions.toast?.({ title: "桌面 HUD 引擎下载并启动成功", kind: "ok" });
-        } else {
-          actions.toast?.({ title: "桌面 HUD 引擎获取失败", detail: res?.error || res?.reason || "请检查网络或配置 MAGPIE_HUD_GITHUB_MIRROR", kind: "bad" });
+        if (res?.error) {
+          actions.toast?.({ title: "桌面 HUD 引擎获取失败", detail: res.error, kind: "bad" });
+          dlBtn.disabled = false;
+          dlBtn.textContent = "重试下载";
+          return;
         }
+        actions.toast?.({
+          title: res?.alreadyRunning ? "下载已在进行中" : "已开始下载桌面 HUD 引擎",
+          detail: "下载完成后会自动拉起；进度见本行状态。",
+          kind: "info",
+        });
+        actions.refreshLifecycle?.(false);
+        pollDesktopDownload(actions, dlBtn);
       });
       deskBtns.push(dlBtn);
     } else {

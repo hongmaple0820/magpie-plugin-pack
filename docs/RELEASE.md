@@ -457,6 +457,32 @@ Invoke-WebRequest http://127.0.0.1:3477/app.html -UseBasicParsing | Select-Objec
 - `started: true, alive: true` 但看不到窗口 → 窗口可能在副屏/屏幕外，用设置页「屏幕停靠位置」归位，或 `taskkill` 该 pid 后重新拉起；
 - 若二进制以 `exit 1` 退出且 stderr 写 `WebView2 初始化失败` → 本机 WebView2 运行时异常（`Get-ItemProperty 'HKLM:\SOFTWARE\WOW6432Node\Microsoft\EdgeUpdate\Clients\{F3017226-FE2A-4295-8BDF-00C3A9A7E4C5}'` 可查版本）；重装 WebView2 Runtime 后重试。
 
+### 0.3) 点「下载并启用桌面 HUD」报 `Failed to fetch`
+
+判据：设置页第 1 节状态显示「引擎下载失败」/ 前端只弹一句 `Failed to fetch`，控制台 Network 里那条 `POST /api/desktop` 是 **failed / canceled**。
+
+**原因**：`0.3.3` 之前的实现把整个下载**压在同一个 HTTP 请求里**——`/api/desktop` 的 `download` 动作要 `await` 完 GitHub Releases 才回包。单个文件 fetch 超时 45 秒，Windows 还要多下 `WebView2Loader.dll`，而 Magpie 的反代与浏览器自身会先断开连接，页面于是只拿到一句没有任何上下文的 `Failed to fetch`（既没有进度，也没有真实错误）。
+
+**`0.3.4` 起已改成异步**：服务端立刻返回 `202 {accepted:true, download:{state:"downloading"}}`，下载在后台跑；页面用 `pollDesktopDownload()` 每 1.5 秒读一次 `GET /api/desktop` 的 `download.state`（`downloading → ready / error / offline`），并通过 SSE 的 `desktop` 事件收尾。实测响应时间从「几十秒」降到 **84 ms**。
+
+自查命令（服务活着时）：
+
+```powershell
+# 1) 点按钮后应当立刻返回 202，而不是挂几十秒
+Measure-Command { Invoke-WebRequest http://127.0.0.1:3477/api/desktop -Method POST `
+  -Headers @{origin='null'} -ContentType 'application/json' `
+  -Body '{"action":"download"}' -UseBasicParsing } | Select-Object TotalMilliseconds
+
+# 2) 随后轮询进度
+(Invoke-WebRequest http://127.0.0.1:3477/api/desktop -UseBasicParsing).Content |
+  ConvertFrom-Json | Select-Object binary, @{n='dl';e={$_.download.state}}, @{n='err';e={$_.download.error}}
+```
+
+- `dl` 卡在 `error` 且 `err` 含 `HTTP 403/404` → Release 里没有该平台资产，或 `hud-v<ver>` 尚未发布；
+- `err` 含 `fetch failed` / 超时 → 网络到 GitHub 不通，设 `MAGPIE_HUD_GITHUB_MIRROR`（如 `https://ghfast.top/`）后重试；
+- `err` 含 `SHA-256 校验失败` → 下载被代理篡改或中间页污染，换镜像重试；
+- `dl` 已是 `ready` 但 `binary` 为空 → 看 `~/.magpie-agents/bin/v<ver>/` 是否有文件，以及 `MAGPIE_AGENTS_HOME` 是否被改过。
+
 ### 0.2) Magpie 日志里写 `the plugin's load didn't finish in 20s`
 
 宿主重启后旧 host 进程仍占着 `127.0.0.1:3477`，而旧版 `startPageService` 会硬等 12 次退避（≈8.6 秒），叠在 `bridgeEngine` 上就把 20 秒装载预算顶爆 —— 插件被判加载失败，HUD 也随之不拉起。`0.3.2` 已改成「先用 `/api/lifecycle` 的独有形状做身份探测，是自家服务就直接复用（实测 0.3 秒）」；被外人占用时只做 ≤1 秒的短退避并如实报错。

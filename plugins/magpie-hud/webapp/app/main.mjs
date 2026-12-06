@@ -416,6 +416,13 @@ const actions = {
     renderActiveView();
     return res;
   },
+  // 下载进度轮询专用：只读一次 /api/desktop，**不**触发整页重渲染
+  // （重渲染会把正在轮询的那个按钮换掉，进度就断了）。
+  async getDesktop() {
+    const res = await api.desktop();
+    if (res) store.desktop = res;
+    return res;
+  },
   async refreshChannel() {
     const ch = await api.channel();
     if (!ch) return;
@@ -586,6 +593,12 @@ api.subscribeEvents((type) => {
   } else if (type === "settings") {
     panelSseConnected = true;
     refreshAll();
+  } else if (type === "desktop") {
+    panelSseConnected = true;
+    // 后台下载/拉起有了结果：拉一次真实状态并只刷新设置页（避免打断别处的输入）
+    actions.getDesktop?.().then(() => {
+      if (store.view === "settings") renderActiveView();
+    });
   }
 });
 setInterval(() => { if (!panelSseConnected && document.visibilityState === "visible") actions.refreshChannel(); }, 5000);

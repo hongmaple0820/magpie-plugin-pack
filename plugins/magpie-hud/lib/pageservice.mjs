@@ -521,21 +521,58 @@ export function createPageService({ port = 0, engine = null, quotaCacheMs = QUOT
     }
     // 桌面 HUD 的存活与启停控制：支持 { action: "start" | "stop" | "restart" | "download" }，
     // 空 body 兼容旧行为（清 .failed 标记并重启）。
+    //
+    // 为什么 download 不能同步等：下载要走 GitHub Releases（单文件 45 秒超时，
+    // Windows 还要多下一个 WebView2Loader.dll）。这条请求会被 Magpie 的反代与浏览器
+    // 自己的超时先掐断，页面上只剩一句没头没尾的 "Failed to fetch"，用户完全不知道
+    // 进度。所以这里立刻返回 { accepted: true }，真正的下载在后台跑，
+    // 页面改为轮询 /api/desktop 读 download.state（downloading → ready / error）。
     if (path === "/api/desktop") {
       if (req.method === "POST") {
         (async () => {
           const body = await readBody(req);
           const action = typeof body?.value?.action === "string" ? body.value.action : "restart";
           const boundPort = server.listening ? server.address().port : port;
-          let out;
+
           if (action === "download") {
-            out = await ensureAndLaunchDesktop({ port: boundPort, force: true });
-          } else {
-            out = action === "start" || action === "stop"
-              ? controlDesktop({ port: boundPort, action })
-              : retryDesktop({ port: boundPort });
+            const current = desktopStatus().download;
+            if (current?.state === "downloading") {
+              send(202, "application/json; charset=utf-8", JSON.stringify({
+                accepted: true,
+                alreadyRunning: true,
+                download: current,
+                status: desktopStatus(),
+              }));
+              return;
+            }
+            // 后台启动，绝不 await：先把「已受理」回给页面
+            const task = ensureAndLaunchDesktop({ port: boundPort, force: true })
+              .then((res) => {
+                if (res?.started) broadcastEvent("desktop", { action: "started", pid: res.pid });
+                else broadcastEvent("desktop", { action: "failed", error: res?.error || res?.reason || null });
+                return res;
+              })
+              .catch((error) => {
+                const msg = String(error?.message ?? error);
+                broadcastEvent("desktop", { action: "failed", error: msg });
+                return { started: false, error: msg };
+              });
+            // 让 brand-new 的 downloading 状态先落到 desktopStatus() 里再回复
+            await new Promise((r) => setTimeout(r, 30));
+            send(202, "application/json; charset=utf-8", JSON.stringify({
+              accepted: true,
+              download: desktopStatus().download,
+              status: desktopStatus(),
+            }));
+            void task; // 后台任务不阻塞响应
+            return;
           }
-          send(200, "application/json; charset=utf-8", JSON.stringify(out));
+
+          send(200, "application/json; charset=utf-8", JSON.stringify(
+            action === "start" || action === "stop"
+              ? controlDesktop({ port: boundPort, action })
+              : retryDesktop({ port: boundPort }),
+          ));
         })();
         return;
       }

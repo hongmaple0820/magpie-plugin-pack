@@ -72,6 +72,8 @@ export const api = {
         es.addEventListener("settings", fire("settings"));
         es.addEventListener("channel", fire("channel"));
         es.addEventListener("lifecycle", fire("lifecycle"));
+        // 桌面引擎下载/拉起结果：服务端在后台任务结束时广播，页面据此收尾（轮询兜底）
+        es.addEventListener("desktop", fire("desktop"));
         es.onerror = () => {
           onEvent?.("disconnect", {});
           // WebView2/Chromium 在 ERR_CONNECTION_REFUSED 时常把 readyState 置为 CLOSED(2) 不再自动重连
