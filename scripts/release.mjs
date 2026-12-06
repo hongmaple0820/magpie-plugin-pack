@@ -403,8 +403,17 @@ export async function runRelease(argv = process.argv.slice(2), root = REPO_ROOT)
 
   if (opts.mode !== "pack" && !opts.allowDirty && !opts.skipGit && !opts.dryRun) {
     const st = runCmd("git", ["status", "--porcelain"], { cwd: root, inherit: false });
-    if (st.stdout.trim()) {
-      throw new Error("当前工作区有未提交改动，请先 git commit（或传 --allow-dirty / 使用 --mode pack）");
+    const dirty = String(st.stdout || "").trim();
+    if (dirty) {
+      // 必须把「哪些文件」说出来：只说「有未提交改动」的话，用户根本不知道该处理什么
+      // （2026-12-06 现场卡住的就是一个被测 HUD 写下的运行期标记 .magpie-hud-native.exe.failed）。
+      const lines = dirty.split(/\r?\n/).map((l) => l.trim()).filter(Boolean);
+      const shown = lines.slice(0, 12).map((l) => `  ${l}`);
+      if (lines.length > 12) shown.push(`  … 另有 ${lines.length - 12} 个`);
+      throw new Error(
+        `当前工作区有未提交改动，请先 git commit（或传 --allow-dirty / 使用 --mode pack）：\n${shown.join("\n")}\n` +
+          "提示：以 ?? 开头的多为运行期产物（如 .<bin>.failed / dist/），确认后可删掉或加进 .gitignore。",
+      );
     }
   }
 

@@ -5,3 +5,8 @@ dist/
 npm-debug.log*
 .dsh-tmp/
 *.WebView2/
+
+# 运行期失败标记：HUD / 桌宠启动失败时由插件写在插件目录旁（本机状态，不入库）
+# 这类文件会让 release.ps1 的「工作区必须干净」检查误判，所以必须忽略。
+plugins/magpie-hud/.*.failed
+plugins/magpie-hud/.*.failed.*
