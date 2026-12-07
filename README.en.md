@@ -44,10 +44,15 @@ Licensed under the **[Magpie Plugin Pack Community License v1.0](./LICENSE)** (P
 - **WeChat**: `mapleCx330`
 - **QQ**: `2496155694`
 - **QQ Group (Tech Discussion)**: `628043364`
+- **X (Twitter)**: https://x.com/hongmaple0820
+- **Bilibili**: https://space.bilibili.com/435181713
+- **WeChat Official Account**: 鸿枫技术栈
 - **GitHub Upstream**: https://github.com/hongmaple0820/magpie-plugin-pack
 
 <p align="center">
-  <img src="docs/assets/wxPay.jpg" alt="Sponsor via WeChat Pay" width="220" />
+  <img src="docs/assets/wechat-mp.png" alt="WeChat Official Account: 鸿枫技术栈" width="200" />
   &nbsp;&nbsp;&nbsp;&nbsp;
-  <img src="docs/assets/zfb.jpg" alt="Sponsor via Alipay" width="220" />
+  <img src="docs/assets/wxPay.jpg" alt="Sponsor via WeChat Pay" width="200" />
+  &nbsp;&nbsp;&nbsp;&nbsp;
+  <img src="docs/assets/zfb.jpg" alt="Sponsor via Alipay" width="200" />
 </p>

@@ -287,10 +287,13 @@ Magpie Plugin Pack ships **27 web-session & IDE AI channels (`magpie-nest`)** al
   <img src="../docs/assets/zfb.jpg" alt="Sponsor via Alipay" width="220" />
 </p>
 
-**Community & Contact:**
+**Community & Follow the Author:**
 
 | Channel | Link |
 | --- | --- |
+| WeChat Official Account | **鸿枫技术栈** (scan QR code below for release notes & technical deep dives) |
+| X (Twitter) | https://x.com/hongmaple0820 |
+| Bilibili | https://space.bilibili.com/435181713 |
 | WeChat | `mapleCx330` (author direct contact & commercial licensing) |
 | QQ | `2496155694` (author direct contact & commercial licensing) |
 | QQ Group | `628043364` (technical discussion & feedback; **for commercial licensing use email, website, or author WeChat/QQ**) |
@@ -298,3 +301,9 @@ Magpie Plugin Pack ships **27 web-session & IDE AI channels (`magpie-nest`)** al
 | Author Website | https://scale-os.hongmaple.top/ |
 | Project Docs Site | https://hongmaple0820.github.io/magpie-plugin-pack/ |
 | GitHub Upstream | https://github.com/hongmaple0820/magpie-plugin-pack |
+
+<p align="center">
+  <img src="../docs/assets/wechat-mp.png" alt="WeChat Official Account: 鸿枫技术栈" width="200" />
+  <br/>
+  <sub>WeChat Official Account: <strong>鸿枫技术栈</strong></sub>
+</p>

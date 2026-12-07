@@ -340,10 +340,13 @@ magpie-plugin-pack/
   <img src="docs/assets/zfb.jpg" alt="支付宝赞赏" width="220" />
 </p>
 
-**交流反馈：**
+**交流反馈与关注作者：**
 
 | 渠道 | 地址 |
 | --- | --- |
+| 微信公众号 | **鸿枫技术栈**（下方扫码关注，获取更新动态与技术实战分享） |
+| X (Twitter) | https://x.com/hongmaple0820 |
+| B 站（Bilibili） | https://space.bilibili.com/435181713 |
 | 微信 | `mapleCx330`（作者微信，技术合作与商业授权咨询） |
 | QQ | `2496155694`（作者 QQ，技术合作与商业授权咨询） |
 | QQ 群 | `628043364`（技术交流、问题反馈；**商业授权请走邮箱、官网或联系作者微信/QQ**） |
@@ -351,3 +354,9 @@ magpie-plugin-pack/
 | 作者官网 | https://scale-os.hongmaple.top/ |
 | 项目官网 | https://hongmaple0820.github.io/magpie-plugin-pack/ |
 | GitHub 上游 | https://github.com/hongmaple0820/magpie-plugin-pack |
+
+<p align="center">
+  <img src="docs/assets/wechat-mp.png" alt="微信公众号：鸿枫技术栈" width="200" />
+  <br/>
+  <sub>微信公众号：<strong>鸿枫技术栈</strong></sub>
+</p>
