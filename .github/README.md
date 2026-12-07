@@ -261,6 +261,8 @@ Licensed under the Magpie Plugin Pack Community License v1.0 — see the LICENSE
 License applications should state: the using entity, intended use case, deployment model, expected revenue scale, and license term.
 
 - Email: **[2496155694@qq.com](mailto:2496155694@qq.com)** (subject line: `"Magpie Plugin Pack Commercial License"`)
+- WeChat: **`mapleCx330`**
+- QQ: **`2496155694`**
 - Author Website: **[https://scale-os.hongmaple.top/](https://scale-os.hongmaple.top/)**
 - Project Docs Website: **[https://hongmaple0820.github.io/magpie-plugin-pack/](https://hongmaple0820.github.io/magpie-plugin-pack/)**
 - Upstream Issues: **[https://github.com/hongmaple0820/magpie-plugin-pack/issues](https://github.com/hongmaple0820/magpie-plugin-pack/issues)**
@@ -273,7 +275,7 @@ This software is provided **"AS IS"**, without warranty or condition of any kind
 
 ## Author & Sponsorship
 
-**Author:** 鸿枫 / hongmaple · Author Website: [https://scale-os.hongmaple.top/](https://scale-os.hongmaple.top/) · Project Docs: [https://hongmaple0820.github.io/magpie-plugin-pack/](https://hongmaple0820.github.io/magpie-plugin-pack/) · Email: [2496155694@qq.com](mailto:2496155694@qq.com)
+**Author:** 鸿枫 / hongmaple · WeChat: `mapleCx330` · QQ: `2496155694` · Author Website: [https://scale-os.hongmaple.top/](https://scale-os.hongmaple.top/) · Project Docs: [https://hongmaple0820.github.io/magpie-plugin-pack/](https://hongmaple0820.github.io/magpie-plugin-pack/) · Email: [2496155694@qq.com](mailto:2496155694@qq.com)
 
 Magpie Plugin Pack ships **27 web-session & IDE AI channels (`magpie-nest`)** alongside a **native Desktop HUD + 7 MCP tools (`magpie-hud`)**. If these plugins saved you time or improved your AI coding workflow, a voluntary sponsorship is warmly appreciated to support ongoing protocol maintenance and new features.
 
@@ -289,7 +291,9 @@ Magpie Plugin Pack ships **27 web-session & IDE AI channels (`magpie-nest`)** al
 
 | Channel | Link |
 | --- | --- |
-| QQ Group | `628043364` (technical discussion & feedback; **for commercial licensing use email or the website**) |
+| WeChat | `mapleCx330` (author direct contact & commercial licensing) |
+| QQ | `2496155694` (author direct contact & commercial licensing) |
+| QQ Group | `628043364` (technical discussion & feedback; **for commercial licensing use email, website, or author WeChat/QQ**) |
 | Email | [2496155694@qq.com](mailto:2496155694@qq.com) |
 | Author Website | https://scale-os.hongmaple.top/ |
 | Project Docs Site | https://hongmaple0820.github.io/magpie-plugin-pack/ |

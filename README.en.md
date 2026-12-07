@@ -41,6 +41,8 @@ Licensed under the **[Magpie Plugin Pack Community License v1.0](./LICENSE)** (P
 - **Author Website**: https://scale-os.hongmaple.top/
 - **Project Website**: https://hongmaple0820.github.io/magpie-plugin-pack/
 - **Email (Commercial License)**: [2496155694@qq.com](mailto:2496155694@qq.com)
+- **WeChat**: `mapleCx330`
+- **QQ**: `2496155694`
 - **QQ Group (Tech Discussion)**: `628043364`
 - **GitHub Upstream**: https://github.com/hongmaple0820/magpie-plugin-pack
 

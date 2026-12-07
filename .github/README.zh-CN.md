@@ -261,6 +261,8 @@ magpie-plugin-pack/
 授权申请请说明：使用主体 / 使用场景 / 部署形态 / 预期营收规模 / 授权期限。
 
 - 邮箱：**[2496155694@qq.com](mailto:2496155694@qq.com)**（主题请注明「Magpie Plugin Pack 商业授权」）
+- 微信：**`mapleCx330`**
+- QQ：**`2496155694`**
 - 作者官网：**[https://scale-os.hongmaple.top/](https://scale-os.hongmaple.top/)**
 - 项目官网：**[https://hongmaple0820.github.io/magpie-plugin-pack/](https://hongmaple0820.github.io/magpie-plugin-pack/)**
 - 上游仓库 Issues：**[https://github.com/hongmaple0820/magpie-plugin-pack/issues](https://github.com/hongmaple0820/magpie-plugin-pack/issues)**
@@ -273,7 +275,7 @@ magpie-plugin-pack/
 
 ## 作者与打赏支持
 
-**作者：** 鸿枫 / hongmaple · 作者官网：[https://scale-os.hongmaple.top/](https://scale-os.hongmaple.top/) · 项目官网：[https://hongmaple0820.github.io/magpie-plugin-pack/](https://hongmaple0820.github.io/magpie-plugin-pack/) · 邮箱：[2496155694@qq.com](mailto:2496155694@qq.com)
+**作者：** 鸿枫 / hongmaple · 微信：`mapleCx330` · QQ：`2496155694` · 作者官网：[https://scale-os.hongmaple.top/](https://scale-os.hongmaple.top/) · 项目官网：[https://hongmaple0820.github.io/magpie-plugin-pack/](https://hongmaple0820.github.io/magpie-plugin-pack/) · 邮箱：[2496155694@qq.com](mailto:2496155694@qq.com)
 
 鹊巢插件包聚合了 **27 家网页版 / IDE AI 渠道（`magpie-nest`）** 与 **本机 AI Coding Agent 原生桌面 HUD + 7 个 MCP 工具（`magpie-hud`）**。如果这套插件为你节省了时间或提升了开发体验，欢迎自愿赞赏支持持续协议维护与社区迭代。
 
@@ -289,7 +291,9 @@ magpie-plugin-pack/
 
 | 渠道 | 地址 |
 | --- | --- |
-| QQ 群 | `628043364`（技术交流、问题反馈；**商业授权请走邮箱或官网**） |
+| 微信 | `mapleCx330`（作者微信，技术合作与商业授权咨询） |
+| QQ | `2496155694`（作者 QQ，技术合作与商业授权咨询） |
+| QQ 群 | `628043364`（技术交流、问题反馈；**商业授权请走邮箱、官网或联系作者微信/QQ**） |
 | 邮箱 | [2496155694@qq.com](mailto:2496155694@qq.com) |
 | 作者官网 | https://scale-os.hongmaple.top/ |
 | 项目官网 | https://hongmaple0820.github.io/magpie-plugin-pack/ |
