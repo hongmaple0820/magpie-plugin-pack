@@ -273,9 +273,28 @@ magpie-plugin-pack/
 
 ---
 
-## 作者与打赏支持
+## 知识星球、作者与打赏支持
 
 **作者：** 鸿枫 / hongmaple · 微信：`mapleCx330` · QQ：`2496155694` · 作者官网：[https://scale-os.hongmaple.top/](https://scale-os.hongmaple.top/) · 项目官网：[https://hongmaple0820.github.io/magpie-plugin-pack/](https://hongmaple0820.github.io/magpie-plugin-pack/) · 邮箱：[2496155694@qq.com](mailto:2496155694@qq.com)
+
+### 🪐 知识星球 · 枫琳agent社群（¥99/年）
+
+加入 **枫琳agent社群**（星主：夏韵鸿枫 / 鸿枫），和认真的 AI 编码开发者一起成长：
+
+- 专属技能包和配置模板
+- 深度实战案例拆解
+- 社区专家 1v1 答疑
+- 新功能优先体验权
+
+> 📌 直达链接：[https://t.zsxq.com/6T5Eq](https://t.zsxq.com/6T5Eq)
+>
+> ⚠️ 边界说明：知识星球为个人/开发者进阶学习社群，**不等同于商业授权**；任何商业用途须通过邮箱或作者官网单独签署商业授权协议。
+
+<p align="center">
+  <img src="../docs/assets/zsxq.jpg" alt="枫琳agent社群 · 知识星球" width="220" />
+</p>
+
+### ☕ 自愿赞赏
 
 鹊巢插件包聚合了 **27 家网页版 / IDE AI 渠道（`magpie-nest`）** 与 **本机 AI Coding Agent 原生桌面 HUD + 7 个 MCP 工具（`magpie-hud`）**。如果这套插件为你节省了时间或提升了开发体验，欢迎自愿赞赏支持持续协议维护与社区迭代。
 
@@ -291,6 +310,7 @@ magpie-plugin-pack/
 
 | 渠道 | 地址 |
 | --- | --- |
+| 知识星球 | **枫琳agent社群**（¥99/年）：https://t.zsxq.com/6T5Eq （个人进阶学习社群，非商业授权） |
 | 微信公众号 | **鸿枫技术栈**（下方扫码关注，获取更新动态与技术实战分享） |
 | X (Twitter) | https://x.com/hongmaple0820 |
 | B 站（Bilibili） | https://space.bilibili.com/435181713 |

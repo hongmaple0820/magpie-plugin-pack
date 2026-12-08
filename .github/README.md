@@ -273,9 +273,28 @@ This software is provided **"AS IS"**, without warranty or condition of any kind
 
 ---
 
-## Author & Sponsorship
+## Knowledge Planet, Author & Sponsorship
 
 **Author:** 鸿枫 / hongmaple · WeChat: `mapleCx330` · QQ: `2496155694` · Author Website: [https://scale-os.hongmaple.top/](https://scale-os.hongmaple.top/) · Project Docs: [https://hongmaple0820.github.io/magpie-plugin-pack/](https://hongmaple0820.github.io/magpie-plugin-pack/) · Email: [2496155694@qq.com](mailto:2496155694@qq.com)
+
+### 🪐 Knowledge Planet · 枫琳agent社群 (¥99/year)
+
+Grow together with serious AI coding developers in **枫琳agent社群** (hosted by 夏韵鸿枫 / 鸿枫):
+
+- Exclusive skill packs & config templates
+- Deep real-world case study breakdowns
+- 1v1 Q&A with community experts
+- Early access to new features
+
+> 📌 Join Knowledge Planet: [https://t.zsxq.com/6T5Eq](https://t.zsxq.com/6T5Eq)
+>
+> ⚠️ Note: Knowledge Planet is an individual/developer learning community and does **not** grant a commercial license. Any commercial use requires a separate written license via email or the author website.
+
+<p align="center">
+  <img src="../docs/assets/zsxq.jpg" alt="Knowledge Planet — 枫琳agent社群" width="220" />
+</p>
+
+### ☕ Voluntary Sponsorship
 
 Magpie Plugin Pack ships **27 web-session & IDE AI channels (`magpie-nest`)** alongside a **native Desktop HUD + 7 MCP tools (`magpie-hud`)**. If these plugins saved you time or improved your AI coding workflow, a voluntary sponsorship is warmly appreciated to support ongoing protocol maintenance and new features.
 
@@ -291,6 +310,7 @@ Magpie Plugin Pack ships **27 web-session & IDE AI channels (`magpie-nest`)** al
 
 | Channel | Link |
 | --- | --- |
+| Knowledge Planet | **枫琳agent社群** (¥99/year): https://t.zsxq.com/6T5Eq (developer learning community; not a commercial license) |
 | WeChat Official Account | **鸿枫技术栈** (scan QR code below for release notes & technical deep dives) |
 | X (Twitter) | https://x.com/hongmaple0820 |
 | Bilibili | https://space.bilibili.com/435181713 |

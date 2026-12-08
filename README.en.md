@@ -37,6 +37,15 @@ npm test                       # Run cross-platform test suite for both plugins
 
 Licensed under the **[Magpie Plugin Pack Community License v1.0](./LICENSE)** (PolyForm Noncommercial 1.0.0 + mandatory attribution & upstream notice + paid commercial licensing).
 
+### 🪐 Knowledge Planet · 枫琳agent社群 (¥99/year)
+
+- Exclusive skill packs & config templates · Deep real-world case study breakdowns · 1v1 Q&A with community experts · Early access to new features
+- Join link: [https://t.zsxq.com/6T5Eq](https://t.zsxq.com/6T5Eq) *(personal/developer learning community — not a commercial license)*
+
+<p align="center">
+  <img src="docs/assets/zsxq.jpg" alt="Knowledge Planet — 枫琳agent社群" width="220" />
+</p>
+
 - **Author**: 鸿枫 / hongmaple
 - **Author Website**: https://scale-os.hongmaple.top/
 - **Project Website**: https://hongmaple0820.github.io/magpie-plugin-pack/
@@ -44,6 +53,7 @@ Licensed under the **[Magpie Plugin Pack Community License v1.0](./LICENSE)** (P
 - **WeChat**: `mapleCx330`
 - **QQ**: `2496155694`
 - **QQ Group (Tech Discussion)**: `628043364`
+- **Knowledge Planet**: https://t.zsxq.com/6T5Eq
 - **X (Twitter)**: https://x.com/hongmaple0820
 - **Bilibili**: https://space.bilibili.com/435181713
 - **WeChat Official Account**: 鸿枫技术栈

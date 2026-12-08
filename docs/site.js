@@ -179,8 +179,19 @@
       contribIssueBtn: 'Open an Issue',
       contribPrBtn: 'Submit a PR',
       contribLicenseBtn: 'Community License v1.0',
-      sponsorSectionTitle: 'License, Author & Sponsorship',
-      sponsorSectionDesc: 'Free for noncommercial use with mandatory attribution; commercial use requires a paid license from the author. Voluntary sponsorship helps fund ongoing maintenance.',
+      sponsorSectionTitle: 'Knowledge Planet, Sponsorship & License',
+      sponsorSectionDesc: 'Join our Knowledge Planet developer community, support open-source maintenance voluntarily, or review Community License v1.0 & commercial licensing contacts.',
+      planetPill: '¥99 / year',
+      planetTitle: 'Knowledge Planet',
+      planetDesc: 'Grow together with serious AI coding developers in 枫琳agent社群 (hosted by 夏韵鸿枫 / 鸿枫).',
+      planetCommunityName: '枫琳agent社群',
+      planetPerk1: 'Exclusive skill packs & config templates',
+      planetPerk2: 'Deep real-world case study breakdowns',
+      planetPerk3: '1v1 Q&A with community experts',
+      planetPerk4: 'Early access to new features',
+      planetCta: 'Join Knowledge Planet ↗',
+      planetBoundary: 'Personal/developer learning community only — does not grant a commercial license. Commercial use requires a separate written agreement.',
+      sponsorCardPill: 'Voluntary',
       licenseCardTitle: 'Magpie Plugin Pack Community License v1.0',
       licenseCardDesc: 'Built on PolyForm Noncommercial License 1.0.0 plus attribution and commercial licensing terms. Free to use, study, fork, and modify for noncommercial purposes; credit the author & upstream repository; contact the author for commercial licensing.',
       licTagFree: 'Noncommercial Free',
@@ -193,17 +204,24 @@
       contactQqIdLabel: 'QQ (Author)',
       contactWebsiteLabel: 'Author Website',
       contactQqLabel: 'QQ Group (Tech Discussion)',
+      contactPlanetLabel: 'Knowledge Planet',
       contactXLabel: 'X (Twitter)',
       contactBilibiliLabel: 'Bilibili',
       contactGithubLabel: 'GitHub Upstream',
       readLicenseBtn: 'Read Full License ↗',
       commercialInquiryBtn: 'Commercial Licensing Inquiry',
       sponsorCardTitle: 'Voluntary Sponsorship',
-      sponsorCardDesc: 'If Magpie Nest (27 AI channels) or Magpie HUD saved you time in your AI coding workflow, voluntary sponsorship helps fund ongoing protocol updates and community maintenance. Sponsorship is completely optional and does not affect noncommercial license rights.',
+      sponsorCardDesc: 'If Magpie Nest (27 AI channels) or Magpie HUD saved you time, voluntary sponsorship helps fund ongoing protocol updates and community maintenance. Completely optional — never affects your noncommercial license rights.',
       qrWechat: 'WeChat Pay',
       qrAlipay: 'Alipay',
+      qrZoomHint: 'Scan with WeChat · Click to zoom',
+      qrZoomHintAli: 'Scan with Alipay · Click to zoom',
+      qrZoomHintZsxq: 'Scan to join · Click to zoom',
+      qrZoomHintOa: 'Scan to follow · Click to zoom',
+      oaPill: 'WeChat Official Account',
       oaTitle: 'WeChat Official Account · 鸿枫技术栈',
       oaDesc: 'Scan to follow release updates, Agent engineering notes, and open-source tutorials.',
+      footerPlanet: 'Knowledge Planet',
       footerText: 'Community License v1.0 (Noncommercial Free) · By 鸿枫 / hongmaple',
       closeLabel: 'Close',
       drawerOverview: 'Core Capabilities',
@@ -282,8 +300,19 @@
       contribIssueBtn: '提交 Issue',
       contribPrBtn: '发起 PR',
       contribLicenseBtn: '社区许可协议 v1.0',
-      sponsorSectionTitle: '许可证、作者与自愿打赏',
-      sponsorSectionDesc: '非商业用途免费使用并允许二次开发（须保留署名与上游链接）；商业使用请联系作者获取付费授权。欢迎自愿赞赏支持持续维护。',
+      sponsorSectionTitle: '知识星球、自愿赞赏与许可协议',
+      sponsorSectionDesc: '加入知识星球进阶社群、自愿赞赏支持开源维护，或查看社区许可协议 v1.0 与商业授权联系方式。',
+      planetPill: '¥99 / 年',
+      planetTitle: '知识星球 · 进阶社群',
+      planetDesc: '加入「枫琳agent社群」（星主：夏韵鸿枫 / 鸿枫），和认真的 AI 编码开发者一起成长。',
+      planetCommunityName: '枫琳agent社群',
+      planetPerk1: '专属技能包和配置模板',
+      planetPerk2: '深度实战案例拆解',
+      planetPerk3: '社区专家 1v1 答疑',
+      planetPerk4: '新功能优先体验权',
+      planetCta: '加入知识星球 ↗',
+      planetBoundary: '边界说明：知识星球为个人/开发者进阶学习社群，不等同于商业授权；商业用途须走邮箱或官网单独签约。',
+      sponsorCardPill: '完全自愿',
       licenseCardTitle: '鹊巢插件包社区许可协议 v1.0',
       licenseCardDesc: '基于 PolyForm Noncommercial License 1.0.0 叠加署名与商用授权条款：非商用免费学习、使用、修改与二次开发；必须保留作者与上游仓库声明；任何商业用途请先联系作者获取书面付费授权。',
       licTagFree: '非商用免费',
@@ -296,6 +325,7 @@
       contactQqIdLabel: 'QQ 号（作者）',
       contactWebsiteLabel: '作者官网',
       contactQqLabel: 'QQ 群（技术交流）',
+      contactPlanetLabel: '知识星球',
       contactXLabel: 'X (Twitter)',
       contactBilibiliLabel: 'B 站（Bilibili）',
       contactGithubLabel: 'GitHub 上游仓库',
@@ -305,8 +335,14 @@
       sponsorCardDesc: '如果鹊巢（27 家 AI 渠道）或鹊楼桌面 HUD 为你节省了时间，欢迎自愿赞赏支持持续跟进渠道协议变更与社区维护。赞赏完全自愿，不影响许可证授予的任何非商业使用权。',
       qrWechat: '微信赞赏',
       qrAlipay: '支付宝赞赏',
+      qrZoomHint: '微信扫码 · 点击放大',
+      qrZoomHintAli: '支付宝扫码 · 点击放大',
+      qrZoomHintZsxq: '微信扫码加入 · 点击放大',
+      qrZoomHintOa: '微信扫码关注 · 点击放大',
+      oaPill: '微信公众号',
       oaTitle: '微信公众号 · 鸿枫技术栈',
       oaDesc: '微信扫码关注，获取版本更新动态、AI Agent 工程实战与开源教程分享。',
+      footerPlanet: '知识星球',
       footerText: '社区许可协议 v1.0（非商用免费） · 作者：鸿枫 / hongmaple',
       closeLabel: '关闭',
       drawerOverview: '核心能力',
@@ -718,8 +754,44 @@
         if (e.target === modal) closeDrawer()
       })
     }
+    const lb = document.getElementById('qrLightbox')
+    const lbImg = document.getElementById('qrLightboxImg')
+    const lbCap = document.getElementById('qrLightboxCaption')
+    const lbClose = document.getElementById('qrLightboxClose')
+    const lbBackdrop = document.getElementById('qrLightboxBackdrop')
+
+    function openQrLightbox(src, rawTitle) {
+      if (!lb || !lbImg) return
+      const t = UI[state.lang]
+      const titleKey =
+        rawTitle === 'Alipay' ? 'qrAlipay' :
+        rawTitle === 'Knowledge Planet' ? 'planetTitle' :
+        rawTitle === 'WeChat Official Account' ? 'oaTitle' : 'qrWechat'
+      lbImg.src = src
+      if (lbCap) lbCap.textContent = t[titleKey] || rawTitle || ''
+      lb.classList.add('is-open')
+      lb.setAttribute('aria-hidden', 'false')
+    }
+
+    function closeQrLightbox() {
+      if (!lb) return
+      lb.classList.remove('is-open')
+      lb.setAttribute('aria-hidden', 'true')
+    }
+
+    document.querySelectorAll('#sponsorship img[data-zoom-src]').forEach((img) => {
+      img.addEventListener('click', () => {
+        openQrLightbox(img.getAttribute('src') || img.getAttribute('data-zoom-src'), img.getAttribute('data-zoom-title'))
+      })
+    })
+    if (lbClose) lbClose.addEventListener('click', closeQrLightbox)
+    if (lbBackdrop) lbBackdrop.addEventListener('click', closeQrLightbox)
+
     document.addEventListener('keydown', (e) => {
-      if (e.key === 'Escape' && state.activePluginId) closeDrawer()
+      if (e.key === 'Escape') {
+        if (lb && lb.classList.contains('is-open')) closeQrLightbox()
+        else if (state.activePluginId) closeDrawer()
+      }
     })
 
     renderAll()
