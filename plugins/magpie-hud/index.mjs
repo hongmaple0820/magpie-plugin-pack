@@ -12,9 +12,10 @@
 //
 // 入口只导出这一个插件函数：host 把入口导出的每个函数都当作一个插件
 // 运行（magpie-nest 同款约定），多导出一个辅助函数都会被当成插件跑掉。
-import { AGENTS_TOOLS } from "./lib/tools.mjs";
-import { startPageService, stopPageServices } from "./lib/pageservice.mjs";
+import { AGENTS_TOOLS, createAgentsTools } from "./lib/tools.mjs";
+import { pageServicePort, startPageService, stopPageServices } from "./lib/pageservice.mjs";
 import { bridgeEngine, startQuotaSampler } from "./lib/engine.mjs";
+import { probeDeckBridge } from "./lib/deck-bridge.mjs";
 import {
   desktopAlive,
   desktopBinary,
@@ -41,6 +42,17 @@ function registerShutdownCleanup() {
 
 export const MagpieHudPlugin = async (input, options) => {
   registerShutdownCleanup();
+  const deckBridge = await probeDeckBridge();
+  if (deckBridge) {
+    noteLaunch({ wanted: false, started: false, reason: "delegated to magpie-deckd" });
+    const wantedPort = pageServicePort(options);
+    if (wantedPort != null && wantedPort !== deckBridge.httpPort) {
+      const service = await startPageService(options, null);
+      if (service?.error) console.error("magpie-hud page service:", service.error);
+    }
+    return { tool: createAgentsTools({ deckBridge }) };
+  }
+
   const engine = await bridgeEngine();
   const service = await startPageService(options, engine);
   if (service?.error) console.error("magpie-hud page service:", service.error);

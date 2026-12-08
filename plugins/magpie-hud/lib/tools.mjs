@@ -12,6 +12,7 @@ import { recommendQuotas } from "./usage/recommendations.mjs";
 import { readSettings, writeSettings, HUD_MODES, POSITIONS, POLARITIES, CURRENCIES } from "./settings.mjs";
 import { createMessaging } from "./messaging.mjs";
 import { getIntelSnapshot } from "./intel/index.mjs";
+import { isBridgeTransportError } from "./deck-bridge.mjs";
 
 const NO_ARGS = { type: "object", properties: {}, additionalProperties: false };
 
@@ -231,3 +232,39 @@ export const AGENTS_TOOLS = {
     },
   },
 };
+
+export function createAgentsTools({ deckBridge } = {}) {
+  const bridged = {};
+  for (const [name, spec] of Object.entries(AGENTS_TOOLS)) {
+    bridged[name] = {
+      description: spec.description,
+      args: spec.args,
+      execute: async (args = {}, ctx) => {
+        if (!deckBridge || typeof deckBridge.invokeMcp !== "function") {
+          return spec.execute(args, ctx);
+        }
+        try {
+          const result = await deckBridge.invokeMcp(name, args ?? {});
+          return JSON.stringify(result, null, 2);
+        } catch (err) {
+          if (!isBridgeTransportError(err)) {
+            const payload = err?.payload && typeof err.payload === "object" ? err.payload : {};
+            return JSON.stringify(
+              {
+                ok: false,
+                statusCode: err.statusCode,
+                code: err.code ?? "HTTP_CLIENT_ERROR",
+                error: err.message,
+                ...payload,
+              },
+              null,
+              2,
+            );
+          }
+          return spec.execute(args, ctx);
+        }
+      },
+    };
+  }
+  return bridged;
+}
