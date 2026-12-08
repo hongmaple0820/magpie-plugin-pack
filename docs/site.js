@@ -758,17 +758,41 @@
     const lbImg = document.getElementById('qrLightboxImg')
     const lbCap = document.getElementById('qrLightboxCaption')
     const lbClose = document.getElementById('qrLightboxClose')
+    const lbPrev = document.getElementById('qrLightboxPrev')
+    const lbNext = document.getElementById('qrLightboxNext')
     const lbBackdrop = document.getElementById('qrLightboxBackdrop')
+    const galleryImgs = Array.from(document.querySelectorAll('.showcase-card img'))
+    let lbMode = 'qr'
+    let lbIndex = 0
+
+    function openGalleryLightbox(index) {
+      if (!lb || !lbImg || !galleryImgs.length) return
+      lbMode = 'gallery'
+      lbIndex = ((index % galleryImgs.length) + galleryImgs.length) % galleryImgs.length
+      const img = galleryImgs[lbIndex]
+      const fig = img.closest('figure')
+      const capEl = fig ? fig.querySelector('figcaption') : null
+      const caption = (capEl && capEl.textContent ? capEl.textContent.trim() : img.alt) || ''
+      lbImg.src = img.getAttribute('src') || ''
+      lbImg.alt = img.alt || 'Zoomed screenshot'
+      if (lbCap) lbCap.textContent = `${lbIndex + 1} / ${galleryImgs.length} · ${caption}`
+      lb.classList.remove('is-qr')
+      lb.classList.add('is-open')
+      lb.setAttribute('aria-hidden', 'false')
+    }
 
     function openQrLightbox(src, rawTitle) {
       if (!lb || !lbImg) return
+      lbMode = 'qr'
       const t = UI[state.lang]
       const titleKey =
         rawTitle === 'Alipay' ? 'qrAlipay' :
         rawTitle === 'Knowledge Planet' ? 'planetTitle' :
         rawTitle === 'WeChat Official Account' ? 'oaTitle' : 'qrWechat'
       lbImg.src = src
+      lbImg.alt = t[titleKey] || rawTitle || 'Zoomed QR'
       if (lbCap) lbCap.textContent = t[titleKey] || rawTitle || ''
+      lb.classList.add('is-qr')
       lb.classList.add('is-open')
       lb.setAttribute('aria-hidden', 'false')
     }
@@ -779,18 +803,27 @@
       lb.setAttribute('aria-hidden', 'true')
     }
 
+    galleryImgs.forEach((img, idx) => {
+      img.addEventListener('click', () => openGalleryLightbox(idx))
+    })
+
     document.querySelectorAll('#sponsorship img[data-zoom-src]').forEach((img) => {
       img.addEventListener('click', () => {
         openQrLightbox(img.getAttribute('src') || img.getAttribute('data-zoom-src'), img.getAttribute('data-zoom-title'))
       })
     })
+    if (lbPrev) lbPrev.addEventListener('click', () => { if (lbMode === 'gallery') openGalleryLightbox(lbIndex - 1) })
+    if (lbNext) lbNext.addEventListener('click', () => { if (lbMode === 'gallery') openGalleryLightbox(lbIndex + 1) })
     if (lbClose) lbClose.addEventListener('click', closeQrLightbox)
     if (lbBackdrop) lbBackdrop.addEventListener('click', closeQrLightbox)
 
     document.addEventListener('keydown', (e) => {
-      if (e.key === 'Escape') {
-        if (lb && lb.classList.contains('is-open')) closeQrLightbox()
-        else if (state.activePluginId) closeDrawer()
+      if (lb && lb.classList.contains('is-open')) {
+        if (e.key === 'Escape') closeQrLightbox()
+        else if (e.key === 'ArrowLeft' && lbMode === 'gallery') openGalleryLightbox(lbIndex - 1)
+        else if (e.key === 'ArrowRight' && lbMode === 'gallery') openGalleryLightbox(lbIndex + 1)
+      } else if (e.key === 'Escape' && state.activePluginId) {
+        closeDrawer()
       }
     })
 

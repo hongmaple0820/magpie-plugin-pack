@@ -566,6 +566,12 @@ input {
   width: 100%;
   border-radius: 12px;
   border: 1px solid var(--border);
+  cursor: zoom-in;
+  transition: transform 0.18s ease, border-color 0.18s ease;
+}
+
+.showcase-card img:hover {
+  border-color: color-mix(in srgb, var(--accent) 55%, var(--border));
 }
 
 .showcase-card figcaption {
@@ -1248,7 +1254,7 @@ input {
 .qr-lightbox-dialog {
   position: relative;
   z-index: 1;
-  width: min(560px, 96vw);
+  width: min(1120px, 96vw);
   max-height: 92vh;
   display: flex;
   flex-direction: column;
@@ -1259,6 +1265,10 @@ input {
   box-shadow: 0 28px 80px rgba(0, 0, 0, 0.65);
 }
 
+.qr-lightbox.is-qr .qr-lightbox-dialog {
+  width: min(520px, 96vw);
+}
+
 .qr-lightbox-bar {
   display: flex;
   align-items: center;
@@ -1266,12 +1276,24 @@ input {
   gap: 12px;
   padding: 12px 16px;
   border-bottom: 1px solid var(--border);
-  font-size: 14px;
+  font-size: 13.5px;
   font-weight: 700;
 }
 
+.qr-lightbox-controls {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex: 0 0 auto;
+}
+
+.qr-lightbox.is-qr #qrLightboxPrev,
+.qr-lightbox.is-qr #qrLightboxNext {
+  display: none;
+}
+
 .qr-lightbox-body {
-  padding: 18px;
+  padding: 16px;
   background: var(--bg-code);
   display: flex;
   align-items: center;
@@ -1282,10 +1304,13 @@ input {
 .qr-lightbox-body img {
   display: block;
   max-width: 100%;
-  max-height: 76vh;
+  max-height: 78vh;
   width: auto;
   height: auto;
   border-radius: 10px;
+}
+
+.qr-lightbox.is-qr .qr-lightbox-body img {
   background: #ffffff;
   padding: 8px;
 }
