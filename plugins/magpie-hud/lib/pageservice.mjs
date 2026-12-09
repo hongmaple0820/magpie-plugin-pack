@@ -133,25 +133,40 @@ export function pageServicePort(options = {}) {
 
 // 造一个面板服务（测试可注入引擎、可用 0 号端口拿临时端口）。
 // engine = { listSessions, journal: () => ({messages}), listQuotas } | null。
-// 读 JSON 请求体：上限 64KB，形状必须是对象。失败返回 {code,error}，成功 {value}。
-async function readBody(req, limit = 64 * 1024) {
+const rawBodyCache = new WeakMap();
+
+async function readRawBody(req, limit = 64 * 1024) {
+  if (rawBodyCache.has(req)) return rawBodyCache.get(req);
   const chunks = [];
   let size = 0;
   for await (const chunk of req) {
     size += chunk.length;
-    if (size > limit) return { code: 413, error: "请求体太大（上限 64KB）。" };
+    if (size > limit) {
+      const tooLarge = { code: 413, error: "请求体太大（上限 64KB）。" };
+      rawBodyCache.set(req, tooLarge);
+      return tooLarge;
+    }
     chunks.push(chunk);
   }
+  const result = { buffer: Buffer.concat(chunks) };
+  rawBodyCache.set(req, result);
+  return result;
+}
+
+// 读 JSON 请求体：上限 64KB，形状必须是对象。失败返回 {code,error}，成功 {value}。
+async function readBody(req, limit = 64 * 1024) {
+  const raw = await readRawBody(req, limit);
+  if (raw.error) return raw;
   let parsed;
   try {
-    parsed = JSON.parse(Buffer.concat(chunks).toString("utf8") || "{}");
+    parsed = JSON.parse(raw.buffer.toString("utf8") || "{}");
   } catch {
     return { code: 400, error: "请求体不是合法 JSON。" };
   }
   if (typeof parsed !== "object" || parsed == null || Array.isArray(parsed)) return { code: 400, error: "请求体必须是 JSON 对象。" };
   return { value: parsed };
 }
-export function createPageService({ port = 0, engine = null, quotaCacheMs = QUOTA_CACHE_MS } = {}) {
+export function createPageService({ port = 0, engine = null, deckBridge = null, quotaCacheMs = QUOTA_CACHE_MS } = {}) {
   let display = null; // 桥上报的显示器清单（内存）
   let quotaCache = null; // {at, value}
   let dshCache = null; // {at, value}：DSH 安装状态读两个小文件，10 秒缓存够了
@@ -397,6 +412,28 @@ export function createPageService({ port = 0, engine = null, quotaCacheMs = QUOT
     }
     const path = (req.url || "/").split("?")[0];
     const query = new URL(req.url || "/", "http://x").searchParams;
+    const PROXYABLE_API_PATHS = new Set([
+      "/api/hud-snapshot",
+      "/api/state",
+      "/api/quotas",
+      "/api/tokens",
+      "/api/settings",
+      "/api/channel",
+      "/api/asks/answer",
+      "/api/send",
+      "/api/message",
+      "/api/session",
+      "/api/agents",
+      "/api/quota-history",
+      "/api/history",
+      "/api/recommendations",
+      "/api/intel",
+      "/api/intel/story",
+      "/api/agent/launch",
+      "/api/prompt",
+    ]);
+
+    const handleLocalRoute = () => {
     if (path === "/" || path === "/app.html" || path === "/index.html") {
       send(200, FILES["app.html"], readFileSync(join(WEBAPP, "app.html")), {
         "Content-Security-Policy": policy(bound),
@@ -424,32 +461,16 @@ export function createPageService({ port = 0, engine = null, quotaCacheMs = QUOT
           send(200, "application/json; charset=utf-8", JSON.stringify({ requires: "engine" }));
           return;
         }
-        const chunks = [];
-        let size = 0;
-        for await (const chunk of req) {
-          size += chunk.length;
-          if (size > 64 * 1024) {
-            send(413, "application/json; charset=utf-8", JSON.stringify({ error: "消息太长（上限 64KB）。" }));
-            return;
-          }
-          chunks.push(chunk);
-        }
-        let body;
-        try {
-          body = JSON.parse(Buffer.concat(chunks).toString("utf8") || "{}");
-        } catch {
-          send(400, "application/json; charset=utf-8", JSON.stringify({ error: "请求体不是合法 JSON。" }));
-          return;
-        }
-        if (typeof body !== "object" || body == null || Array.isArray(body)) {
-          send(400, "application/json; charset=utf-8", JSON.stringify({ error: "请求体必须是 JSON 对象。" }));
+        const body = await readBody(req, 64 * 1024);
+        if (body.error) {
+          send(body.code, "application/json; charset=utf-8", JSON.stringify({ error: body.error }));
           return;
         }
         try {
           const out = await engine.send({
-            to: typeof body.to === "string" ? body.to : "",
-            text: typeof body.text === "string" ? body.text : "",
-            replyTo: typeof body.replyTo === "string" ? body.replyTo : undefined,
+            to: typeof body.value.to === "string" ? body.value.to : "",
+            text: typeof body.value.text === "string" ? body.value.text : "",
+            replyTo: typeof body.value.replyTo === "string" ? body.value.replyTo : undefined,
             human: true,
           });
           send(200, "application/json; charset=utf-8", JSON.stringify(out));
@@ -583,20 +604,13 @@ export function createPageService({ port = 0, engine = null, quotaCacheMs = QUOT
     if (path === "/api/settings") {
       if (req.method === "POST") {
         (async () => {
-          const chunks = [];
-          let size = 0;
-          for await (const chunk of req) {
-            size += chunk.length;
-            if (size > 16 * 1024) { send(413, "application/json; charset=utf-8", JSON.stringify({ error: "设置太大。" })); return; }
-            chunks.push(chunk);
-          }
-          let body;
-          try { body = JSON.parse(Buffer.concat(chunks).toString("utf8") || "{}"); } catch {
-            send(400, "application/json; charset=utf-8", JSON.stringify({ error: "请求体不是合法 JSON。" }));
+          const body = await readBody(req, 16 * 1024);
+          if (body.error) {
+            send(body.code, "application/json; charset=utf-8", JSON.stringify({ error: body.error }));
             return;
           }
           try {
-            const saved = writeSettings(body);
+            const saved = writeSettings(body.value);
             broadcastEvent("settings", { hudMode: saved.hudMode, hudShowOnlyActive: saved.hudShowOnlyActive, settings: saved });
             send(200, "application/json; charset=utf-8", JSON.stringify(saved));
           } catch (error) {
@@ -691,6 +705,56 @@ export function createPageService({ port = 0, engine = null, quotaCacheMs = QUOT
     }
     // SSE 实时推送：settings / channel 变更立即广播，杜绝多窗轮询拥堵
     if (path === "/api/events") {
+      if (deckBridge?.openEventStream) {
+        (async () => {
+          try {
+            const upstreamSse = await deckBridge.openEventStream();
+            if (upstreamSse?.ok) {
+              if (req.destroyed || res.writableEnded) {
+                upstreamSse.abort();
+                return;
+              }
+              res.writeHead(200, {
+                "Content-Type": "text/event-stream; charset=utf-8",
+                "Cache-Control": "no-cache",
+                "Connection": "keep-alive",
+                "Access-Control-Allow-Origin": "*",
+                "X-Magpie-Deck-Bridge": "connected",
+              });
+              res.write(`event: hello\ndata: ${JSON.stringify({ ok: true, at: Date.now(), bridge: "magpie-deckd" })}\n\n`);
+              const closeUpstream = () => {
+                upstreamSse.abort();
+                if (!res.writableEnded) {
+                  try { res.end(); } catch { /* ignore */ }
+                }
+              };
+              req.on("close", closeUpstream);
+              req.on("error", closeUpstream);
+              upstreamSse.start({
+                onChunk: (chunk) => {
+                  if (!res.writableEnded) {
+                    try { res.write(chunk); } catch { closeUpstream(); }
+                  }
+                },
+                onEnd: closeUpstream,
+              });
+              return;
+            }
+          } catch { /* fall back to local SSE */ }
+          if (req.destroyed || res.writableEnded) return;
+          res.writeHead(200, {
+            "Content-Type": "text/event-stream; charset=utf-8",
+            "Cache-Control": "no-cache",
+            "Connection": "keep-alive",
+            "Access-Control-Allow-Origin": "*",
+          });
+          res.write(`event: hello\ndata: ${JSON.stringify({ ok: true, at: Date.now() })}\n\n`);
+          sseClients.add(res);
+          req.on("close", () => sseClients.delete(res));
+          req.on("error", () => sseClients.delete(res));
+        })();
+        return;
+      }
       res.writeHead(200, {
         "Content-Type": "text/event-stream; charset=utf-8",
         "Cache-Control": "no-cache",
@@ -1010,10 +1074,29 @@ export function createPageService({ port = 0, engine = null, quotaCacheMs = QUOT
     }
     // ---- 标准生命周期：版本检查、安全更新、宿主自动更新策略、配置备份与安全卸载 ----
     if (path === "/api/lifecycle") {
+      const deckBridgeInfo = deckBridge
+        ? {
+            connected: true,
+            environmentId: deckBridge.environmentId ?? null,
+            hostName: deckBridge.hostName ?? null,
+            httpPort: deckBridge.httpPort ?? null,
+          }
+        : { connected: false };
+      if (query.get("probe") === "1") {
+        send(200, "application/json; charset=utf-8", JSON.stringify({
+          ok: true,
+          probe: true,
+          install: { probe: true },
+          desktop: { probe: true },
+          deckBridge: deckBridgeInfo,
+        }));
+        return;
+      }
       (async () => {
         try {
           const forceCheck = query.get("refresh") === "1";
           const out = await getLifecycleStatus({ forceCheck, settings: readSettings() });
+          out.deckBridge = deckBridgeInfo;
           send(200, "application/json; charset=utf-8", JSON.stringify(out));
         } catch (error) {
           send(500, "application/json; charset=utf-8", JSON.stringify({ error: String(error?.message ?? error) }));
@@ -1194,6 +1277,43 @@ export function createPageService({ port = 0, engine = null, quotaCacheMs = QUOT
       return;
     }
     send(404, "text/plain; charset=utf-8", "not found");
+    };
+
+    if (deckBridge?.forwardApiRequest && PROXYABLE_API_PATHS.has(path)) {
+      (async () => {
+        try {
+          let rawBody = null;
+          if (req.method === "POST") {
+            rawBody = await readRawBody(req, 64 * 1024);
+            if (rawBody.error) {
+              send(rawBody.code, "application/json; charset=utf-8", JSON.stringify({ error: rawBody.error }));
+              return;
+            }
+          }
+          const upstream = await deckBridge.forwardApiRequest({
+            method: req.method,
+            pathWithQuery: req.url || path,
+            contentType: req.headers["content-type"] || (req.method === "POST" ? "application/json" : null),
+            bodyBuffer: rawBody?.buffer ?? null,
+          });
+          if (upstream && upstream.status >= 200 && upstream.status < 500 && upstream.status !== 404) {
+            send(
+              upstream.status,
+              upstream.contentType || "application/json; charset=utf-8",
+              upstream.bodyBuffer,
+              { "X-Magpie-Deck-Bridge": "connected" },
+            );
+            return;
+          }
+        } catch {
+          // 传输异常或上游不可用：无缝回落本地 engine
+        }
+        handleLocalRoute();
+      })();
+      return;
+    }
+
+    handleLocalRoute();
   });
 
   server.on("close", () => {
@@ -1270,7 +1390,7 @@ export async function probeHudService(port, { timeoutMs = ADOPT_TIMEOUT_MS, fetc
   const timer = setTimeout(() => ac.abort(), timeoutMs);
   timer.unref?.();
   try {
-    const res = await fetchFn(`http://127.0.0.1:${port}/api/lifecycle`, {
+    const res = await fetchFn(`http://127.0.0.1:${port}/api/lifecycle?probe=1`, {
       signal: ac.signal,
       headers: { accept: "application/json" },
     });
@@ -1296,7 +1416,7 @@ export async function startPageService(options, engine, retryOpts = {}) {
   const baseDelay = Math.max(20, Number(retryOpts.retryDelayMs ?? 250));
 
   for (let attempt = 1; attempt <= maxAttempts; attempt++) {
-    const service = createPageService({ port, engine });
+    const service = createPageService({ port, engine, deckBridge: retryOpts.deckBridge ?? null });
     try {
       await service.start();
       started.push(service);

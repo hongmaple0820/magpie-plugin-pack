@@ -1,18 +1,24 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
-import { createServer } from "node:http";
-import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { createHash } from "node:crypto";
+import { createServer, request as httpRequest } from "node:http";
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
 import {
+  deckDaemonAssetSpec,
+  deckDaemonCacheDir,
+  ensureDeckDaemonBinary,
   isBridgeTransportError,
   isPidAlive,
   probeDeckBridge,
+  resolveDeckDaemonBinary,
+  verifySha256,
 } from "../lib/deck-bridge.mjs";
 import { desktopStatus } from "../lib/desktop.mjs";
-import { stopPageServices } from "../lib/pageservice.mjs";
+import { stopPageServices, createPageService, probeHudService } from "../lib/pageservice.mjs";
 import { AGENTS_TOOLS, createAgentsTools } from "../lib/tools.mjs";
 
 const ALL_10_TOOLS = [
@@ -64,6 +70,29 @@ async function startMockDeckDaemon({ token = "test-deck-token-123", handler } = 
       res.writeHead(401, { "Content-Type": "application/json" });
       res.end(JSON.stringify({ ok: false, code: "UNAUTHORIZED", error: "Invalid token" }));
       return;
+    }
+
+    if (req.method === "GET" && url.pathname === "/api/events") {
+      if (handler) {
+        const custom = await handler("__sse__", body, req, res);
+        if (custom === true) return;
+      }
+      res.writeHead(200, {
+        "Content-Type": "text/event-stream; charset=utf-8",
+        "Cache-Control": "no-cache",
+      });
+      res.write(`event: upstream\ndata: ${JSON.stringify({ ok: true, from: "mock-deckd" })}\n\n`);
+      const timer = setTimeout(() => {
+        if (!res.writableEnded) res.end();
+      }, 150);
+      timer.unref?.();
+      req.on("close", () => clearTimeout(timer));
+      return;
+    }
+
+    if (handler) {
+      const custom = await handler(`${req.method} ${url.pathname}`, body, req, res);
+      if (custom === true) return;
     }
 
     if (req.method === "POST" && url.pathname === "/api/bridge/handshake") {
@@ -341,4 +370,360 @@ test("Test 4: plugins/magpie-hud/index.mjs strictly exports ONLY MagpieHudPlugin
   const entry = await import("../index.mjs");
   assert.deepEqual(Object.keys(entry), ["MagpieHudPlugin"]);
   assert.equal(typeof entry.MagpieHudPlugin, "function");
+});
+
+function makeLocalFallbackEngine() {
+  return {
+    listSessions: async () => ({
+      total: 1,
+      running: 0,
+      byClient: { codex: 1 },
+      sessions: [{ id: "local-s1", client: "codex", state: "idle", title: "Local fallback" }],
+    }),
+    journal: () => ({ messages: [] }),
+    listQuotas: async () => ({
+      clients: [{ client: "codex", plan: "plus", windows: [] }],
+    }),
+    providerQuotas: () => ({ providers: [], totals: null, at: Date.now() }),
+    agents: () => [],
+    tokenUsage: () => ({ totals: { input: 0, output: 0 } }),
+    send: async (args) => ({ id: "local-msg-1", state: "queued", echo: args }),
+    getMessage: (id) => ({ id, state: "done" }),
+  };
+}
+
+test("Test 5: pageservice proxies API & SSE with server-side Bearer auth while enforcing Magpie host CSP/CORS/Origin", async () => {
+  const saved = saveEnv(["MAGPIE_DECK_HOME", "MAGPIE_HUD_DESKTOP", "MAGPIE_HUD_OFFLINE"]);
+  const mock = await startMockDeckDaemon({
+    handler: async (routeKey, body, _req, res) => {
+      if (routeKey === "GET /api/state") {
+        res.writeHead(200, {
+          "Content-Type": "application/json; charset=utf-8",
+          "Set-Cookie": "secret=should-not-leak",
+        });
+        res.end(JSON.stringify({ proxied: true, total: 2, running: 1, sessions: [{ id: "deck-s1" }] }));
+        return true;
+      }
+      if (routeKey === "GET /api/hud-snapshot") {
+        res.writeHead(200, { "Content-Type": "application/json; charset=utf-8" });
+        res.end(JSON.stringify({ proxied: true, state: { total: 2, running: 1, sessions: [] } }));
+        return true;
+      }
+      if (routeKey === "POST /api/send") {
+        res.writeHead(200, { "Content-Type": "application/json; charset=utf-8" });
+        res.end(JSON.stringify({ proxied: true, id: "deck-msg-99", state: "queued", received: body }));
+        return true;
+      }
+      return false;
+    },
+  });
+
+  const svc = createPageService({
+    port: 0,
+    engine: makeLocalFallbackEngine(),
+    deckBridge: await (async () => {
+      process.env.MAGPIE_DECK_HOME = mock.home;
+      return probeDeckBridge();
+    })(),
+  });
+
+  try {
+    process.env.MAGPIE_HUD_DESKTOP = "0";
+    process.env.MAGPIE_HUD_OFFLINE = "1";
+    const boundPort = await svc.start();
+    assert.notEqual(boundPort, mock.port);
+    const base = `http://127.0.0.1:${boundPort}`;
+
+    // 1. Serves /app.html with Magpie sandbox CSP and NO frame-ancestors
+    const htmlRes = await fetch(`${base}/app.html`, { headers: { Origin: "null" } });
+    assert.equal(htmlRes.status, 200);
+    const csp = htmlRes.headers.get("content-security-policy") || "";
+    assert.ok(csp.includes("sandbox allow-scripts"), `expected sandbox allow-scripts in CSP: ${csp}`);
+    assert.ok(!csp.includes("frame-ancestors"), `CSP must not include frame-ancestors: ${csp}`);
+    assert.equal(htmlRes.headers.get("access-control-allow-origin"), "*");
+    const htmlBody = await htmlRes.text();
+    assert.ok(!htmlBody.includes(mock.token));
+
+    // 2. Rejects foreign Origin and wrong Host with 403
+    const badOrigin = await fetch(`${base}/api/state`, { headers: { Origin: "https://evil.example" } });
+    assert.equal(badOrigin.status, 403);
+    const badHostStatus = await new Promise((resolve, reject) => {
+      const req = httpRequest(
+        { hostname: "127.0.0.1", port: boundPort, path: "/api/state", method: "GET", headers: { Host: "evil.example:3477" } },
+        (res) => {
+          res.resume();
+          resolve(res.statusCode);
+        },
+      );
+      req.on("error", reject);
+      req.end();
+    });
+    assert.equal(badHostStatus, 403);
+
+    // 3. Proxies GET /api/state & /api/hud-snapshot with server-side Bearer token and strips Set-Cookie
+    const stateRes = await fetch(`${base}/api/state`, { headers: { Origin: "null" } });
+    assert.equal(stateRes.status, 200);
+    assert.equal(stateRes.headers.get("x-magpie-deck-bridge"), "connected");
+    assert.equal(stateRes.headers.get("set-cookie"), null);
+    const stateJson = await stateRes.json();
+    assert.equal(stateJson.proxied, true);
+    assert.equal(stateJson.total, 2);
+
+    const snapRes = await fetch(`${base}/api/hud-snapshot`, { headers: { Origin: "null" } });
+    assert.equal(snapRes.status, 200);
+    assert.equal(snapRes.headers.get("x-magpie-deck-bridge"), "connected");
+
+    // 4. Proxies POST /api/send
+    const postRes = await fetch(`${base}/api/send`, {
+      method: "POST",
+      headers: { Origin: "null", "Content-Type": "application/json" },
+      body: JSON.stringify({ to: "deck-s1", text: "ping upstream" }),
+    });
+    assert.equal(postRes.status, 200);
+    assert.equal(postRes.headers.get("x-magpie-deck-bridge"), "connected");
+    const postJson = await postRes.json();
+    assert.equal(postJson.id, "deck-msg-99");
+    assert.equal(postJson.received.text, "ping upstream");
+
+    // Verify upstream received Bearer token on every proxied call and token never leaked to browser
+    const proxiedCalls = mock.calls.filter((c) => ["/api/state", "/api/hud-snapshot", "/api/send"].includes(c.pathname));
+    assert.equal(proxiedCalls.length, 3);
+    for (const c of proxiedCalls) {
+      assert.equal(c.authorization, `Bearer ${mock.token}`);
+    }
+    assert.ok(!JSON.stringify(postJson).includes(mock.token));
+
+    // 5. Proxies SSE /api/events
+    const sseRes = await fetch(`${base}/api/events`, { headers: { Origin: "null" } });
+    assert.equal(sseRes.status, 200);
+    assert.equal(sseRes.headers.get("x-magpie-deck-bridge"), "connected");
+    assert.ok((sseRes.headers.get("content-type") || "").includes("text/event-stream"));
+    const sseText = await sseRes.text();
+    assert.ok(sseText.includes("event: hello"));
+    assert.ok(sseText.includes("mock-deckd"));
+    assert.ok(!sseText.includes(mock.token));
+  } finally {
+    await svc.stop();
+    await mock.close();
+    restoreEnv(saved);
+  }
+});
+
+test("Test 6: pageservice gracefully falls back to local engine on 404 or mid-session daemon shutdown without returning requires:engine", async () => {
+  const saved = saveEnv(["MAGPIE_DECK_HOME", "MAGPIE_AGENTS_HOME", "MAGPIE_HUD_DESKTOP", "MAGPIE_HUD_OFFLINE"]);
+  const agentsHome = mkdtempSync(join(tmpdir(), "magpie-agents-proxy-fb-"));
+  const mock = await startMockDeckDaemon({
+    handler: async (routeKey, _body, _req, res) => {
+      if (routeKey === "GET /api/quotas") {
+        res.writeHead(404, { "Content-Type": "application/json" });
+        res.end(JSON.stringify({ ok: false, error: "not implemented upstream" }));
+        return true;
+      }
+      return false;
+    },
+  });
+
+  process.env.MAGPIE_DECK_HOME = mock.home;
+  process.env.MAGPIE_AGENTS_HOME = agentsHome;
+  process.env.MAGPIE_HUD_DESKTOP = "0";
+  process.env.MAGPIE_HUD_OFFLINE = "1";
+
+  const bridge = await probeDeckBridge();
+  const svc = createPageService({
+    port: 0,
+    engine: makeLocalFallbackEngine(),
+    deckBridge: bridge,
+  });
+
+  try {
+    const boundPort = await svc.start();
+    const base = `http://127.0.0.1:${boundPort}`;
+
+    // 1. Upstream 404 on /api/quotas falls back to local engine
+    const qRes = await fetch(`${base}/api/quotas`, { headers: { Origin: "null" } });
+    assert.equal(qRes.status, 200);
+    const qJson = await qRes.json();
+    assert.equal(qJson.requires, undefined);
+    assert.equal(qJson.clients[0].client, "codex");
+
+    // 2. Upstream shutdown mid-session: POST /api/send body already read -> fallback engine still receives exact body
+    await mock.close();
+    const sendRes = await fetch(`${base}/api/send`, {
+      method: "POST",
+      headers: { Origin: "null", "Content-Type": "application/json" },
+      body: JSON.stringify({ to: "local-s1", text: "survive daemon shutdown" }),
+    });
+    assert.equal(sendRes.status, 200);
+    const sendJson = await sendRes.json();
+    assert.equal(sendJson.requires, undefined);
+    assert.equal(sendJson.id, "local-msg-1");
+    assert.equal(sendJson.echo.text, "survive daemon shutdown");
+    assert.equal(sendJson.echo.human, true);
+  } finally {
+    await svc.stop();
+    rmSync(agentsHome, { recursive: true, force: true });
+    restoreEnv(saved);
+  }
+});
+
+test("Test 7: /api/lifecycle exposes deckBridge.connected while preserving probeHudService recognition", async () => {
+  const saved = saveEnv(["MAGPIE_DECK_HOME", "MAGPIE_AGENTS_HOME", "MAGPIE_HUD_DESKTOP", "MAGPIE_HUD_OFFLINE"]);
+  const agentsHome = mkdtempSync(join(tmpdir(), "magpie-agents-lifecycle-"));
+  const mock = await startMockDeckDaemon();
+
+  process.env.MAGPIE_DECK_HOME = mock.home;
+  process.env.MAGPIE_AGENTS_HOME = agentsHome;
+  process.env.MAGPIE_HUD_DESKTOP = "0";
+  process.env.MAGPIE_HUD_OFFLINE = "1";
+
+  const bridge = await probeDeckBridge();
+  const svc = createPageService({
+    port: 0,
+    engine: makeLocalFallbackEngine(),
+    deckBridge: bridge,
+  });
+
+  try {
+    const boundPort = await svc.start();
+    const res = await fetch(`http://127.0.0.1:${boundPort}/api/lifecycle`, { headers: { Origin: "null" } });
+    assert.equal(res.status, 200);
+    const lc = await res.json();
+    assert.ok(lc.install && typeof lc.install === "object");
+    assert.ok(lc.desktop && typeof lc.desktop === "object");
+    assert.equal(lc.deckBridge.connected, true);
+    assert.equal(lc.deckBridge.environmentId, "env_mock_deck_01");
+    assert.equal(lc.deckBridge.httpPort, mock.port);
+
+    const probed = await probeHudService(boundPort, { timeoutMs: 3000 });
+    assert.ok(probed, "probeHudService must still recognize pageservice when deckBridge is connected");
+    assert.equal(probed.port, boundPort);
+  } finally {
+    await svc.stop();
+    await mock.close();
+    rmSync(agentsHome, { recursive: true, force: true });
+    restoreEnv(saved);
+  }
+});
+
+test("Test 8: deckDaemonAssetSpec aligns with release-desktop matrix and resolveDeckDaemonBinary prefers workspace then cache", () => {
+  assert.deepEqual(deckDaemonAssetSpec("win32", "x64"), {
+    assetName: "magpie-deckd-windows-x64.exe",
+    binName: "magpie-deckd.exe",
+  });
+  assert.deepEqual(deckDaemonAssetSpec("darwin", "arm64"), {
+    assetName: "magpie-deckd-darwin-arm64",
+    binName: "magpie-deckd",
+  });
+  assert.deepEqual(deckDaemonAssetSpec("darwin", "x64"), {
+    assetName: "magpie-deckd-darwin-x64",
+    binName: "magpie-deckd",
+  });
+  assert.deepEqual(deckDaemonAssetSpec("linux", "x64"), {
+    assetName: "magpie-deckd-linux-x64",
+    binName: "magpie-deckd",
+  });
+  assert.equal(deckDaemonAssetSpec("linux", "s390x"), null);
+
+  const tmpRoot = mkdtempSync(join(tmpdir(), "magpie-deckd-res-"));
+  try {
+    const fakeHome = join(tmpRoot, "home");
+    const fakeWorkspace = join(tmpRoot, "ws");
+    const env = { MAGPIE_AGENTS_HOME: fakeHome };
+    assert.equal(
+      resolveDeckDaemonBinary("linux", "x64", env, { version: "2.0.0", workspaceDir: fakeWorkspace }),
+      null,
+    );
+
+    const cacheDir = deckDaemonCacheDir("2.0.0", env);
+    mkdirSync(cacheDir, { recursive: true });
+    const cachedBin = join(cacheDir, "magpie-deckd");
+    writeFileSync(cachedBin, "cached-bin");
+    const fromCache = resolveDeckDaemonBinary("linux", "x64", env, {
+      version: "2.0.0",
+      workspaceDir: fakeWorkspace,
+    });
+    assert.equal(fromCache?.source, "cache");
+    assert.equal(fromCache?.path, cachedBin);
+
+    const wsBin = join(fakeWorkspace, "target", "release", "magpie-deckd");
+    mkdirSync(join(fakeWorkspace, "target", "release"), { recursive: true });
+    writeFileSync(wsBin, "workspace-bin");
+    const fromWs = resolveDeckDaemonBinary("linux", "x64", env, {
+      version: "2.0.0",
+      workspaceDir: fakeWorkspace,
+    });
+    assert.equal(fromWs?.source, "workspace");
+    assert.equal(fromWs?.path, wsBin);
+  } finally {
+    rmSync(tmpRoot, { recursive: true, force: true });
+  }
+});
+
+test("Test 9: ensureDeckDaemonBinary downloads, verifies SHA-256, rejects tampered downloads, reuses cache, and honors offline mode", async () => {
+  const tmpRoot = mkdtempSync(join(tmpdir(), "magpie-deckd-dl-"));
+  try {
+    const offlineHome = join(tmpRoot, "offline-home");
+    const offlineRes = await ensureDeckDaemonBinary({
+      platform: "linux",
+      arch: "x64",
+      env: { MAGPIE_AGENTS_HOME: offlineHome, MAGPIE_HUD_OFFLINE: "1" },
+      version: "2.0.0",
+    });
+    assert.equal(offlineRes.ok, false);
+    assert.match(offlineRes.reason, /offline/i);
+
+    const validBytes = Buffer.from("magpie-deckd-valid-payload");
+    const validSha = createHash("sha256").update(validBytes).digest("hex");
+
+    const tamperHome = join(tmpRoot, "tamper-home");
+    const tamperRes = await ensureDeckDaemonBinary({
+      platform: "linux",
+      arch: "x64",
+      env: { MAGPIE_AGENTS_HOME: tamperHome },
+      version: "2.0.0",
+      expectedSha256: validSha,
+      fetchFn: async () => new Response(Buffer.from("tampered-payload"), { status: 200 }),
+    });
+    assert.equal(tamperRes.ok, false);
+    assert.match(tamperRes.reason, /sha256 mismatch/i);
+    assert.equal(
+      resolveDeckDaemonBinary("linux", "x64", { MAGPIE_AGENTS_HOME: tamperHome }, { version: "2.0.0" }),
+      null,
+    );
+
+    const cleanHome = join(tmpRoot, "clean-home");
+    let fetchCalls = 0;
+    const dlRes = await ensureDeckDaemonBinary({
+      platform: "linux",
+      arch: "x64",
+      env: { MAGPIE_AGENTS_HOME: cleanHome },
+      version: "2.0.0",
+      expectedSha256: validSha,
+      fetchFn: async (url) => {
+        fetchCalls += 1;
+        assert.ok(url.endsWith("/v2.0.0/magpie-deckd-linux-x64"), `Unexpected asset URL: ${url}`);
+        return new Response(validBytes, { status: 200 });
+      },
+    });
+    assert.equal(dlRes.ok, true);
+    assert.equal(dlRes.source, "downloaded");
+    assert.equal(fetchCalls, 1);
+    assert.equal(verifySha256(dlRes.path, validSha).ok, true);
+
+    const cachedRes = await ensureDeckDaemonBinary({
+      platform: "linux",
+      arch: "x64",
+      env: { MAGPIE_AGENTS_HOME: cleanHome },
+      version: "2.0.0",
+      expectedSha256: validSha,
+      fetchFn: async () => {
+        throw new Error("Should reuse cache without fetching");
+      },
+    });
+    assert.equal(cachedRes.ok, true);
+    assert.equal(cachedRes.source, "cache");
+    assert.equal(cachedRes.path, dlRes.path);
+  } finally {
+    rmSync(tmpRoot, { recursive: true, force: true });
+  }
 });

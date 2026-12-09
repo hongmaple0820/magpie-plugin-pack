@@ -47,7 +47,8 @@ export const MagpieHudPlugin = async (input, options) => {
     noteLaunch({ wanted: false, started: false, reason: "delegated to magpie-deckd" });
     const wantedPort = pageServicePort(options);
     if (wantedPort != null && wantedPort !== deckBridge.httpPort) {
-      const service = await startPageService(options, null);
+      const fallbackEngine = await bridgeEngine();
+      const service = await startPageService(options, fallbackEngine, { deckBridge });
       if (service?.error) console.error("magpie-hud page service:", service.error);
     }
     return { tool: createAgentsTools({ deckBridge }) };
