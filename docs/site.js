@@ -1,11 +1,13 @@
 (() => {
   const REPO_URL = 'https://github.com/hongmaple0820/magpie-plugin-pack'
+  const KB_URL = 'https://my.feishu.cn/wiki/CtlXw9ZXQiDWf6kg8oVcBocfnWb'
+  // 存储键保持历史值，避免老访客的主题/语言偏好丢失
   const STORAGE_LANG = 'magpie.pack.site.lang'
   const STORAGE_THEME = 'magpie.pack.site.theme'
 
   const ICONS = {
-    'magpie-nest': `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 128"><defs><linearGradient id="nestSky" x1="0" x2="0" y1="0" y2="1"><stop offset="0" stop-color="#243353"/><stop offset="1" stop-color="#0d1420"/></linearGradient><linearGradient id="nestBowl" x1="0" x2="0" y1="0" y2="1"><stop offset="0" stop-color="#9a6a33"/><stop offset="1" stop-color="#5c3a16"/></linearGradient><linearGradient id="nestTail" x1="1" x2="0" y1="1" y2="0"><stop offset="0" stop-color="#12404b"/><stop offset="1" stop-color="#46cbe2"/></linearGradient></defs><rect width="128" height="128" rx="28" fill="url(#nestSky)"/><path d="M68 76 C56 62 46 48 38 36 C33 29 30 24 26 19 C33 23 38 29 44 37 C52 49 60 60 72 70 Z" fill="url(#nestTail)"/><ellipse cx="74" cy="66" rx="17" ry="14" fill="#f2f5f7"/><path d="M56 59 Q68 51 83 57 Q76 67 63 68 Q55 65 56 59 Z" fill="#20242c"/><circle cx="88" cy="50" r="12" fill="#20242c"/><circle cx="92" cy="48" r="2.2" fill="#ffc44d"/><path d="M99 48 L110 51.5 L99 55 Z" fill="#ffc44d"/><path d="M20 90 Q64 82 108 90 Q104 112 64 116 Q24 112 20 90 Z" fill="url(#nestBowl)"/><ellipse cx="42" cy="88" rx="7.5" ry="6.5" fill="#f59f1b"/><ellipse cx="64" cy="92" rx="9" ry="7" fill="#38bdf8"/><ellipse cx="84" cy="88" rx="7" ry="6" fill="#e9558c"/></svg>`,
-    'magpie-hud': `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 128"><defs><linearGradient id="hudSky" x1="0" x2="0" y1="0" y2="1"><stop offset="0" stop-color="#243353"/><stop offset="1" stop-color="#0d1420"/></linearGradient><linearGradient id="hudCyan" x1="0" x2="1" y1="0" y2="1"><stop offset="0" stop-color="#7fd8ea"/><stop offset="0.55" stop-color="#38bdf8"/><stop offset="1" stop-color="#1f7288"/></linearGradient><linearGradient id="hudGold" x1="0" x2="1" y1="0" y2="1"><stop offset="0" stop-color="#ffd98a"/><stop offset="1" stop-color="#f59f1b"/></linearGradient></defs><rect width="128" height="128" rx="28" fill="url(#hudSky)"/><circle cx="64" cy="54" r="28" fill="none" stroke="#ffffff" stroke-opacity=".14" stroke-width="5.5"/><circle cx="64" cy="54" r="28" fill="none" stroke="url(#hudCyan)" stroke-width="5.5" stroke-linecap="round" stroke-dasharray="128 176" transform="rotate(-90 64 54)"/><path d="M24 94 Q64 78 104 94 L94 98 Q64 87 34 98 Z" fill="url(#hudCyan)"/><path d="M36 96 L92 96 L88 108 L40 108 Z" fill="#18253d" stroke="#38bdf8" stroke-opacity=".45" stroke-width="1.5"/><rect x="49" y="99" width="8" height="6" rx="1.5" fill="url(#hudGold)"/><rect x="60" y="99" width="8" height="6" rx="1.5" fill="url(#hudGold)" opacity=".85"/><rect x="71" y="99" width="8" height="6" rx="1.5" fill="#34d399"/><path d="M47 59 Q58 46 77 45 Q70 55 59 61 L51 66 Z" fill="#f2f5f7"/><circle cx="71" cy="48" r="1.8" fill="#ffd98a"/></svg>`,
+    'magpie-nest': `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 128"><rect width="128" height="128" fill="#1b1a15"/><path d="M68 76 C56 62 46 48 38 36 C33 29 30 24 26 19 C33 23 38 29 44 37 C52 49 60 60 72 70 Z" fill="#7ec8bd"/><ellipse cx="74" cy="66" rx="17" ry="14" fill="#f4f0e5"/><path d="M56 59 Q68 51 83 57 Q76 67 63 68 Q55 65 56 59 Z" fill="#1b1a15"/><circle cx="88" cy="50" r="12" fill="#1b1a15"/><circle cx="92" cy="48" r="2.2" fill="#d9a066"/><path d="M99 48 L110 51.5 L99 55 Z" fill="#d9a066"/><path d="M20 90 Q64 82 108 90 Q104 112 64 116 Q24 112 20 90 Z" fill="#9a4a12"/><ellipse cx="42" cy="88" rx="7.5" ry="6.5" fill="#e0c48a"/><ellipse cx="64" cy="92" rx="9" ry="7" fill="#7ec8bd"/><ellipse cx="84" cy="88" rx="7" ry="6" fill="#c8c1ab"/></svg>`,
+    'magpie-hud': `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 128"><rect width="128" height="128" fill="#1b1a15"/><circle cx="64" cy="53" r="27" fill="none" stroke="#f4f0e5" stroke-opacity=".18" stroke-width="5"/><circle cx="64" cy="53" r="27" fill="none" stroke="#7ec8bd" stroke-width="5" stroke-linecap="butt" stroke-dasharray="122 170" transform="rotate(-90 64 53)"/><path d="M24 93 Q64 78 104 93 L94 97 Q64 86 34 97 Z" fill="#7ec8bd"/><path d="M36 95 L92 95 L88 107 L40 107 Z" fill="#23231c" stroke="#7ec8bd" stroke-opacity=".5" stroke-width="1.5"/><rect x="49" y="98" width="8" height="6" fill="#e0c48a"/><rect x="60" y="98" width="8" height="6" fill="#e0c48a" opacity=".8"/><rect x="71" y="98" width="8" height="6" fill="#7ec8bd"/><path d="M47 58 Q58 45 77 44 Q70 54 59 60 L51 65 Z" fill="#f4f0e5"/><circle cx="71" cy="47" r="1.8" fill="#d9a066"/></svg>`,
   }
 
   const PLUGINS = [
@@ -17,20 +19,20 @@
       installCmd: 'magpie plugin add "<path-to-repo>/plugins/magpie-nest"',
       en: {
         title: 'Magpie Nest (鹊巢)',
-        subtitle: 'plugins/magpie-nest · 27 Web-Session & IDE AI Channels',
-        summary: 'One zero-dependency omnibus package exporting 27 isolated nest-* AI providers — each signed in independently with Coding-Agent Tool Bridge, RiskGuard v2 anti-ban guardrails, and one-click browser/OAuth login.',
+        subtitle: 'plugins/magpie-nest · 27 web-session & IDE channels',
+        summary: 'One zero-dependency omnibus package exporting 27 isolated nest-* AI providers — each signed in independently, with the Coding-Agent Tool Bridge, RiskGuard v2 anti-ban guardrails and one-click browser / OAuth login.',
         tags: ['27 Channels', 'nest-* Isolated', 'Tool Bridge', 'RiskGuard v2'],
         highlights: [
           '10 web-session channels with zero-dependency CDP one-click browser login (Chrome/Edge auto-discovery, proxy passthrough, multi-account pools)',
           '5 pure-API automated OAuth / WeChat QR / SMS flows (Gemini Code Assist, TRAE CN/Global, LobsterAI, Raccoon, Loomy)',
-          'Coding-Agent Tool Bridge (lib/bridge/toolBridge.mjs) adds tools / tool_calls & multi-turn memory to web channels',
+          'Coding-Agent Tool Bridge (lib/bridge/toolBridge.mjs) adds tools / tool_calls and multi-turn memory to web channels',
           'RiskGuard v2 strict serialization (maxConcurrency: 1), jitter, 429 + Retry-After failover, and HUD cooldown sync',
         ],
         quickSample: `magpie plugin login nest-inkstone\nmagpie provider test nest-inkstone\nmagpie quota`,
       },
       zh: {
         title: '鹊巢 · magpie-nest',
-        subtitle: 'plugins/magpie-nest · 27 家网页版 / IDE AI 渠道合订',
+        subtitle: 'plugins/magpie-nest · 27 家网页版 / IDE AI 渠道',
         summary: '零运行时依赖的 27 渠道合订包，统一使用 nest-* 独立命名空间；一次安装、各自登录互不影响，内置 Coding-Agent 工具调用桥、RiskGuard v2 防封护栏与一键浏览器 / OAuth 登录。',
         tags: ['27 家渠道', 'nest-* 零冲突', '工具调用桥', 'RiskGuard v2'],
         highlights: [
@@ -50,14 +52,14 @@
       installCmd: 'magpie plugin add "<path-to-repo>/plugins/magpie-hud"',
       en: {
         title: 'Magpie HUD (鹊楼)',
-        subtitle: 'plugins/magpie-hud · Desktop HUD Panel + 7 MCP Tools',
-        summary: 'One plugin, two halves sharing one honest data engine: an always-on-top Windows Desktop HUD & web dashboard (105+ host-aligned agents, 27 session scanners, quota rings, 3D thermal receipt) plus 7 MCP tools.',
+        subtitle: 'plugins/magpie-hud · desktop HUD + 7 MCP tools',
+        summary: 'One plugin, two halves sharing one honest data engine: an always-on-top native Desktop HUD and web dashboard (105+ host-aligned agents, 27 session scanners, quota rings, 3D thermal receipt) plus 7 MCP tools.',
         tags: ['105+ Agents', '27 Scanners', '7 MCP Tools', 'Rust + WebView2'],
         highlights: [
           'Full parity with host magpie: 105+ agent definitions, dynamic WSL sync, and 27 local session scanners with strict mtime honesty invariants',
           'Provider quota ring cards, burn rate, smart failover recommendations, 24h/7d/30d/90d cost tracking (unpriced kept explicit), and RiskGuard status',
           '7 MCP tools: list_sessions, send_message, start_session, get_message, list_quotas, get_usage_summary, update_hud_settings',
-          'Windows native shell (Rust + WebView2 default + Go Win32 GDI fallback) plus DSH companion channel for in-panel approval replies',
+          'Windows native shell (Rust + WebView2 default, Go Win32 GDI fallback) plus a DSH companion channel for in-panel approval replies',
         ],
         quickSample: `# Verify honesty invariants & npm pack tarball\nnpm --workspace=plugins/magpie-hud run check\n\n# Start standalone HUD tests\nnpm --workspace=plugins/magpie-hud test`,
       },
@@ -93,7 +95,7 @@
     { id: 'nest-raccoon', mode: 'oauth', badge: 'CN', en: { name: 'SenseTime Raccoon Work', detail: 'Dynamic catalog + points balance + auto-refresh', login: 'WeChat QR polling / browser / token' }, zh: { name: '商汤 Raccoon Work', detail: '动态模型目录 + 积分余额额度 + 自动续期', login: '微信扫码纯 API 轮询 / 浏览器 / 令牌' } },
     { id: 'nest-agnes', mode: 'direct', badge: 'Global', en: { name: 'Agnes AI', detail: 'Text models via API key (image/video not implemented)', login: 'Paste API key' }, zh: { name: 'Agnes AI', detail: '文本模型通道（图像/视频未实现）', login: '粘贴 API Key' } },
     { id: 'nest-deepseek-web', mode: 'browser', badge: 'CN', en: { name: 'DeepSeek Web', detail: 'Bundled sha3 PoW wasm + deferred cleanup + Tool Bridge', login: 'One-click browser login / token JSON' }, zh: { name: 'DeepSeek 网页版', detail: '随包 sha3 PoW wasm + 延迟会话清理 + 工具调用桥', login: '浏览器一键登录 / 令牌 JSON' } },
-    { id: 'nest-chatgpt-web', mode: 'browser', badge: 'Exp', en: { name: 'ChatGPT Web (Experimental)', detail: 'Sentinel handshake + local PoW/turnstile + /f/conversation + Tool Bridge', login: 'One-click browser login / access token' }, zh: { name: 'ChatGPT 网页版（实验性）', detail: 'sentinel 握手 + 本地 PoW/turnstile + /f/conversation + 工具桥', login: '浏览器一键登录 / access token' } },
+    { id: 'nest-chatgpt-web', mode: 'browser', badge: 'Exp', en: { name: 'ChatGPT Web (experimental)', detail: 'Sentinel handshake + local PoW/turnstile + /f/conversation + Tool Bridge', login: 'One-click browser login / access token' }, zh: { name: 'ChatGPT 网页版（实验性）', detail: 'sentinel 握手 + 本地 PoW/turnstile + /f/conversation + 工具桥', login: '浏览器一键登录 / access token' } },
     { id: 'nest-qoder', mode: 'oauth', badge: 'Global', en: { name: 'Alibaba Qoder Global', detail: 'qoder.com · 17 models, COSY encrypted envelope', login: 'Device-code OAuth / PAT' }, zh: { name: '阿里 Qoder 国际版', detail: 'qoder.com · 17 个模型，COSY 加密信封', login: '设备码 OAuth / 粘贴 PAT' } },
     { id: 'nest-qoder-cn', mode: 'oauth', badge: 'CN', en: { name: 'Alibaba Qoder China', detail: 'qoder.cn · 11 models (qmodel_* family)', login: 'Device-code OAuth / PAT' }, zh: { name: '阿里 Qoder 中国版', detail: 'qoder.cn · 11 个模型（qmodel_* 族）', login: '设备码 OAuth / 粘贴 PAT' } },
     { id: 'nest-trae-global', mode: 'oauth', badge: 'Global', en: { name: 'ByteDance TRAE Global', detail: 'trae.ai · ~67 models, SOLO protocol + auto-refresh', login: 'Loopback OAuth / IDE token' }, zh: { name: '字节 TRAE 国际版', detail: 'trae.ai · 实测 67 个模型，SOLO 协议 + 自动续期', login: '一键本地回调 OAuth / IDE 令牌' } },
@@ -110,31 +112,47 @@
   const UI = {
     en: {
       navOverview: 'Overview',
-      navPlugins: 'Plugins',
-      navChannels: '27 Channels',
+      navPlugins: 'Packages',
+      navChannels: 'Channels',
       navInstall: 'Install',
       navContrib: 'Contributing',
-      navSponsor: 'License & Sponsor',
+      navCommunity: 'Community',
+
+      secTagOverview: 'OVERVIEW',
+      secTagPackages: 'PACKAGES',
+      secTagChannels: 'CATALOG',
+      secTagInstall: 'COMMANDS',
+      secTagPrinciples: 'PRINCIPLES',
+      secTagCommunity: 'COMMUNITY',
+
       langLabel: '中文',
       themeDark: 'Dark',
       themeLight: 'Light',
-      eyebrow: 'Open Source · 27 Web/IDE Channels · Desktop HUD + 7 MCP Tools',
-      heroTitlePre: 'Two Independent Plugins for',
-      heroTitleGrad: 'Magpie & Local AI Agents',
-      heroLead: 'Install magpie-nest for 27 isolated web-session & IDE AI channels with Coding-Agent Tool Bridge and RiskGuard v2, and magpie-hud for an always-on-top native Desktop HUD, 105+ host-aligned agents, 27 session scanners, and 7 MCP tools.',
-      ctaExplore: 'Explore Plugins',
-      ctaChannels: 'Browse 27 Channels',
-      ctaInstall: 'Install Commands',
-      metricChannels: 'Web & IDE Channels',
-      metricAgents: 'Host-Aligned Agents',
-      metricScanners: 'Session Scanners',
-      metricMcp: 'MCP Agent Tools',
-      pluginsTitle: 'Two Independent Plugins',
-      pluginsDesc: 'Each package under plugins/ is a standard OpenCode v1 plugin you can install, enable, or update on its own. Click Read Docs for full capabilities, login flows, and test commands.',
-      showcaseCaption: 'Magpie HUD (鹊楼) preview: frameless floating top HUD pill, desktop pet Xiaoque, overview dashboard with 24h usage curves, and interactive 3D thermal compute receipt.',
+
+      heroTitlePre: 'Two independent plugins for',
+      heroTitleGrad: 'Magpie & local AI agents',
+      heroLead: 'Install magpie-nest for 27 isolated web-session & IDE AI channels with the Coding-Agent Tool Bridge and RiskGuard v2, and magpie-hud for an always-on-top native Desktop HUD, 105+ host-aligned agents, 27 session scanners and 7 MCP tools.',
+      ctaExplore: 'Explore packages',
+      ctaChannels: 'Browse 27 channels',
+      ctaInstall: 'Build install command',
+
+      specLabelChannels: 'Web / IDE channels',
+      specLabelAgents: 'Host-aligned agents',
+      specLabelScanners: 'Local session scanners',
+      specLabelMcp: 'MCP tools for agents',
+      specLabelDeps: 'Runtime dependencies',
+      specValueDeps: '0 · fzstd',
+
+      stampLine1: 'ARTIFACTS FREE',
+      stampLine2: 'SOURCE PAID',
+      termVerified: 'VERIFIED',
+
+      pluginsTitle: 'Two independent packages',
+      pluginsDesc: 'Each package under plugins/ is a standard OpenCode v1 plugin you can install, enable or update on its own. Open Read Docs for full capabilities, login flows and verification commands.',
+      showcaseCaption: 'Magpie HUD (鹊楼) preview: frameless floating HUD pill, desktop pet Xiaoque, overview dashboard with 24h usage curves and the interactive 3D thermal compute receipt.',
       shotBar: 'Floating HUD (bar / notch): brand orb, agent chips, 24h usage, tightest quota ring, collapse arrow.',
       shotDock: 'Side dock: snaps to the left / right screen edge automatically and returns to the bar when dragged back.',
-      shotSessions: 'Dashboard · sessions: all seven views render, live/pending/done colouring, TOKEN totals.',
+      shotSessions: 'Dashboard · sessions: all seven views render, live / pending / done colouring, TOKEN totals.',
       shotQuotas: 'Quotas: high-risk alert with switchable backup channels, live 429 log, native subscription windows.',
       shotUsage: 'Usage & performance: dual-ledger banner, token totals, cache hit rate, gateway P95 latency.',
       shotIntel: 'Intel radar: reset cross-check across users / vendors, distinguishing pending notices from confirmed resets.',
@@ -142,118 +160,164 @@
       shotReceipt: '3D thermal receipt: dual-ledger reconciliation, engine breakdown, cache savings, rate-limit marker.',
       shotChannels: 'Magpie → Providers: 27 nest-* channels listed independently with no community-plugin clash.',
       shotCoexist: 'HUD over the host window: stays on top, draggable, pet moves independently.',
-      readDocs: 'Read Docs',
+      readDocs: 'Read docs',
       sourceLink: 'Source',
-      channelsTitle: '27-Channel Directory (magpie-nest)',
-      channelsDesc: 'Every channel uses an isolated nest-* namespace with independent credentials. Vendors with China & Global editions ship both. Click any Provider ID to copy it.',
+
+      channelsTitle: '27-channel catalog (magpie-nest)',
+      channelsDesc: 'Every channel uses an isolated nest-* namespace with independent credentials. Vendors with China & Global editions ship both. Click a provider ID to copy it.',
       filterAll: 'All (27)',
-      filterBrowser: 'Browser Login (9)',
+      filterBrowser: 'Browser login (9)',
       filterOauth: 'OAuth / QR / SMS (15)',
-      filterDirect: 'Client Import / Direct (3)',
+      filterDirect: 'Client import (3)',
       searchPh: 'Search provider ID, vendor, or model…',
-      noMatch: 'No matching channels found. Try another keyword or switch category.',
-      installTitle: 'Interactive Install & CLI Command Builder',
-      installDesc: 'Select the plugins you want to install, choose your platform or workflow, and copy ready-to-run commands.',
-      selectAll: 'Select Both',
+      noMatch: 'No matching channel. Try another keyword or switch category.',
+      colId: 'PROVIDER ID',
+      colChannel: 'CHANNEL',
+      colDetail: 'MODELS / PROTOCOL',
+      colLogin: 'SIGN-IN',
+      colBadge: 'REGION',
+      copyHint: 'Click to copy',
+
+      installTitle: 'Interactive install & CLI builder',
+      installDesc: 'Select the packages you want, choose a platform or workflow, and copy ready-to-run commands.',
+      selectAll: 'Select both',
       tabWindows: 'Windows (PowerShell)',
       tabUnix: 'macOS / Linux (Bash)',
-      tabVerify: 'Login & Verify',
+      tabVerify: 'Login & verify',
       copyBtn: 'Copy',
       copiedBtn: 'Copied ✓',
-      archTitle: 'Engineering Principles & Guardrails',
-      archDesc: 'Built for reliability, zero-conflict isolation, honest telemetry, and cross-platform testability.',
+
+      archTitle: 'Engineering principles & guardrails',
+      archDesc: 'Built for zero-conflict isolation, anti-ban guardrails, honest telemetry and cross-platform verification.',
       pillars: [
-        { num: '01 · ZERO-CONFLICT', title: 'Isolated nest-* Namespace & Decoupled Packs', desc: 'All 27 channels share zero state and never collide with community plugins. magpie-nest and magpie-hud install, test, and publish independently.' },
-        { num: '02 · RISKGUARD V2', title: 'Tool Bridge & Anti-Ban Protection', desc: 'Per-account serialization (maxConcurrency: 1), jitter, 402/risk detection, and 429 + Retry-After failover keep web channels safe while Tool Bridge powers coding agents.' },
-        { num: '03 · HONESTY-FIRST HUD', title: 'Truthful Telemetry & Dual Native Shells', desc: '27 local session scanners follow strict mtime honesty invariants, unpriced spend stays explicit, and Windows ships Rust + WebView2 with Go Win32 GDI fallback.' },
+        { num: '01 · ZERO-CONFLICT', title: 'Isolated nest-* namespace, decoupled packs', desc: 'All 27 channels share zero state and never collide with community plugins. magpie-nest and magpie-hud install, test and publish independently.' },
+        { num: '02 · RISKGUARD V2', title: 'Tool bridge and anti-ban protection', desc: 'Per-account serialization (maxConcurrency: 1), jitter, 402 / risk detection and 429 + Retry-After failover keep web channels safe while the Tool Bridge powers coding agents.' },
+        { num: '03 · HONESTY-FIRST HUD', title: 'Truthful telemetry, dual native shells', desc: '27 local session scanners follow strict mtime honesty invariants, unpriced spend stays explicit, and Windows ships Rust + WebView2 with a Go Win32 GDI fallback.' },
       ],
-      contribTitle: 'Open-Source Contributing',
-      contribDesc: 'Bug fixes, upstream protocol drift patches, new AI channel adapters, translations, and Desktop HUD enhancements are all warmly welcome!',
+      contribTitle: 'Open-source contributing',
+      contribDesc: 'Bug fixes, upstream protocol drift patches, new channel adapters, translations and Desktop HUD improvements are all welcome.',
       steps: [
-        { n: '01', title: 'Fork & Clone', desc: 'Fork the repo on GitHub, run npm install (only fzstd for HUD), and create a feature branch.' },
-        { n: '02', title: 'Edit or Add Channel', desc: 'Keep entry index.mjs pure (plugin functions only) and isolate new channels under lib/<id>/.' },
-        { n: '03', title: 'Run Verification Gate', desc: 'Run npm test, hud honesty/packaging checks, and smoke:nest before opening a PR.' },
-        { n: '04', title: 'Submit a PR', desc: 'Use Conventional Commits and never include cookies, tokens, secrets, or local paths.' },
+        { n: '01', title: 'Fork and clone', desc: 'Fork the repo on GitHub, run npm install (only fzstd for the HUD), and create a feature branch.' },
+        { n: '02', title: 'Edit or add a channel', desc: 'Keep the entry index.mjs pure (plugin functions only) and isolate new channels under lib/<id>/.' },
+        { n: '03', title: 'Run the verification gate', desc: 'Run npm test, the HUD honesty / packaging checks and smoke:nest before opening a PR.' },
+        { n: '04', title: 'Submit a PR', desc: 'Use Conventional Commits and never include cookies, tokens, secrets or local paths.' },
       ],
       contribGuideBtn: 'Read CONTRIBUTING.md',
-      contribIssueBtn: 'Open an Issue',
+      contribIssueBtn: 'Open an issue',
       contribPrBtn: 'Submit a PR',
-      contribLicenseBtn: 'Community License v1.0',
-      sponsorSectionTitle: 'Knowledge Planet, Sponsorship & License',
-      sponsorSectionDesc: 'Join our Knowledge Planet developer community, support open-source maintenance voluntarily, or review Community License v1.0 & commercial licensing contacts.',
+      contribLicenseBtn: 'Community License v2.0',
+
+      communityTitle: 'Community',
+      communityDesc: 'License, author, public knowledge base, more products, sponsorship and the community around them — one section, one name.',
+      licLineFreeTitle: 'Free — use the artifacts',
+      licLineFreeDesc: 'npm packages, Release bundles, dist/ and this site: any use, commercial included, no application and no fee.',
+      licLinePaidTitle: 'Paid — commercial use of the source',
+      licLinePaidDesc: 'Forking, modifying, redistributing or white-labelling the source for a commercial purpose needs a paid written license.',
+      licLineBothTitle: 'Both — attribution required',
+      licLineBothDesc: 'Keep the LICENSE and credit the author and upstream repository; never resell a clone as your own product.',
+
+      licenseCardTitle: 'Magpie Plugin Pack Community License v2.0',
+      licenseCardDesc: 'Built on the PolyForm Perimeter License 1.0.1 plus the artifact / source split and attribution terms. Artifacts are free for any use; commercial use of the source code requires a paid written license; copies obtained under v1.0 stay under v1.0.',
+      licTagArtifact: 'Artifacts free',
+      licTagSource: 'Source: paid for commercial',
+      licTagCredit: 'Attribution required',
+      licTagCompete: 'No competing resale',
+
+      authorTitle: 'Author',
+      authorDesc: 'Builds the Magpie plugin suite, the Agent OS knowledge base and the tools around them. Commercial licensing, partnership and bug reports all reach the same person.',
+      contactWebsiteLabel: 'Author website (more products)',
+      contactEmailLabel: 'Email (commercial license)',
+      contactWechatLabel: 'WeChat',
+      contactQqIdLabel: 'QQ',
+      contactQqLabel: 'QQ group (tech only)',
+      contactXLabel: 'X (Twitter)',
+      contactBilibiliLabel: 'Bilibili',
+      contactGithubLabel: 'GitHub upstream',
+
+      kbTitle: 'Knowledge base (public)',
+      kbDesc: 'Agent OS knowledge and engineering governance: blueprints, field practice, memory and context strategy, evaluation methods, open-source picks and model rankings. The channel protocol notes of this project land here too.',
+      kbCta: 'Open the public knowledge base ↗',
+
+      moreTitle: 'More products',
+      moreDesc: 'Other open-source products and tools by the same author.',
+      moreMemloom: 'Layered cognition and procedural memory OS',
+      moreDsh: 'Native plugin suite for DeepSeek Harness',
+      moreStrike: 'Browser tactics game with zero external assets',
+      moreAll: 'Everything else on the author website ↗',
+
+      planetTitle: 'Knowledge Planet · 枫琳agent社群',
       planetPill: '¥99 / year',
-      planetTitle: 'Knowledge Planet',
       planetDesc: 'Grow together with serious AI coding developers in 枫琳agent社群 (hosted by 夏韵鸿枫 / 鸿枫).',
-      planetCommunityName: '枫琳agent社群',
-      planetPerk1: 'Exclusive skill packs & config templates',
+      planetPerk1: 'Exclusive skill packs and config templates',
       planetPerk2: 'Deep real-world case study breakdowns',
       planetPerk3: '1v1 Q&A with community experts',
       planetPerk4: 'Early access to new features',
       planetCta: 'Join Knowledge Planet ↗',
-      planetBoundary: 'Personal/developer learning community only — does not grant a commercial license. Commercial use requires a separate written agreement.',
+      planetBoundary: 'A paid learning community, not a commercial licensing channel. Paying for the community grants no commercial source rights; commercial use needs a separate written license.',
+
+      sponsorCardTitle: 'Voluntary sponsorship',
       sponsorCardPill: 'Voluntary',
-      licenseCardTitle: 'Magpie Plugin Pack Community License v1.0',
-      licenseCardDesc: 'Built on PolyForm Noncommercial License 1.0.0 plus attribution and commercial licensing terms. Free to use, study, fork, and modify for noncommercial purposes; credit the author & upstream repository; contact the author for commercial licensing.',
-      licTagFree: 'Noncommercial Free',
-      licTagDerive: 'Derivatives Allowed',
-      licTagCredit: 'Attribution Required',
-      licTagComm: 'Commercial: Paid License',
-      contactAuthorLabel: 'Author',
-      contactEmailLabel: 'Email (Commercial License)',
-      contactWechatLabel: 'WeChat (Author)',
-      contactQqIdLabel: 'QQ (Author)',
-      contactWebsiteLabel: 'Author Website',
-      contactQqLabel: 'QQ Group (Tech Discussion)',
-      contactPlanetLabel: 'Knowledge Planet',
-      contactXLabel: 'X (Twitter)',
-      contactBilibiliLabel: 'Bilibili',
-      contactGithubLabel: 'GitHub Upstream',
-      readLicenseBtn: 'Read Full License ↗',
-      commercialInquiryBtn: 'Commercial Licensing Inquiry',
-      sponsorCardTitle: 'Voluntary Sponsorship',
-      sponsorCardDesc: 'If Magpie Nest (27 AI channels) or Magpie HUD saved you time, voluntary sponsorship helps fund ongoing protocol updates and community maintenance. Completely optional — never affects your noncommercial license rights.',
+      sponsorCardDesc: 'If Magpie Nest (27 channels) or Magpie HUD saved you time, a voluntary sponsorship funds protocol maintenance and community iteration. Entirely optional — using the artifacts is free anyway.',
       qrWechat: 'WeChat Pay',
       qrAlipay: 'Alipay',
-      qrZoomHint: 'Scan with WeChat · Click to zoom',
-      qrZoomHintAli: 'Scan with Alipay · Click to zoom',
-      qrZoomHintZsxq: 'Scan to join · Click to zoom',
-      qrZoomHintOa: 'Scan to follow · Click to zoom',
-      oaPill: 'WeChat Official Account',
+      qrZoomHint: 'Scan with WeChat · click to zoom',
+      qrZoomHintAli: 'Scan with Alipay · click to zoom',
+      qrZoomHintZsxq: 'Scan to join · click to zoom',
+      qrZoomHintOa: 'Scan to follow · click to zoom',
       oaTitle: 'WeChat Official Account · 鸿枫技术栈',
-      oaDesc: 'Scan to follow release updates, Agent engineering notes, and open-source tutorials.',
-      footerPlanet: 'Knowledge Planet',
-      footerText: 'Community License v1.0 (Noncommercial Free) · By 鸿枫 / hongmaple',
+      oaDesc: 'Scan to follow release notes, Agent engineering write-ups and open-source tutorials.',
+      readLicenseBtn: 'Read full license ↗',
+      commercialInquiryBtn: 'Commercial licensing inquiry',
+
+      footerText: 'Community License v2.0 · artifacts free · by 鸿枫 / hongmaple',
+      footerKb: 'Knowledge Base',
       closeLabel: 'Close',
-      drawerOverview: 'Core Capabilities',
-      drawerInstall: 'Install Command',
-      drawerQuick: 'Quick Usage',
-      drawerVerify: 'Verification Command',
+      drawerOverview: 'Core capabilities',
+      drawerInstall: 'Install command',
+      drawerQuick: 'Quick usage',
+      drawerVerify: 'Verification command',
     },
     zh: {
       navOverview: '概览',
       navPlugins: '双插件',
-      navChannels: '27 渠道',
-      navInstall: '安装配置',
+      navChannels: '渠道目录',
+      navInstall: '安装',
       navContrib: '参与开源',
-      navSponsor: '许可与打赏',
+      navCommunity: '社区',
+
+      secTagOverview: '概览',
+      secTagPackages: '插件包',
+      secTagChannels: '渠道目录',
+      secTagInstall: '命令',
+      secTagPrinciples: '工程原则',
+      secTagCommunity: '社区',
+
       langLabel: 'EN',
       themeDark: '暗色',
       themeLight: '亮色',
-      eyebrow: '开源免费 · 27 家网页/IDE AI 渠道 · 桌面 HUD + 7 个 MCP 工具',
-      heroTitlePre: '鹊巢插件包',
-      heroTitleGrad: '27 渠道聚合与本机 Agent 桌面 HUD',
-      heroLead: '包含两个互相独立的标准 OpenCode v1 插件：magpie-nest 一次安装接入 27 家网页版 / IDE AI 渠道（内置工具调用桥与 RiskGuard v2）；magpie-hud 提供常驻桌面 HUD、105+ Agent 对齐、27 类本地会话扫描与 7 个 MCP 工具。',
+
+      heroTitlePre: '两个互相独立的插件：',
+      heroTitleGrad: '27 家渠道与本机 Agent 桌面 HUD',
+      heroLead: 'magpie-nest 一次安装接入 27 家网页版 / IDE AI 渠道，内置 Coding-Agent 工具调用桥与 RiskGuard v2 防封护栏；magpie-hud 提供常驻桌面 HUD、105+ Agent 对齐、27 类本地会话扫描与 7 个 MCP 工具。',
       ctaExplore: '了解两个插件',
       ctaChannels: '浏览 27 家渠道',
       ctaInstall: '生成安装命令',
-      metricChannels: '网页 / IDE 渠道',
-      metricAgents: '宿主对齐 Agent',
-      metricScanners: '本地会话扫描器',
-      metricMcp: 'MCP 工具数',
-      pluginsTitle: '两个互相独立的插件',
+
+      specLabelChannels: '网页 / IDE 渠道',
+      specLabelAgents: '宿主对齐 Agent',
+      specLabelScanners: '本地会话扫描器',
+      specLabelMcp: 'MCP 工具数',
+      specLabelDeps: '运行时依赖',
+      specValueDeps: '0 · fzstd',
+
+      stampLine1: '制品免费',
+      stampLine2: '源码商用付费',
+      termVerified: '已验证',
+
+      pluginsTitle: '两个互相独立的插件包',
       pluginsDesc: 'plugins/ 下两个插件互不依赖，可按需只装一个或全部安装。点击「查看文档」可在当前页面直接查阅完整能力、命令与验证方式。',
       showcaseCaption: '鹊楼（magpie-hud）效果预览：顶部无边框悬浮 HUD 胶囊、桌面小宠「小鹊」、总览面板（含 24h 用量趋势）与 3D 柔性热敏算力小票。',
-      shotBar: '顶部常驻 HUD（bar / notch）：品牌球、Agent 胶囊、24h 用量、最紧额度环卡与收起按钮，切横/竖自适应不抖动。',
+      shotBar: '顶部常驻 HUD（bar / notch）：品牌球、Agent 胶囊、24h 用量、最紧额度环卡与收起按钮，切横 / 竖自适应不抖动。',
       shotDock: '侧边竖条 dock：拖贴屏幕左右边缘自动切换，拖回中央恢复横条。',
       shotSessions: '指挥台 · 会话：七个视图全部渲染，在跑 / 待处理 / 刚完成分色，TOKEN 计量有值。',
       shotQuotas: '额度：高危预警并给出可切换备用渠道，实时 429 限流记录，Agent 原生订阅窗口。',
@@ -265,14 +329,22 @@
       shotCoexist: 'HUD 悬浮于宿主窗口之上：置顶可拖，桌宠可独立拖动。',
       readDocs: '查看文档',
       sourceLink: '源码',
+
       channelsTitle: '27 家 AI 渠道目录（magpie-nest）',
       channelsDesc: '所有渠道统一采用 nest-* 独立命名空间与独立凭据槽位；国内外分帐号厂商均收录双版本。点击任意 Provider ID 可一键复制。',
       filterAll: '全部 (27)',
-      filterBrowser: '浏览器一键登录 (9)',
+      filterBrowser: '浏览器登录 (9)',
       filterOauth: 'OAuth / 扫码 / 短信 (15)',
-      filterDirect: '客户端导入 / 直连 (3)',
+      filterDirect: '客户端导入 (3)',
       searchPh: '搜索渠道 ID、厂商或模型名…',
       noMatch: '没有匹配的渠道，请更换关键词或切换分类。',
+      colId: '渠道 ID',
+      colChannel: '渠道',
+      colDetail: '模型 / 协议',
+      colLogin: '登录方式',
+      colBadge: '区域',
+      copyHint: '点击复制',
+
       installTitle: '交互式安装与 CLI 命令生成器',
       installDesc: '勾选需要安装的插件，切换操作系统或登录验证流程，即可一键复制可执行命令。',
       selectAll: '全选两个插件',
@@ -281,15 +353,16 @@
       tabVerify: '登录与自测',
       copyBtn: '一键复制',
       copiedBtn: '已复制 ✓',
+
       archTitle: '工程原则与安全护栏',
       archDesc: '围绕零冲突隔离、防风控保护、诚实数据口径与跨平台自动化校验构建。',
       pillars: [
         { num: '01 · ZERO-CONFLICT', title: 'nest-* 零冲突隔离与双包解耦', desc: '27 个渠道之间零共享状态，绝不覆盖社区单插件；magpie-nest 与 magpie-hud 各自独立安装、测试与发布。' },
-        { num: '02 · RISKGUARD V2', title: '工具调用桥与防封护栏', desc: '单账号严格串行、拟人抖动、402/业务风控识别与 429 + Retry-After 自动切号，配合 Tool Bridge 让网页渠道流畅驱动 Coding Agent。' },
-        { num: '03 · HONESTY-FIRST HUD', title: '诚实遥测与双原生桌面壳', desc: '27 类会话扫描严格遵守 mtime 诚实口径，未定价费用显式归为 unpriced；Windows 提供 Rust+WebView2 默认壳与 Go GDI 兜底壳。' },
+        { num: '02 · RISKGUARD V2', title: '工具调用桥与防封护栏', desc: '单账号严格串行、拟人抖动、402 / 业务风控识别与 429 + Retry-After 自动切号，配合 Tool Bridge 让网页渠道流畅驱动 Coding Agent。' },
+        { num: '03 · HONESTY-FIRST HUD', title: '诚实遥测与双原生桌面壳', desc: '27 类会话扫描严格遵守 mtime 诚实口径，未定价费用显式归为 unpriced；Windows 提供 Rust + WebView2 默认壳与 Go GDI 兜底壳。' },
       ],
       contribTitle: '欢迎参与开源共建',
-      contribDesc: '无论是修复 Bug、跟进上游协议变更、新增 AI 渠道适配、完善双语文档，还是增强桌面 HUD 体验，都欢迎提 Issue 与 PR！',
+      contribDesc: '无论是修复 Bug、跟进上游协议变更、新增 AI 渠道适配、完善双语文档，还是增强桌面 HUD 体验，都欢迎提 Issue 与 PR。',
       steps: [
         { n: '01', title: 'Fork 并克隆', desc: '在 GitHub Fork 仓库并克隆到本地，执行 npm install（仅 HUD 依赖 fzstd）后新建分支。' },
         { n: '02', title: '开发或新增渠道', desc: '保持入口 index.mjs 纯净（只导出插件函数），新渠道协议代码独立放在 lib/<id>/。' },
@@ -299,51 +372,72 @@
       contribGuideBtn: '阅读贡献指南',
       contribIssueBtn: '提交 Issue',
       contribPrBtn: '发起 PR',
-      contribLicenseBtn: '社区许可协议 v1.0',
-      sponsorSectionTitle: '知识星球、自愿赞赏与许可协议',
-      sponsorSectionDesc: '加入知识星球进阶社群、自愿赞赏支持开源维护，或查看社区许可协议 v1.0 与商业授权联系方式。',
+      contribLicenseBtn: '社区许可协议 v2.0',
+
+      communityTitle: '社区',
+      communityDesc: '协议、作者、公开知识库、更多产品、赞赏与社群 —— 这一整块统一叫「社区」，只用一个名字。',
+      licLineFreeTitle: '免费 —— 使用制品',
+      licLineFreeDesc: 'npm 包、Release 离线整包、dist/ 与本官网：任何用途都免费，包含商业使用，无需申请、无需付费。',
+      licLinePaidTitle: '付费 —— 使用源码做商业活动',
+      licLinePaidDesc: '为商业目的 fork、改造、再分发源码或做白标托管，需要事先取得付费书面授权。',
+      licLineBothTitle: '两种情形都适用',
+      licLineBothDesc: '必须保留 LICENSE、署名作者与上游仓库；不得把克隆版当作自有产品转卖。',
+
+      licenseCardTitle: '《Magpie Plugin Pack 社区许可协议 v2.0》',
+      licenseCardDesc: '基于 PolyForm Perimeter License 1.0.1，叠加【制品】与【源码】双轨授权与署名条款：制品任何用途免费；源码商用需付费书面授权；按 v1.0 取得的旧副本仍依 v1.0。',
+      licTagArtifact: '制品免费',
+      licTagSource: '源码商用付费',
+      licTagCredit: '强制署名',
+      licTagCompete: '不得售卖竞品',
+
+      authorTitle: '作者',
+      authorDesc: '长期维护鹊巢 / 鹊楼插件套件、Agent OS 公开知识库与周边工具；商业授权、合作与问题反馈都找同一个人。',
+      contactWebsiteLabel: '作者官网（更多产品）',
+      contactEmailLabel: '邮箱（商业授权）',
+      contactWechatLabel: '微信',
+      contactQqIdLabel: 'QQ',
+      contactQqLabel: 'QQ 群（仅技术交流）',
+      contactXLabel: 'X (Twitter)',
+      contactBilibiliLabel: 'B 站（Bilibili）',
+      contactGithubLabel: 'GitHub 上游仓库',
+
+      kbTitle: '知识库（公开）',
+      kbDesc: 'Agent OS 知识与工程化治理：蓝图、落地实践、记忆与上下文策略、评测方法、开源推荐与模型排行；本项目的渠道协议笔记也会沉淀在这里。',
+      kbCta: '打开公开知识库 ↗',
+
+      moreTitle: '更多产品',
+      moreDesc: '同一作者的其它开源产品与工具。',
+      moreMemloom: '分层认知与程序性记忆 OS',
+      moreDsh: 'DeepSeek Harness 原生插件套件',
+      moreStrike: '零外部素材的浏览器战术游戏',
+      moreAll: '作者官网上的全部产品 ↗',
+
+      planetTitle: '知识星球 · 枫琳agent社群',
       planetPill: '¥99 / 年',
-      planetTitle: '知识星球 · 进阶社群',
       planetDesc: '加入「枫琳agent社群」（星主：夏韵鸿枫 / 鸿枫），和认真的 AI 编码开发者一起成长。',
-      planetCommunityName: '枫琳agent社群',
       planetPerk1: '专属技能包和配置模板',
       planetPerk2: '深度实战案例拆解',
       planetPerk3: '社区专家 1v1 答疑',
       planetPerk4: '新功能优先体验权',
       planetCta: '加入知识星球 ↗',
-      planetBoundary: '边界说明：知识星球为个人/开发者进阶学习社群，不等同于商业授权；商业用途须走邮箱或官网单独签约。',
+      planetBoundary: '知识星球是付费学习社群，不是商业授权通道。缴纳年费不产生任何源码商用权利；商业用途需另行签署书面授权。',
+
+      sponsorCardTitle: '自愿赞赏',
       sponsorCardPill: '完全自愿',
-      licenseCardTitle: '鹊巢插件包社区许可协议 v1.0',
-      licenseCardDesc: '基于 PolyForm Noncommercial License 1.0.0 叠加署名与商用授权条款：非商用免费学习、使用、修改与二次开发；必须保留作者与上游仓库声明；任何商业用途请先联系作者获取书面付费授权。',
-      licTagFree: '非商用免费',
-      licTagDerive: '允许二次开发',
-      licTagCredit: '强制署名与上游',
-      licTagComm: '商用需付费授权',
-      contactAuthorLabel: '作者',
-      contactEmailLabel: '邮箱（商业授权）',
-      contactWechatLabel: '微信号（作者）',
-      contactQqIdLabel: 'QQ 号（作者）',
-      contactWebsiteLabel: '作者官网',
-      contactQqLabel: 'QQ 群（技术交流）',
-      contactPlanetLabel: '知识星球',
-      contactXLabel: 'X (Twitter)',
-      contactBilibiliLabel: 'B 站（Bilibili）',
-      contactGithubLabel: 'GitHub 上游仓库',
-      readLicenseBtn: '查看完整协议 ↗',
-      commercialInquiryBtn: '咨询商业授权',
-      sponsorCardTitle: '自愿赞赏支持',
-      sponsorCardDesc: '如果鹊巢（27 家 AI 渠道）或鹊楼桌面 HUD 为你节省了时间，欢迎自愿赞赏支持持续跟进渠道协议变更与社区维护。赞赏完全自愿，不影响许可证授予的任何非商业使用权。',
+      sponsorCardDesc: '如果鹊巢（27 家渠道）或鹊楼桌面 HUD 为你节省了时间，欢迎自愿赞赏支持渠道协议维护与社区迭代。完全自愿 —— 制品使用本就免费。',
       qrWechat: '微信赞赏',
       qrAlipay: '支付宝赞赏',
       qrZoomHint: '微信扫码 · 点击放大',
       qrZoomHintAli: '支付宝扫码 · 点击放大',
       qrZoomHintZsxq: '微信扫码加入 · 点击放大',
       qrZoomHintOa: '微信扫码关注 · 点击放大',
-      oaPill: '微信公众号',
       oaTitle: '微信公众号 · 鸿枫技术栈',
       oaDesc: '微信扫码关注，获取版本更新动态、AI Agent 工程实战与开源教程分享。',
-      footerPlanet: '知识星球',
-      footerText: '社区许可协议 v1.0（非商用免费） · 作者：鸿枫 / hongmaple',
+      readLicenseBtn: '查看完整协议 ↗',
+      commercialInquiryBtn: '咨询商业授权',
+
+      footerText: '社区许可协议 v2.0 · 制品免费 · 作者：鸿枫 / hongmaple',
+      footerKb: '知识库',
       closeLabel: '关闭',
       drawerOverview: '核心能力',
       drawerInstall: '安装命令',
@@ -368,7 +462,8 @@
 
   const state = {
     lang: safeStorageGet(STORAGE_LANG, 'en') === 'zh' ? 'zh' : 'en',
-    theme: safeStorageGet(STORAGE_THEME, 'dark') === 'light' ? 'light' : 'dark',
+    // 纸质底是这套设计语言的主体，因此默认浅色；暗色作为夜间校样本保留
+    theme: safeStorageGet(STORAGE_THEME, 'light') === 'light' ? 'light' : 'dark',
     channelFilter: 'all',
     channelSearch: '',
     selectedPkgs: new Set(['magpie-nest', 'magpie-hud']),
@@ -444,7 +539,7 @@
               <h3 class="plugin-name">${esc(loc.title)}</h3>
               <div class="plugin-pkg">${esc(loc.subtitle)}</div>
             </div>
-            <span class="version-pill">v${esc(p.version)}</span>
+            <span class="version-pill mono">v${esc(p.version)}</span>
           </div>
           <p class="plugin-desc">${esc(loc.summary)}</p>
           <ul class="plugin-bullets">${loc.highlights.map((h) => `<li>${esc(h)}</li>`).join('')}</ul>
@@ -477,23 +572,22 @@
     })
 
     if (!filtered.length) {
-      grid.innerHTML = `<p style="grid-column:1/-1;color:var(--text-muted);padding:20px 0;">${esc(t.noMatch)}</p>`
+      grid.innerHTML = `<p class="cat-empty">${esc(t.noMatch)}</p>`
       return
     }
 
+    // 目录按「表格行」渲染：ID 可点击复制，其余列固定字段，便于跨渠道横向比对
     grid.innerHTML = filtered.map((c) => {
       const loc = c[state.lang]
       const badgeClass = c.badge === 'Free' ? 'emerald' : c.badge === 'Exp' ? 'amber' : ''
       return `
-        <article class="channel-card">
-          <div class="channel-top">
-            <button type="button" class="channel-id-btn" data-copy-id="${esc(c.id)}" title="Click to copy provider ID">${esc(c.id)}</button>
-            <span class="meta-tag ${badgeClass}">${esc(c.badge)}</span>
-          </div>
-          <h3 class="channel-name">${esc(loc.name)}</h3>
-          <p class="channel-detail">${esc(loc.detail)}</p>
-          <div class="channel-login">${esc(loc.login)}</div>
-        </article>`
+        <div class="cat-row">
+          <button type="button" class="cat-id" data-copy-id="${esc(c.id)}" title="${esc(t.copyHint)}">${esc(c.id)}</button>
+          <span class="cat-name">${esc(loc.name)}</span>
+          <span class="cat-detail">${esc(loc.detail)}</span>
+          <span class="cat-login">${esc(loc.login)}</span>
+          <span class="meta-tag ${badgeClass}">${esc(c.badge)}</span>
+        </div>`
     }).join('')
 
     grid.querySelectorAll('[data-copy-id]').forEach((btn) => {
@@ -593,19 +687,23 @@
     const pillarsEl = document.getElementById('pillarsGrid')
     if (pillarsEl) {
       pillarsEl.innerHTML = t.pillars.map((item) => `
-        <div class="pillar-card">
-          <div class="pillar-num">${esc(item.num)}</div>
-          <h3>${esc(item.title)}</h3>
-          <p>${esc(item.desc)}</p>
+        <div class="spec-item">
+          <div class="spec-item-num">${esc(item.num)}</div>
+          <div>
+            <h3>${esc(item.title)}</h3>
+            <p>${esc(item.desc)}</p>
+          </div>
         </div>`).join('')
     }
     const stepsEl = document.getElementById('contribGrid')
     if (stepsEl) {
       stepsEl.innerHTML = t.steps.map((s) => `
-        <div class="step-card">
-          <div class="step-badge">${esc(s.n)}</div>
-          <h4>${esc(s.title)}</h4>
-          <p>${esc(s.desc)}</p>
+        <div class="proc-item">
+          <div class="proc-num">${esc(s.n)}</div>
+          <div>
+            <h4>${esc(s.title)}</h4>
+            <p>${esc(s.desc)}</p>
+          </div>
         </div>`).join('')
     }
   }
@@ -628,7 +726,7 @@
 
     if (bodyEl) {
       bodyEl.innerHTML = `
-        <p style="margin-top:0;color:var(--text-muted);font-size:14.5px;">${esc(loc.summary)}</p>
+        <p style="margin-top:0;color:var(--ink-2);font-size:12.8px;">${esc(loc.summary)}</p>
         <div class="tag-row">
           <span class="meta-tag accent">v${esc(p.version)}</span>
           <span class="meta-tag">${esc(p.depsLabel[state.lang])}</span>
@@ -639,14 +737,14 @@
           <ul class="drawer-list">${loc.highlights.map((h) => `<li>${esc(h)}</li>`).join('')}</ul>
         </div>
         <div class="drawer-section">
-          <div class="tabs-bar">
+          <div class="tabs-bar" style="padding:0 0 8px;border-bottom:0;">
             <h4 style="margin:0;">${esc(t.drawerInstall)}</h4>
             <button type="button" class="btn btn-secondary btn-sm" id="drawerCopyInstall">${esc(t.copyBtn)}</button>
           </div>
           <pre class="code-block">${esc(p.installCmd)}</pre>
         </div>
         <div class="drawer-section">
-          <div class="tabs-bar">
+          <div class="tabs-bar" style="padding:0 0 8px;border-bottom:0;">
             <h4 style="margin:0;">${esc(t.drawerQuick)}</h4>
             <button type="button" class="btn btn-secondary btn-sm" id="drawerCopyQuick">${esc(t.copyBtn)}</button>
           </div>
@@ -754,6 +852,7 @@
         if (e.target === modal) closeDrawer()
       })
     }
+
     const lb = document.getElementById('qrLightbox')
     const lbImg = document.getElementById('qrLightboxImg')
     const lbCap = document.getElementById('qrLightboxCaption')
@@ -807,7 +906,7 @@
       img.addEventListener('click', () => openGalleryLightbox(idx))
     })
 
-    document.querySelectorAll('#sponsorship img[data-zoom-src]').forEach((img) => {
+    document.querySelectorAll('#community img[data-zoom-src]').forEach((img) => {
       img.addEventListener('click', () => {
         openQrLightbox(img.getAttribute('src') || img.getAttribute('data-zoom-src'), img.getAttribute('data-zoom-title'))
       })

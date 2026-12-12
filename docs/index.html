@@ -1,136 +1,163 @@
 <!doctype html>
-<html lang="en" data-theme="dark">
+<html lang="en" data-theme="light">
 <head>
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1" />
-  <title>Magpie Plugin Pack · 27 AI Channels &amp; Desktop HUD for Magpie</title>
-  <meta name="description" content="Two independent open-source Magpie / OpenCode v1 plugins: magpie-nest (27 web-session &amp; IDE AI channels with Tool Bridge and RiskGuard v2) and magpie-hud (native Desktop HUD, 105+ host-aligned agents, 27 session scanners &amp; 7 MCP tools)." />
+  <title>Magpie Plugin Pack · 27 AI Channels &amp; Desktop HUD — Engineering Manual</title>
+  <meta name="description" content="Two independent OpenCode v1 plugins: magpie-nest (27 web-session &amp; IDE AI channels with Tool Bridge and RiskGuard v2) and magpie-hud (native Desktop HUD, 105+ agents, 27 session scanners, 7 MCP tools). Artifacts free for any use; commercial use of the source code requires a paid license." />
   <link rel="stylesheet" href="./site.css" />
 </head>
 <body>
-  <div class="page-backdrop" aria-hidden="true"></div>
-
   <header class="site-header">
+    <div class="doc-meta">
+      <div class="container doc-meta-inner">
+        <span class="doc-code">MAGPIE-PLUGIN-PACK</span>
+        <span class="doc-sep" aria-hidden="true">/</span>
+        <span>REV 0.3.4</span>
+        <span class="doc-sep" aria-hidden="true">/</span>
+        <span>LICENSE v2.0</span>
+        <span class="doc-sep" aria-hidden="true">/</span>
+        <span>27 CHANNELS</span>
+        <span class="doc-spacer" aria-hidden="true"></span>
+        <span class="doc-code">SPEC SHEET — PUBLIC EDITION</span>
+      </div>
+    </div>
+
     <div class="container header-inner">
       <a class="brand" href="#top">
         <span class="brand-mark" aria-hidden="true">
-          <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 128" width="28" height="28">
-            <defs>
-              <linearGradient id="bmSky" x1="0" x2="0" y1="0" y2="1"><stop offset="0" stop-color="#243353"/><stop offset="1" stop-color="#0d1420"/></linearGradient>
-              <linearGradient id="bmTail" x1="1" x2="0" y1="1" y2="0"><stop offset="0" stop-color="#12404b"/><stop offset="1" stop-color="#46cbe2"/></linearGradient>
-              <linearGradient id="bmNest" x1="0" x2="0" y1="0" y2="1"><stop offset="0" stop-color="#9a6a33"/><stop offset="1" stop-color="#5c3a16"/></linearGradient>
-            </defs>
-            <rect width="128" height="128" rx="28" fill="url(#bmSky)"/>
-            <path d="M68 76 C56 62 46 48 38 36 C33 29 30 24 26 19 C33 23 38 29 44 37 C52 49 60 60 72 70 Z" fill="url(#bmTail)"/>
-            <ellipse cx="74" cy="66" rx="17" ry="14" fill="#f2f5f7"/>
-            <path d="M56 59 Q68 51 83 57 Q76 67 63 68 Q55 65 56 59 Z" fill="#20242c"/>
-            <circle cx="88" cy="50" r="12" fill="#20242c"/>
-            <circle cx="92" cy="48" r="2.2" fill="#ffc44d"/>
-            <path d="M99 48 L110 51.5 L99 55 Z" fill="#ffc44d"/>
-            <path d="M20 90 Q64 82 108 90 Q104 112 64 116 Q24 112 20 90 Z" fill="url(#bmNest)"/>
+          <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 128" width="30" height="30">
+            <rect width="128" height="128" rx="10" fill="#1b1a15"/>
+            <path d="M68 76 C56 62 46 48 38 36 C33 29 30 24 26 19 C33 23 38 29 44 37 C52 49 60 60 72 70 Z" fill="#7ec8bd"/>
+            <ellipse cx="74" cy="66" rx="17" ry="14" fill="#f4f0e5"/>
+            <path d="M56 59 Q68 51 83 57 Q76 67 63 68 Q55 65 56 59 Z" fill="#1b1a15"/>
+            <circle cx="88" cy="50" r="12" fill="#1b1a15"/>
+            <circle cx="92" cy="48" r="2.2" fill="#d9a066"/>
+            <path d="M99 48 L110 51.5 L99 55 Z" fill="#d9a066"/>
+            <path d="M20 90 Q64 82 108 90 Q104 112 64 116 Q24 112 20 90 Z" fill="#9a4a12"/>
           </svg>
         </span>
-        <span>Magpie Plugin Pack</span>
-        <span class="version-pill">v0.3.1</span>
+        <span class="brand-word">Magpie Plugin Pack</span>
+        <span class="version-pill">v0.3.4</span>
       </a>
 
       <nav class="nav-links" aria-label="Primary Navigation">
-        <a href="#top" data-i18n="navOverview">Overview</a>
-        <a href="#plugins" data-i18n="navPlugins">Plugins</a>
-        <a href="#channels" data-i18n="navChannels">27 Channels</a>
-        <a href="#install" data-i18n="navInstall">Install</a>
-        <a href="#contributing" data-i18n="navContrib">Contributing</a>
-        <a href="#sponsorship" data-i18n="navSponsor">License &amp; Sponsor</a>
+        <a href="#top"><span class="nav-num">01</span><span data-i18n="navOverview">Overview</span></a>
+        <a href="#plugins"><span class="nav-num">02</span><span data-i18n="navPlugins">Packages</span></a>
+        <a href="#channels"><span class="nav-num">03</span><span data-i18n="navChannels">Channels</span></a>
+        <a href="#install"><span class="nav-num">04</span><span data-i18n="navInstall">Install</span></a>
+        <a href="#contributing"><span class="nav-num">05</span><span data-i18n="navContrib">Contributing</span></a>
+        <a href="#community"><span class="nav-num">06</span><span data-i18n="navCommunity">Community</span></a>
       </nav>
 
       <div class="header-actions">
         <button id="langToggle" class="icon-btn" type="button" aria-label="Switch Language">中文</button>
-        <button id="themeToggle" class="icon-btn" type="button" aria-label="Toggle Theme">☀ Light</button>
-        <a class="icon-btn" href="https://github.com/hongmaple0820/magpie-plugin-pack" target="_blank" rel="noreferrer noopener">GitHub ↗</a>
+        <button id="themeToggle" class="icon-btn" type="button" aria-label="Toggle Theme">☾ Dark</button>
+        <a class="icon-btn icon-btn-ghost" href="https://github.com/hongmaple0820/magpie-plugin-pack" target="_blank" rel="noreferrer noopener">GitHub ↗</a>
       </div>
     </div>
   </header>
 
-  <main id="top">
-    <section class="hero">
-      <div class="container hero-grid">
-        <div>
-          <div class="eyebrow">
-            <span class="eyebrow-dot" aria-hidden="true"></span>
-            <span data-i18n="eyebrow">Open Source · 27 Web/IDE Channels · Desktop HUD + 7 MCP Tools</span>
-          </div>
-          <h1>
-            <span data-i18n="heroTitlePre">Two Independent Plugins for</span><br />
-            <span class="grad" data-i18n="heroTitleGrad">Magpie &amp; Local AI Agents</span>
-          </h1>
-          <p class="hero-lead" data-i18n="heroLead">
-            Install magpie-nest for 27 isolated web-session &amp; IDE AI channels with Coding-Agent Tool Bridge and RiskGuard v2, and magpie-hud for an always-on-top native Desktop HUD, 105+ host-aligned agents, 27 session scanners, and 7 MCP tools.
-          </p>
-          <div class="hero-cta">
-            <a class="btn btn-primary" href="#plugins" data-i18n="ctaExplore">Explore Plugins</a>
-            <a class="btn btn-secondary" href="#channels" data-i18n="ctaChannels">Browse 27 Channels</a>
-            <a class="btn btn-secondary" href="#install" data-i18n="ctaInstall">Install Commands</a>
-          </div>
-
-          <div class="metrics-row">
-            <div class="metric-chip">
-              <div class="metric-value">27</div>
-              <div class="metric-label" data-i18n="metricChannels">Web &amp; IDE Channels</div>
-            </div>
-            <div class="metric-chip">
-              <div class="metric-value">105+</div>
-              <div class="metric-label" data-i18n="metricAgents">Host-Aligned Agents</div>
-            </div>
-            <div class="metric-chip">
-              <div class="metric-value">27</div>
-              <div class="metric-label" data-i18n="metricScanners">Session Scanners</div>
-            </div>
-            <div class="metric-chip">
-              <div class="metric-value">7</div>
-              <div class="metric-label" data-i18n="metricMcp">MCP Agent Tools</div>
-            </div>
-          </div>
+  <main>
+    <!-- ══════════════════════════ 01 / OVERVIEW ══════════════════════════ -->
+    <section class="hero" id="top">
+      <div class="container">
+        <div class="hero-kicker">
+          <span class="mono hero-kicker-num">01</span>
+          <span class="hero-kicker-rule" aria-hidden="true"></span>
+          <span class="mono" data-i18n="secTagOverview">OVERVIEW</span>
         </div>
 
-        <div class="hero-terminal" aria-label="Quick start preview">
-          <div class="terminal-bar">
-            <div class="terminal-dots"><span></span><span></span><span></span></div>
-            <span class="terminal-title">magpie-plugin-pack · quickstart</span>
+        <div class="hero-grid">
+          <div class="hero-main">
+            <h1 class="hero-title">
+              <span class="hash" aria-hidden="true">§</span><span data-i18n="heroTitlePre">Two independent plugins for</span><br />
+              <span class="hero-title-2" data-i18n="heroTitleGrad">Magpie &amp; local AI agents</span>
+            </h1>
+
+            <p class="hero-lead" data-i18n="heroLead">
+              Install magpie-nest for 27 isolated web-session &amp; IDE AI channels with the Coding-Agent Tool Bridge and RiskGuard v2, and magpie-hud for an always-on-top native Desktop HUD, 105+ host-aligned agents, 27 session scanners and 7 MCP tools.
+            </p>
+
+            <div class="hero-cta">
+              <a class="btn btn-primary" href="#plugins"><span data-i18n="ctaExplore">Explore packages</span><span class="btn-arrow" aria-hidden="true">→</span></a>
+              <a class="btn btn-secondary" href="#channels" data-i18n="ctaChannels">Browse 27 channels</a>
+              <a class="btn btn-quiet" href="#install" data-i18n="ctaInstall">Build install command</a>
+            </div>
+
+            <dl class="spec-sheet">
+              <div class="spec-row">
+                <dt data-i18n="specLabelChannels">Web / IDE channels</dt>
+                <dd class="mono">27</dd>
+              </div>
+              <div class="spec-row">
+                <dt data-i18n="specLabelAgents">Host-aligned agents</dt>
+                <dd class="mono">105+</dd>
+              </div>
+              <div class="spec-row">
+                <dt data-i18n="specLabelScanners">Local session scanners</dt>
+                <dd class="mono">27</dd>
+              </div>
+              <div class="spec-row">
+                <dt data-i18n="specLabelMcp">MCP tools for agents</dt>
+                <dd class="mono">7</dd>
+              </div>
+              <div class="spec-row spec-row-last">
+                <dt data-i18n="specLabelDeps">Runtime dependencies</dt>
+                <dd class="mono" data-i18n="specValueDeps">0 · fzstd</dd>
+              </div>
+            </dl>
           </div>
-          <div class="terminal-body">
-            <div><span class="t-comment"># 1. Clone &amp; register both plugins in Magpie</span></div>
-            <div><span class="t-cmd">$</span> git clone https://github.com/hongmaple0820/magpie-plugin-pack.git</div>
-            <div><span class="t-cmd">$</span> magpie plugin add <span class="t-pkg">./plugins/magpie-nest</span></div>
-            <div><span class="t-cmd">$</span> magpie plugin add <span class="t-pkg">./plugins/magpie-hud</span></div>
-            <br />
-            <div><span class="t-comment"># 2. Sign in to any channel &amp; verify workspace</span></div>
-            <div><span class="t-cmd">$</span> magpie plugin login <span class="t-pkg">nest-inkstone</span></div>
-            <div><span class="t-cmd">$</span> npm test</div>
-            <div><span class="t-ok">  ✓ magpie-nest</span> (27 nest-* channels · 0 runtime deps)</div>
-            <div><span class="t-ok">  ✓ magpie-hud</span> (105+ agents · 27 scanners · 7 MCP tools)</div>
-            <div><span class="t-ok">PASS: Ubuntu + Windows CI verified</span></div>
+
+          <div class="hero-side">
+            <div class="stamp" aria-hidden="true">
+              <span class="stamp-line" data-i18n="stampLine1">ARTIFACTS FREE</span>
+              <span class="stamp-line stamp-line-paid" data-i18n="stampLine2">SOURCE PAID</span>
+              <span class="stamp-foot">COMMUNITY LICENSE v2.0</span>
+            </div>
+
+            <div class="terminal">
+              <div class="terminal-bar">
+                <span class="terminal-title mono">quickstart.sh</span>
+                <span class="verified mono"><span class="verified-tick" aria-hidden="true">✓</span> <span data-i18n="termVerified">VERIFIED</span></span>
+              </div>
+              <pre class="terminal-body"><span class="t-comment"># 1 — clone and register both plugins</span>
+<span class="t-cmd">$</span> git clone https://github.com/hongmaple0820/magpie-plugin-pack.git
+<span class="t-cmd">$</span> magpie plugin add ./plugins/magpie-nest
+<span class="t-cmd">$</span> magpie plugin add ./plugins/magpie-hud
+
+<span class="t-comment"># 2 — sign in, then prove the tree</span>
+<span class="t-cmd">$</span> magpie plugin login nest-inkstone
+<span class="t-cmd">$</span> npm test
+ <span class="t-ok">✓ magpie-nest</span>  27 nest-* channels · 0 runtime deps
+ <span class="t-ok">✓ magpie-hud</span>   105+ agents · 27 scanners · 7 MCP tools
+ <span class="t-ok">PASS</span> ubuntu + windows matrix green</pre>
+            </div>
           </div>
         </div>
       </div>
     </section>
 
+    <!-- ══════════════════════════ 02 / PACKAGES ══════════════════════════ -->
     <section class="section" id="plugins">
       <div class="container">
-        <div class="section-head">
-          <div>
-            <h2 class="section-title" data-i18n="pluginsTitle">Two Independent Plugins</h2>
-            <p class="section-desc" data-i18n="pluginsDesc">
-              Each package under plugins/ is a standard OpenCode v1 plugin you can install, enable, or update on its own. Click Read Docs for full capabilities, login flows, and test commands.
+        <div class="sec-head">
+          <div class="sec-num mono">02</div>
+          <div class="sec-copy">
+            <h2 class="sec-title"><span class="hash" aria-hidden="true">§</span> <span data-i18n="pluginsTitle">Two independent packages</span></h2>
+            <p class="sec-desc" data-i18n="pluginsDesc">
+              Each package under plugins/ is a standard OpenCode v1 plugin you can install, enable or update on its own. Open Read Docs for full capabilities, login flows and verification commands.
             </p>
           </div>
+          <div class="sec-tag mono" data-i18n="secTagPackages">PACKAGES</div>
         </div>
 
         <div id="pluginGrid" class="plugin-grid-two"></div>
 
-        <figure class="showcase-card">
+        <figure class="showcase-card showcase-lead">
           <img src="./magpie-hud-showcase.jpg" alt="Magpie HUD desktop floating pill, Xiaoque desktop pet, overview dashboard with 24h usage chart and 3D thermal compute receipt" loading="lazy" />
           <figcaption data-i18n="showcaseCaption">
-            Magpie HUD (鹊楼) preview: frameless floating top HUD pill, desktop pet Xiaoque, overview dashboard with 24h usage curves, and interactive 3D thermal compute receipt.
+            Magpie HUD (鹊楼) preview: frameless floating HUD pill, desktop pet Xiaoque, overview dashboard with 24h usage curves and the interactive 3D thermal compute receipt.
           </figcaption>
         </figure>
 
@@ -145,7 +172,7 @@
           </figure>
           <figure class="showcase-card">
             <img src="./assets/hud-panel-sessions.png" alt="Magpie HUD dashboard sessions view with seven-item navigation and 298 sessions" loading="lazy" />
-            <figcaption data-i18n="shotSessions">Dashboard · sessions: all seven views render, live/待处理/done colouring, TOKEN totals.</figcaption>
+            <figcaption data-i18n="shotSessions">Dashboard · sessions: all seven views render, live / pending / done colouring, TOKEN totals.</figcaption>
           </figure>
           <figure class="showcase-card">
             <img src="./assets/view-quotas.jpg" alt="Quota view with high-risk warning, 429 rate-limit log and agent-native subscription quotas" loading="lazy" />
@@ -179,53 +206,68 @@
       </div>
     </section>
 
+    <!-- ══════════════════════════ 03 / CHANNELS ══════════════════════════ -->
     <section class="section" id="channels">
       <div class="container">
-        <div class="section-head">
-          <div>
-            <h2 class="section-title" data-i18n="channelsTitle">27-Channel Directory (magpie-nest)</h2>
-            <p class="section-desc" data-i18n="channelsDesc">
-              Every channel uses an isolated nest-* namespace with independent credentials. Vendors with China &amp; Global editions ship both. Click any Provider ID to copy it.
+        <div class="sec-head">
+          <div class="sec-num mono">03</div>
+          <div class="sec-copy">
+            <h2 class="sec-title"><span class="hash" aria-hidden="true">§</span> <span data-i18n="channelsTitle">27-channel catalog (magpie-nest)</span></h2>
+            <p class="sec-desc" data-i18n="channelsDesc">
+              Every channel uses an isolated nest-* namespace with independent credentials. Vendors with China &amp; Global editions ship both. Click a provider ID to copy it.
             </p>
           </div>
+          <div class="sec-tag mono" data-i18n="secTagChannels">CATALOG</div>
         </div>
 
         <div class="catalog-controls">
           <div class="filter-pills" role="tablist" aria-label="Channel Login Categories">
             <button type="button" class="pill is-active" data-channel-filter="all" data-i18n="filterAll">All (27)</button>
-            <button type="button" class="pill" data-channel-filter="browser" data-i18n="filterBrowser">Browser Login (9)</button>
+            <button type="button" class="pill" data-channel-filter="browser" data-i18n="filterBrowser">Browser login (9)</button>
             <button type="button" class="pill" data-channel-filter="oauth" data-i18n="filterOauth">OAuth / QR / SMS (15)</button>
-            <button type="button" class="pill" data-channel-filter="direct" data-i18n="filterDirect">Client Import / Direct (3)</button>
+            <button type="button" class="pill" data-channel-filter="direct" data-i18n="filterDirect">Client import (3)</button>
           </div>
           <input id="channelSearch" class="search-input" type="search" placeholder="Search provider ID, vendor, or model…" aria-label="Search channels" />
         </div>
 
-        <div id="channelGrid" class="channel-grid"></div>
+        <div class="cat-table">
+          <div class="cat-head mono" aria-hidden="true">
+            <span data-i18n="colId">PROVIDER ID</span>
+            <span data-i18n="colChannel">CHANNEL</span>
+            <span data-i18n="colDetail">MODELS / PROTOCOL</span>
+            <span data-i18n="colLogin">SIGN-IN</span>
+            <span data-i18n="colBadge">REGION</span>
+          </div>
+          <div id="channelGrid" class="cat-body"></div>
+        </div>
       </div>
     </section>
 
+    <!-- ══════════════════════════ 04 / INSTALL ══════════════════════════ -->
     <section class="section" id="install">
       <div class="container">
-        <div class="section-head">
-          <div>
-            <h2 class="section-title" data-i18n="installTitle">Interactive Install &amp; CLI Command Builder</h2>
-            <p class="section-desc" data-i18n="installDesc">
-              Select the plugins you want to install, choose your platform or workflow, and copy ready-to-run commands.
+        <div class="sec-head">
+          <div class="sec-num mono">04</div>
+          <div class="sec-copy">
+            <h2 class="sec-title"><span class="hash" aria-hidden="true">§</span> <span data-i18n="installTitle">Interactive install &amp; CLI builder</span></h2>
+            <p class="sec-desc" data-i18n="installDesc">
+              Select the packages you want, choose a platform or workflow, and copy ready-to-run commands.
             </p>
           </div>
-          <div style="display:flex;gap:8px;">
-            <button id="selectAllPkgs" type="button" class="btn btn-secondary btn-sm" data-i18n="selectAll">Select Both</button>
-          </div>
+          <div class="sec-tag mono" data-i18n="secTagInstall">COMMANDS</div>
         </div>
 
         <div class="install-box">
-          <div id="pkgSelector" class="selector-row" role="group" aria-label="Select plugins"></div>
+          <div class="install-head">
+            <div id="pkgSelector" class="selector-row" role="group" aria-label="Select packages"></div>
+            <button id="selectAllPkgs" type="button" class="btn btn-secondary btn-sm" data-i18n="selectAll">Select both</button>
+          </div>
 
           <div class="tabs-bar">
             <div class="tab-group" role="tablist">
               <button type="button" class="tab-btn is-active" data-install-tab="windows" role="tab" aria-selected="true" data-i18n="tabWindows">Windows (PowerShell)</button>
               <button type="button" class="tab-btn" data-install-tab="unix" role="tab" aria-selected="false" data-i18n="tabUnix">macOS / Linux (Bash)</button>
-              <button type="button" class="tab-btn" data-install-tab="cli-verify" role="tab" aria-selected="false" data-i18n="tabVerify">Login &amp; Verify</button>
+              <button type="button" class="tab-btn" data-install-tab="cli-verify" role="tab" aria-selected="false" data-i18n="tabVerify">Login &amp; verify</button>
             </div>
             <button id="copyInstallBtn" type="button" class="btn btn-primary btn-sm" data-i18n="copyBtn">Copy</button>
           </div>
@@ -235,191 +277,234 @@
       </div>
     </section>
 
+    <!-- ══════════════════════════ 05 / PRINCIPLES ══════════════════════════ -->
     <section class="section" id="architecture">
       <div class="container">
-        <div class="section-head">
-          <div>
-            <h2 class="section-title" data-i18n="archTitle">Engineering Principles &amp; Guardrails</h2>
-            <p class="section-desc" data-i18n="archDesc">
-              Built for reliability, zero-conflict isolation, honest telemetry, and cross-platform testability.
+        <div class="sec-head">
+          <div class="sec-num mono">05</div>
+          <div class="sec-copy">
+            <h2 class="sec-title"><span class="hash" aria-hidden="true">§</span> <span data-i18n="archTitle">Engineering principles &amp; guardrails</span></h2>
+            <p class="sec-desc" data-i18n="archDesc">
+              Built for zero-conflict isolation, anti-ban guardrails, honest telemetry and cross-platform verification.
             </p>
           </div>
+          <div class="sec-tag mono" data-i18n="secTagPrinciples">PRINCIPLES</div>
         </div>
-        <div id="pillarsGrid" class="pillars-grid"></div>
+
+        <div id="pillarsGrid" class="spec-list"></div>
+
+        <div id="contributing" class="contrib-block">
+          <div class="contrib-head">
+            <h3 data-i18n="contribTitle">Open-source contributing</h3>
+            <p data-i18n="contribDesc">Bug fixes, upstream protocol drift patches, new channel adapters, translations and Desktop HUD improvements are all welcome.</p>
+          </div>
+
+          <div id="contribGrid" class="proc-list"></div>
+
+          <div class="contrib-links">
+            <a class="btn btn-primary btn-sm" href="https://github.com/hongmaple0820/magpie-plugin-pack/blob/main/CONTRIBUTING.md" target="_blank" rel="noreferrer noopener" data-i18n="contribGuideBtn">Read CONTRIBUTING.md</a>
+            <a class="btn btn-secondary btn-sm" href="https://github.com/hongmaple0820/magpie-plugin-pack/issues" target="_blank" rel="noreferrer noopener" data-i18n="contribIssueBtn">Open an issue</a>
+            <a class="btn btn-secondary btn-sm" href="https://github.com/hongmaple0820/magpie-plugin-pack/pulls" target="_blank" rel="noreferrer noopener" data-i18n="contribPrBtn">Submit a PR</a>
+            <a class="btn btn-quiet btn-sm" href="https://github.com/hongmaple0820/magpie-plugin-pack/blob/main/LICENSE" target="_blank" rel="noreferrer noopener" data-i18n="contribLicenseBtn">Community License v2.0</a>
+          </div>
+        </div>
       </div>
     </section>
 
-    <section class="section" id="contributing">
+    <!-- ══════════════════════════ 06 / COMMUNITY ══════════════════════════ -->
+    <section class="section" id="community">
       <div class="container">
-        <div class="section-head">
-          <div>
-            <h2 class="section-title" data-i18n="contribTitle">Open-Source Contributing</h2>
-            <p class="section-desc" data-i18n="contribDesc">
-              Bug fixes, upstream protocol drift patches, new AI channel adapters, translations, and Desktop HUD enhancements are all warmly welcome!
+        <div class="sec-head">
+          <div class="sec-num mono">06</div>
+          <div class="sec-copy">
+            <h2 class="sec-title"><span class="hash" aria-hidden="true">§</span> <span data-i18n="communityTitle">Community</span></h2>
+            <p class="sec-desc" data-i18n="communityDesc">
+              License, author, public knowledge base, more products, sponsorship and the community around them — one section, one name.
             </p>
           </div>
+          <div class="sec-tag mono" data-i18n="secTagCommunity">COMMUNITY</div>
         </div>
 
-        <div id="contribGrid" class="contrib-grid"></div>
-
-        <div class="contrib-links">
-          <a class="btn btn-primary" href="https://github.com/hongmaple0820/magpie-plugin-pack/blob/main/CONTRIBUTING.md" target="_blank" rel="noreferrer noopener" data-i18n="contribGuideBtn">Read CONTRIBUTING.md</a>
-          <a class="btn btn-secondary" href="https://github.com/hongmaple0820/magpie-plugin-pack/issues" target="_blank" rel="noreferrer noopener" data-i18n="contribIssueBtn">Open an Issue</a>
-          <a class="btn btn-secondary" href="https://github.com/hongmaple0820/magpie-plugin-pack/pulls" target="_blank" rel="noreferrer noopener" data-i18n="contribPrBtn">Submit a PR</a>
-          <a class="btn btn-secondary" href="https://github.com/hongmaple0820/magpie-plugin-pack/blob/main/LICENSE" target="_blank" rel="noreferrer noopener" data-i18n="contribLicenseBtn">Community License v1.0</a>
-        </div>
-      </div>
-    </section>
-
-    <section class="section" id="sponsorship">
-      <div class="container">
-        <div class="section-head">
-          <div>
-            <h2 class="section-title" data-i18n="sponsorSectionTitle">Knowledge Planet, Sponsorship &amp; License</h2>
-            <p class="section-desc" data-i18n="sponsorSectionDesc">
-              Join our Knowledge Planet developer community, support open-source maintenance voluntarily, or review Community License v1.0 &amp; commercial licensing contacts.
-            </p>
-          </div>
-        </div>
-
-        <div class="support-grid">
-          <article class="sponsor-card planet-panel">
-            <div class="support-card-head">
-              <div>
-                <span class="support-pill pill-planet" data-i18n="planetPill">¥99 / year</span>
-                <h3 data-i18n="planetTitle">Knowledge Planet</h3>
-              </div>
+        <div class="lic-lines">
+          <div class="lic-line">
+            <span class="lic-mark mono" aria-hidden="true">FREE</span>
+            <div>
+              <h3 data-i18n="licLineFreeTitle">Free — use the artifacts</h3>
+              <p data-i18n="licLineFreeDesc">npm packages, Release bundles, dist/ and this site: any use, commercial included, no application and no fee.</p>
             </div>
-            <p class="support-desc" data-i18n="planetDesc">Grow together with serious AI coding developers in 枫琳agent社群 (hosted by 夏韵鸿枫 / 鸿枫).</p>
+          </div>
+          <div class="lic-line lic-line-paid">
+            <span class="lic-mark mono" aria-hidden="true">PAID</span>
+            <div>
+              <h3 data-i18n="licLinePaidTitle">Paid — commercial use of the source</h3>
+              <p data-i18n="licLinePaidDesc">Forking, modifying, redistributing or white-labelling the source for a commercial purpose needs a paid written license.</p>
+            </div>
+          </div>
+          <div class="lic-line">
+            <span class="lic-mark mono" aria-hidden="true">BOTH</span>
+            <div>
+              <h3 data-i18n="licLineBothTitle">Both — attribution required</h3>
+              <p data-i18n="licLineBothDesc">Keep the LICENSE and credit the author and upstream repository; never resell a clone as your own product.</p>
+            </div>
+          </div>
+        </div>
+
+        <div class="comm-grid">
+          <article class="panel">
+            <div class="panel-head">
+              <span class="panel-code mono">06.1</span>
+              <h3 data-i18n="licenseCardTitle">Magpie Plugin Pack Community License v2.0</h3>
+            </div>
+            <p data-i18n="licenseCardDesc">
+              Built on the PolyForm Perimeter License 1.0.1 plus the artifact/source split and attribution terms. Artifacts are free for any use; commercial use of the source code requires a paid written license; copies obtained under v1.0 stay under v1.0.
+            </p>
+            <div class="tag-row">
+              <span class="meta-tag accent" data-i18n="licTagArtifact">Artifacts free</span>
+              <span class="meta-tag" data-i18n="licTagSource">Source: paid for commercial</span>
+              <span class="meta-tag" data-i18n="licTagCredit">Attribution required</span>
+              <span class="meta-tag amber" data-i18n="licTagCompete">No competing resale</span>
+            </div>
+            <div class="contrib-links">
+              <a class="btn btn-primary btn-sm" href="https://github.com/hongmaple0820/magpie-plugin-pack/blob/main/LICENSE" target="_blank" rel="noreferrer noopener" data-i18n="readLicenseBtn">Read full license ↗</a>
+              <a class="btn btn-secondary btn-sm" href="mailto:2496155694@qq.com?subject=Magpie%20Plugin%20Pack%20Commercial%20Source%20License" data-i18n="commercialInquiryBtn">Commercial licensing inquiry</a>
+            </div>
+          </article>
+
+          <article class="panel panel-author">
+            <div class="panel-head">
+              <span class="panel-code mono">06.2</span>
+              <h3 data-i18n="authorTitle">Author</h3>
+            </div>
+            <p class="author-name">鸿枫 / hongmaple</p>
+            <p data-i18n="authorDesc">Builds the Magpie plugin suite, the Agent OS knowledge base and the tools around them. Commercial licensing, partnership and bug reports all reach the same person.</p>
+            <dl class="index-table">
+              <div class="index-row">
+                <dt data-i18n="contactWebsiteLabel">Author website (more products)</dt>
+                <dd><a href="https://scale-os.hongmaple.top/" target="_blank" rel="noreferrer noopener">scale-os.hongmaple.top ↗</a></dd>
+              </div>
+              <div class="index-row">
+                <dt data-i18n="contactEmailLabel">Email (commercial license)</dt>
+                <dd><a href="mailto:2496155694@qq.com">2496155694@qq.com</a></dd>
+              </div>
+              <div class="index-row">
+                <dt data-i18n="contactWechatLabel">WeChat</dt>
+                <dd class="mono">mapleCx330</dd>
+              </div>
+              <div class="index-row">
+                <dt data-i18n="contactQqIdLabel">QQ</dt>
+                <dd class="mono">2496155694</dd>
+              </div>
+              <div class="index-row">
+                <dt data-i18n="contactQqLabel">QQ group (tech only)</dt>
+                <dd class="mono">628043364</dd>
+              </div>
+              <div class="index-row">
+                <dt data-i18n="contactXLabel">X (Twitter)</dt>
+                <dd><a href="https://x.com/hongmaple0820" target="_blank" rel="noreferrer noopener">@hongmaple0820 ↗</a></dd>
+              </div>
+              <div class="index-row">
+                <dt data-i18n="contactBilibiliLabel">Bilibili</dt>
+                <dd><a href="https://space.bilibili.com/435181713" target="_blank" rel="noreferrer noopener">space.bilibili.com/435181713 ↗</a></dd>
+              </div>
+              <div class="index-row">
+                <dt data-i18n="contactGithubLabel">GitHub upstream</dt>
+                <dd><a href="https://github.com/hongmaple0820/magpie-plugin-pack" target="_blank" rel="noreferrer noopener">hongmaple0820/magpie-plugin-pack ↗</a></dd>
+              </div>
+            </dl>
+          </article>
+
+          <article class="panel">
+            <div class="panel-head">
+              <span class="panel-code mono">06.3</span>
+              <h3 data-i18n="kbTitle">Knowledge base (public)</h3>
+            </div>
+            <p data-i18n="kbDesc">Agent OS knowledge and engineering governance: blueprints, field practice, memory and context strategy, evaluation methods, open-source picks and model rankings. The channel protocol notes of this project land here too.</p>
+            <p><a class="inline-link" href="https://my.feishu.cn/wiki/CtlXw9ZXQiDWf6kg8oVcBocfnWb" target="_blank" rel="noreferrer noopener" data-i18n="kbCta">Open the public knowledge base ↗</a></p>
+          </article>
+
+          <article class="panel">
+            <div class="panel-head">
+              <span class="panel-code mono">06.4</span>
+              <h3 data-i18n="moreTitle">More products</h3>
+            </div>
+            <p data-i18n="moreDesc">Other open-source products and tools by the same author.</p>
+            <ul class="product-list">
+              <li><a href="https://github.com/hongmaple0820/memloom" target="_blank" rel="noreferrer noopener">Memloom</a><span data-i18n="moreMemloom">Layered cognition and procedural memory OS</span></li>
+              <li><a href="https://github.com/hongmaple0820/dsh-plugin-pack" target="_blank" rel="noreferrer noopener">DSH Plugin Pack</a><span data-i18n="moreDsh">Native plugin suite for DeepSeek Harness</span></li>
+              <li><a href="https://github.com/hongmaple0820/maple-strike" target="_blank" rel="noreferrer noopener">枫击 MapleStrike</a><span data-i18n="moreStrike">Browser tactics game with zero external assets</span></li>
+              <li><a href="https://scale-os.hongmaple.top/" target="_blank" rel="noreferrer noopener" data-i18n="moreAll">Everything else on the author website ↗</a></li>
+            </ul>
+          </article>
+
+          <article class="panel panel-planet">
+            <div class="panel-head">
+              <span class="panel-code mono">06.5</span>
+              <h3 data-i18n="planetTitle">Knowledge Planet · 枫琳agent社群</h3>
+            </div>
+            <p class="planet-price mono" data-i18n="planetPill">¥99 / year</p>
+            <p data-i18n="planetDesc">Grow together with serious AI coding developers in 枫琳agent社群 (hosted by 夏韵鸿枫 / 鸿枫).</p>
+            <ul class="planet-perks">
+              <li><span class="perk-check" aria-hidden="true">·</span><span data-i18n="planetPerk1">Exclusive skill packs and config templates</span></li>
+              <li><span class="perk-check" aria-hidden="true">·</span><span data-i18n="planetPerk2">Deep real-world case study breakdowns</span></li>
+              <li><span class="perk-check" aria-hidden="true">·</span><span data-i18n="planetPerk3">1v1 Q&amp;A with community experts</span></li>
+              <li><span class="perk-check" aria-hidden="true">·</span><span data-i18n="planetPerk4">Early access to new features</span></li>
+            </ul>
             <div class="planet-body">
-              <ul class="planet-perks">
-                <li><span class="perk-check" aria-hidden="true">✓</span><span data-i18n="planetPerk1">Exclusive skill packs &amp; config templates</span></li>
-                <li><span class="perk-check" aria-hidden="true">✓</span><span data-i18n="planetPerk2">Deep real-world case study breakdowns</span></li>
-                <li><span class="perk-check" aria-hidden="true">✓</span><span data-i18n="planetPerk3">1v1 Q&amp;A with community experts</span></li>
-                <li><span class="perk-check" aria-hidden="true">✓</span><span data-i18n="planetPerk4">Early access to new features</span></li>
-              </ul>
+              <div class="planet-cta">
+                <a class="btn btn-secondary btn-sm" href="https://t.zsxq.com/6T5Eq" target="_blank" rel="noreferrer noopener" data-i18n="planetCta">Join Knowledge Planet ↗</a>
+                <code class="planet-url mono">t.zsxq.com/6T5Eq</code>
+              </div>
               <figure class="qr-card planet-qr-card">
-                <span class="qr-brand qr-brand-zsxq" data-i18n="planetCommunityName">枫琳agent社群</span>
                 <div class="qr-frame planet-qr-frame">
                   <img src="./assets/zsxq.jpg" alt="Knowledge Planet QR code — 枫琳agent社群" decoding="async" data-zoom-src="./assets/zsxq.jpg" data-zoom-title="Knowledge Planet"
                        onerror="if(!this.dataset.fb){this.dataset.fb='1';this.src='https://raw.githubusercontent.com/hongmaple0820/magpie-plugin-pack/main/docs/assets/zsxq.jpg';}" />
                 </div>
-                <figcaption class="qr-sub" data-i18n="qrZoomHintZsxq">Scan to join · Click to zoom</figcaption>
+                <figcaption class="qr-sub" data-i18n="qrZoomHintZsxq">Scan to join · click to zoom</figcaption>
               </figure>
             </div>
-            <div class="planet-cta">
-              <a class="btn btn-primary btn-sm" href="https://t.zsxq.com/6T5Eq" target="_blank" rel="noreferrer noopener" data-i18n="planetCta">Join Knowledge Planet ↗</a>
-              <code class="planet-url">https://t.zsxq.com/6T5Eq</code>
-            </div>
-            <p class="boundary-note" data-i18n="planetBoundary">Personal/developer learning community only — does not grant a commercial license. Commercial use requires a separate written agreement.</p>
+            <p class="boundary-note" data-i18n="planetBoundary">A paid learning community, not a commercial licensing channel. Paying for the community grants no commercial source rights; commercial use needs a separate written license.</p>
           </article>
 
-          <article class="sponsor-card">
-            <div class="support-card-head">
-              <div>
-                <span class="support-pill pill-voluntary" data-i18n="sponsorCardPill">Voluntary</span>
-                <h3 data-i18n="sponsorCardTitle">Voluntary Sponsorship</h3>
-              </div>
+          <article class="panel">
+            <div class="panel-head">
+              <span class="panel-code mono">06.6</span>
+              <h3 data-i18n="sponsorCardTitle">Voluntary sponsorship</h3>
             </div>
-            <p class="support-desc" data-i18n="sponsorCardDesc">
-              If Magpie Nest (27 AI channels) or Magpie HUD saved you time, voluntary sponsorship helps fund ongoing protocol updates and community maintenance. Completely optional — never affects your noncommercial license rights.
-            </p>
+            <p class="sponsor-pill mono" data-i18n="sponsorCardPill">Voluntary</p>
+            <p data-i18n="sponsorCardDesc">If Magpie Nest (27 channels) or Magpie HUD saved you time, a voluntary sponsorship funds protocol maintenance and community iteration. Entirely optional — using the artifacts is free anyway.</p>
             <div class="qr-row">
               <figure class="qr-card">
-                <span class="qr-brand qr-brand-wx" data-i18n="qrWechat">WeChat Pay</span>
+                <span class="qr-brand" data-i18n="qrWechat">WeChat Pay</span>
                 <div class="qr-frame">
-                  <img src="./assets/wxPay.jpg" alt="WeChat Pay Sponsorship" decoding="async" data-zoom-src="./assets/wxPay.jpg" data-zoom-title="WeChat Pay"
+                  <img src="./assets/wxPay.jpg" alt="WeChat Pay sponsorship QR code" decoding="async" data-zoom-src="./assets/wxPay.jpg" data-zoom-title="WeChat Pay"
                        onerror="if(!this.dataset.fb){this.dataset.fb='1';this.src='https://raw.githubusercontent.com/hongmaple0820/magpie-plugin-pack/main/docs/assets/wxPay.jpg';}" />
                 </div>
-                <figcaption class="qr-sub" data-i18n="qrZoomHint">Scan with WeChat · Click to zoom</figcaption>
+                <figcaption class="qr-sub" data-i18n="qrZoomHint">Scan with WeChat · click to zoom</figcaption>
               </figure>
               <figure class="qr-card">
-                <span class="qr-brand qr-brand-zfb" data-i18n="qrAlipay">Alipay</span>
+                <span class="qr-brand" data-i18n="qrAlipay">Alipay</span>
                 <div class="qr-frame">
-                  <img src="./assets/zfb.jpg" alt="Alipay Sponsorship" decoding="async" data-zoom-src="./assets/zfb.jpg" data-zoom-title="Alipay"
+                  <img src="./assets/zfb.jpg" alt="Alipay sponsorship QR code" decoding="async" data-zoom-src="./assets/zfb.jpg" data-zoom-title="Alipay"
                        onerror="if(!this.dataset.fb){this.dataset.fb='1';this.src='https://raw.githubusercontent.com/hongmaple0820/magpie-plugin-pack/main/docs/assets/zfb.jpg';}" />
                 </div>
-                <figcaption class="qr-sub" data-i18n="qrZoomHintAli">Scan with Alipay · Click to zoom</figcaption>
+                <figcaption class="qr-sub" data-i18n="qrZoomHintAli">Scan with Alipay · click to zoom</figcaption>
               </figure>
             </div>
           </article>
-        </div>
 
-        <div class="sponsor-grid license-oa-grid">
-          <div class="sponsor-card">
-            <h3 data-i18n="licenseCardTitle">Magpie Plugin Pack Community License v1.0</h3>
-            <p data-i18n="licenseCardDesc">
-              Built on PolyForm Noncommercial License 1.0.0 plus attribution and commercial licensing terms. Free to use, study, fork, and modify for noncommercial purposes; credit the author &amp; upstream repository; contact the author for commercial licensing.
-            </p>
-            <div class="tag-row" style="margin-bottom:4px;">
-              <span class="meta-tag accent" data-i18n="licTagFree">Noncommercial Free</span>
-              <span class="meta-tag" data-i18n="licTagDerive">Derivatives Allowed</span>
-              <span class="meta-tag" data-i18n="licTagCredit">Attribution Required</span>
-              <span class="meta-tag" data-i18n="licTagComm">Commercial: Paid License</span>
+          <article class="panel">
+            <div class="panel-head">
+              <span class="panel-code mono">06.7</span>
+              <h3 data-i18n="oaTitle">WeChat Official Account · 鸿枫技术栈</h3>
             </div>
-            <div class="contact-list">
-              <div class="contact-item">
-                <div class="contact-label" data-i18n="contactAuthorLabel">Author</div>
-                <div class="contact-value">鸿枫 / hongmaple</div>
-              </div>
-              <div class="contact-item">
-                <div class="contact-label" data-i18n="contactEmailLabel">Email (Commercial License)</div>
-                <div class="contact-value"><a href="mailto:2496155694@qq.com">2496155694@qq.com</a></div>
-              </div>
-              <div class="contact-item">
-                <div class="contact-label" data-i18n="contactWechatLabel">WeChat (Author)</div>
-                <div class="contact-value">mapleCx330</div>
-              </div>
-              <div class="contact-item">
-                <div class="contact-label" data-i18n="contactQqIdLabel">QQ (Author)</div>
-                <div class="contact-value">2496155694</div>
-              </div>
-              <div class="contact-item">
-                <div class="contact-label" data-i18n="contactWebsiteLabel">Author Website</div>
-                <div class="contact-value"><a href="https://scale-os.hongmaple.top/" target="_blank" rel="noreferrer noopener">scale-os.hongmaple.top ↗</a></div>
-              </div>
-              <div class="contact-item">
-                <div class="contact-label" data-i18n="contactQqLabel">QQ Group (Tech Discussion)</div>
-                <div class="contact-value">628043364</div>
-              </div>
-              <div class="contact-item">
-                <div class="contact-label" data-i18n="contactPlanetLabel">Knowledge Planet</div>
-                <div class="contact-value"><a href="https://t.zsxq.com/6T5Eq" target="_blank" rel="noreferrer noopener">t.zsxq.com/6T5Eq ↗</a></div>
-              </div>
-              <div class="contact-item">
-                <div class="contact-label" data-i18n="contactXLabel">X (Twitter)</div>
-                <div class="contact-value"><a href="https://x.com/hongmaple0820" target="_blank" rel="noreferrer noopener">@hongmaple0820 ↗</a></div>
-              </div>
-              <div class="contact-item">
-                <div class="contact-label" data-i18n="contactBilibiliLabel">Bilibili</div>
-                <div class="contact-value"><a href="https://space.bilibili.com/435181713" target="_blank" rel="noreferrer noopener">space.bilibili.com/435181713 ↗</a></div>
-              </div>
-              <div class="contact-item">
-                <div class="contact-label" data-i18n="contactGithubLabel">GitHub Upstream</div>
-                <div class="contact-value"><a href="https://github.com/hongmaple0820/magpie-plugin-pack" target="_blank" rel="noreferrer noopener">hongmaple0820/magpie-plugin-pack ↗</a></div>
-              </div>
-            </div>
-            <div class="contrib-links">
-              <a class="btn btn-primary btn-sm" href="https://github.com/hongmaple0820/magpie-plugin-pack/blob/main/LICENSE" target="_blank" rel="noreferrer noopener" data-i18n="readLicenseBtn">Read Full License ↗</a>
-              <a class="btn btn-secondary btn-sm" href="mailto:2496155694@qq.com?subject=Magpie%20Plugin%20Pack%20Commercial%20License" data-i18n="commercialInquiryBtn">Commercial Licensing Inquiry</a>
-            </div>
-          </div>
-
-          <article class="sponsor-card oa-panel">
-            <div class="support-card-head">
-              <div>
-                <span class="support-pill pill-oa" data-i18n="oaPill">WeChat Official Account</span>
-                <h3 data-i18n="oaTitle">WeChat Official Account · 鸿枫技术栈</h3>
-              </div>
-            </div>
-            <p class="support-desc" data-i18n="oaDesc">Scan to follow release updates, Agent engineering notes, and open-source tutorials.</p>
+            <p data-i18n="oaDesc">Scan to follow release notes, Agent engineering write-ups and open-source tutorials.</p>
             <figure class="qr-card oa-qr-card">
               <span class="qr-brand qr-brand-oa">鸿枫技术栈</span>
               <div class="qr-frame oa-qr-frame">
                 <img src="./assets/wechat-mp.png" alt="WeChat Official Account: 鸿枫技术栈" decoding="async" data-zoom-src="./assets/wechat-mp.png" data-zoom-title="WeChat Official Account"
                      onerror="if(!this.dataset.fb){this.dataset.fb='1';this.src='https://raw.githubusercontent.com/hongmaple0820/magpie-plugin-pack/main/docs/assets/wechat-mp.png';}" />
               </div>
-              <figcaption class="qr-sub" data-i18n="qrZoomHintOa">Scan to follow · Click to zoom</figcaption>
+              <figcaption class="qr-sub" data-i18n="qrZoomHintOa">Scan to follow · click to zoom</figcaption>
             </figure>
           </article>
         </div>
@@ -429,22 +514,29 @@
 
   <footer class="site-footer">
     <div class="container footer-inner">
-      <div>
-        <strong>Magpie Plugin Pack</strong> · <span data-i18n="footerText">Community License v1.0 (Noncommercial Free) · By 鸿枫 / hongmaple</span>
+      <div class="footer-brand">
+        <strong>Magpie Plugin Pack</strong>
+        <span class="mono" data-i18n="footerText">Community License v2.0 · artifacts free · by 鸿枫 / hongmaple</span>
       </div>
-      <div class="footer-links">
+      <div class="footer-links mono">
+        <a href="#top">01</a>
+        <a href="#plugins">02</a>
+        <a href="#channels">03</a>
+        <a href="#install">04</a>
+        <a href="#contributing">05</a>
+        <a href="#community">06</a>
+        <span class="footer-sep" aria-hidden="true">·</span>
         <a href="https://scale-os.hongmaple.top/" target="_blank" rel="noreferrer noopener">Website</a>
-        <a href="https://t.zsxq.com/6T5Eq" target="_blank" rel="noreferrer noopener" data-i18n="footerPlanet">Knowledge Planet</a>
+        <a href="https://my.feishu.cn/wiki/CtlXw9ZXQiDWf6kg8oVcBocfnWb" target="_blank" rel="noreferrer noopener" data-i18n="footerKb">Knowledge Base</a>
         <a href="https://x.com/hongmaple0820" target="_blank" rel="noreferrer noopener">X</a>
         <a href="https://space.bilibili.com/435181713" target="_blank" rel="noreferrer noopener">Bilibili</a>
         <a href="https://github.com/hongmaple0820/magpie-plugin-pack" target="_blank" rel="noreferrer noopener">GitHub</a>
         <a href="https://github.com/hongmaple0820/magpie-plugin-pack/blob/main/LICENSE" target="_blank" rel="noreferrer noopener">LICENSE</a>
-        <a href="https://github.com/hongmaple0820/magpie-plugin-pack/blob/main/CONTRIBUTING.md" target="_blank" rel="noreferrer noopener">CONTRIBUTING</a>
       </div>
     </div>
   </footer>
 
-  <!-- Slide-over Plugin Docs Drawer -->
+  <!-- Slide-over plugin docs drawer -->
   <div id="docsModal" class="modal-backdrop" aria-hidden="true" role="dialog" aria-modal="true" aria-labelledby="drawerTitle">
     <div class="docs-drawer">
       <div class="drawer-header">
@@ -461,11 +553,11 @@
     </div>
   </div>
 
-  <!-- Image & QR Zoom Lightbox -->
+  <!-- Image & QR zoom lightbox -->
   <div id="qrLightbox" class="qr-lightbox" aria-hidden="true" role="dialog" aria-modal="true" aria-labelledby="qrLightboxCaption">
     <div id="qrLightboxBackdrop" class="qr-lightbox-backdrop"></div>
     <div class="qr-lightbox-dialog">
-      <div class="qr-lightbox-bar">
+      <div class="qr-lightbox-bar mono">
         <span id="qrLightboxCaption">Preview</span>
         <div class="qr-lightbox-controls">
           <button id="qrLightboxPrev" type="button" class="icon-btn" aria-label="Previous">←</button>
