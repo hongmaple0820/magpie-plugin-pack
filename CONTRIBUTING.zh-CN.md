@@ -78,4 +78,4 @@ npm run smoke:nest
 
 ## 5. 贡献许可说明
 
-提交 Pull Request 即表示你同意你的贡献代码遵循 **[《Magpie Plugin Pack 社区许可协议 v1.0》](./LICENSE)** 发布。
+提交 Pull Request 即表示你同意你的贡献代码遵循 **[《Magpie Plugin Pack 社区许可协议 v2.0》](./LICENSE)** 发布。

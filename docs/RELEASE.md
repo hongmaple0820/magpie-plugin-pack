@@ -342,6 +342,13 @@ git commit -m "chore(release): bump version to 0.3.2"
   - `npm run smoke:nest`（27 渠道离线巡检）
   - `npm --workspace=plugins/magpie-hud run check`（`honesty.mjs` 诚实性检查 + `packaging.mjs` 轻量包检验 **与两项发布门禁**：包内每个前端脚本 `node --check`、页面不得含根绝对资源路径）
 - [ ] **`0.3.1` 的教训已内建**：任何前端模块语法错误或根绝对路径都会让面板整片空白，`packaging.mjs` 现在会让发版直接失败（`✓ 包内前端脚本全部通过语法解析`、`✓ 页面资源路径均为相对路径`）。
+- [ ] **协议文件为 v2.0 且三份哈希一致**（《Magpie Plugin Pack 社区许可协议 v2.0》＝ PolyForm Perimeter License 1.0.1 + 附加条款，制品免费 / 源码商用付费）：
+  ```bash
+  head -1 LICENSE        # 应为 # Magpie Plugin Pack Community License v2.0
+  grep -c "Community License v2.0" LICENSE
+  sha256sum LICENSE plugins/magpie-nest/LICENSE plugins/magpie-hud/LICENSE   # 三行哈希必须完全相同
+  ```
+  子包 `LICENSE` 是根 `LICENSE` 的逐字拷贝（发版脚本会把子包 `LICENSE` 打进 npm 包与离线整包），改协议必须三份一起替换，只改一份会导致 npm 包内的授权条款与仓库不一致。
 - [ ] **Git 工作区干净**：`git status --short` 无未提交改动或测试残留标记（测试可能留下 `plugins/magpie-hud/.magpie-hud-native.exe.failed`，删掉即可）。
 
 ### 发版后上线验收

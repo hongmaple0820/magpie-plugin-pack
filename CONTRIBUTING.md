@@ -80,4 +80,4 @@ npm run smoke:nest
 
 ## 5. License Agreement
 
-By submitting a Pull Request, you agree that your contributions will be licensed under the **[Magpie Plugin Pack Community License v1.0](./LICENSE)**.
+By submitting a Pull Request, you agree that your contributions will be licensed under the **[Magpie Plugin Pack Community License v2.0](./LICENSE)**.
