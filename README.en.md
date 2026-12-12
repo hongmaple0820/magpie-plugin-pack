@@ -2,13 +2,17 @@
 
 <h1 align="center">Magpie Plugin Pack · <code>magpie-plugin-pack</code></h1>
 
+> **Author:** 鸿枫 / [hongmaple](https://scale-os.hongmaple.top/) · **Upstream:** [github.com/hongmaple0820/magpie-plugin-pack](https://github.com/hongmaple0820/magpie-plugin-pack)
+> **License:** [Magpie Plugin Pack Community License v2.0](LICENSE) — artifacts are free for any use, commercial use included; commercial use of the source code requires a paid license
+> **Author Website:** <https://scale-os.hongmaple.top/> · **Project Website:** <https://hongmaple0820.github.io/magpie-plugin-pack/> · **Commercial Licensing:** [2496155694@qq.com](mailto:2496155694@qq.com)
+
 <p align="center">Two independent Magpie / OpenCode v1 plugins: <strong>27 web-session &amp; IDE AI channels (<code>magpie-nest</code>)</strong> + <strong>Desktop HUD &amp; 7 MCP tools for local AI coding agents (<code>magpie-hud</code>)</strong></p>
 
 <p align="center">
   <strong><a href=".github/README.md">English</a> · <a href="README.md">简体中文</a></strong> · <strong><a href="https://hongmaple0820.github.io/magpie-plugin-pack/">Live Docs Website</a></strong> · <strong><a href="CONTRIBUTING.md">Contributing</a></strong>
 </p>
 
-> \[ **Free for noncommercial use** \] · \[ **Derivative works allowed** \] · \[ **Attribution & upstream link required** \] · \[ **Commercial use: contact the author for a paid license — [2496155694@qq.com](mailto:2496155694@qq.com)** \] · [Full license](LICENSE)
+> \[ ✅ **Artifacts free — any use, commercial included, no application** \] · 💼 \[ **Commercial use of the source requires a paid written license** \] · 📌 \[ **Attribution &amp; upstream link required either way** \] · [Full license](LICENSE)
 
 > This root English README mirrors [`.github/README.md`](./.github/README.md), which GitHub displays by default. See [`README.md`](./README.md) for the Simplified Chinese default README.
 
@@ -33,31 +37,48 @@ cd magpie-plugin-pack
 npm test                       # Run cross-platform test suite for both plugins
 ```
 
-## License, Author & Sponsorship
+## License
 
-Licensed under the **[Magpie Plugin Pack Community License v1.0](./LICENSE)** (PolyForm Noncommercial 1.0.0 + mandatory attribution & upstream notice + paid commercial licensing).
+Licensed under the **[Magpie Plugin Pack Community License v2.0](./LICENSE)**. The short version: **using the artifacts we publish is free — commercially too; making money out of our source code is what needs a paid written license.** Built on the PolyForm Perimeter License 1.0.1, plus the artifact/source split and mandatory attribution. Copies obtained under v1.0 remain licensed under v1.0.
+
+- ✅ **Free:** the npm packages (`magpie-nest` / `magpie-hud`), the four-platform Release bundles and offline `.tgz`, `dist/`, and the docs site — internal company use, deployment inside a commercial product, paid client delivery, paid training, personal/teaching/research use.
+- 💼 **Paid:** forking or modifying the source for a commercial purpose, redistributing a modified source, shipping a closed-source derivative as your own product, or selling a hosted / packaged / white-labelled service built on the source.
+- 📌 **Either way:** keep the `LICENSE` and third-party notices, credit the author and upstream repo in at least two prominent places, and do not sell a product whose main purpose is to replace Magpie Plugin Pack.
+
+Commercial source licensing: [2496155694@qq.com](mailto:2496155694@qq.com) — state the entity, intended use, deployment model, expected revenue scale, and term.
+
+## Community
+
+> This project calls the whole block — license, author, knowledge base, more products, sponsorship, community — **Community** (社区). The license terms themselves live in the section above.
+
+- **Author**: 鸿枫 / hongmaple · **Author Website**: https://scale-os.hongmaple.top/
+- **Project Website**: https://hongmaple0820.github.io/magpie-plugin-pack/
+- **Email (Commercial License)**: [2496155694@qq.com](mailto:2496155694@qq.com) · **WeChat**: `mapleCx330` · **QQ**: `2496155694`
+- **QQ Group (Tech Discussion)**: `628043364` · **X (Twitter)**: https://x.com/hongmaple0820 · **Bilibili**: https://space.bilibili.com/435181713
+- **WeChat Official Account**: 鸿枫技术栈 · **GitHub Upstream**: https://github.com/hongmaple0820/magpie-plugin-pack
 
 ### 🪐 Knowledge Planet · 枫琳agent社群 (¥99/year)
 
-- Exclusive skill packs & config templates · Deep real-world case study breakdowns · 1v1 Q&A with community experts · Early access to new features
-- Join link: [https://t.zsxq.com/6T5Eq](https://t.zsxq.com/6T5Eq) *(personal/developer learning community — not a commercial license)*
+A **paid learning community, not a commercial licensing channel**. Exclusive skill packs & config templates, deep case-study breakdowns, 1v1 Q&A with community experts, early access to new features.
+
+- Join link: [https://t.zsxq.com/6T5Eq](https://t.zsxq.com/6T5Eq)
 
 <p align="center">
   <img src="docs/assets/zsxq.jpg" alt="Knowledge Planet — 枫琳agent社群" width="220" />
 </p>
 
-- **Author**: 鸿枫 / hongmaple
-- **Author Website**: https://scale-os.hongmaple.top/
-- **Project Website**: https://hongmaple0820.github.io/magpie-plugin-pack/
-- **Email (Commercial License)**: [2496155694@qq.com](mailto:2496155694@qq.com)
-- **WeChat**: `mapleCx330`
-- **QQ**: `2496155694`
-- **QQ Group (Tech Discussion)**: `628043364`
-- **Knowledge Planet**: https://t.zsxq.com/6T5Eq
-- **X (Twitter)**: https://x.com/hongmaple0820
-- **Bilibili**: https://space.bilibili.com/435181713
-- **WeChat Official Account**: 鸿枫技术栈
-- **GitHub Upstream**: https://github.com/hongmaple0820/magpie-plugin-pack
+### 📚 Knowledge Base (public)
+
+**Agent OS knowledge & engineering governance** — a continuously updated public knowledge base: Agent OS blueprints, field practice, memory and context strategy, evaluation methods, open-source recommendations and model rankings.
+
+- Open the knowledge base: [https://my.feishu.cn/wiki/CtlXw9ZXQiDWf6kg8oVcBocfnWb](https://my.feishu.cn/wiki/CtlXw9ZXQiDWf6kg8oVcBocfnWb)
+
+### 🧩 More Products
+
+- [Memloom](https://github.com/hongmaple0820/memloom) · layered cognition and procedural memory OS
+- [DSH Plugin Pack](https://github.com/hongmaple0820/dsh-plugin-pack) · native plugin suite for DeepSeek Harness
+- [MapleStrike (枫击)](https://github.com/hongmaple0820/maple-strike) · browser tactics game with zero external assets
+- More products: [https://scale-os.hongmaple.top/](https://scale-os.hongmaple.top/)
 
 <p align="center">
   <img src="docs/assets/wechat-mp.png" alt="WeChat Official Account: 鸿枫技术栈" width="200" />
@@ -66,3 +87,9 @@ Licensed under the **[Magpie Plugin Pack Community License v1.0](./LICENSE)** (P
   &nbsp;&nbsp;&nbsp;&nbsp;
   <img src="docs/assets/zfb.jpg" alt="Sponsor via Alipay" width="200" />
 </p>
+
+---
+
+## ⭐ Star History
+
+[![Star History Chart](https://api.star-history.com/svg?repos=hongmaple0820/magpie-plugin-pack&type=Date)](https://star-history.com/#hongmaple0820/magpie-plugin-pack&Date)

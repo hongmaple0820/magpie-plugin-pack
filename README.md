@@ -2,17 +2,21 @@
 
 <h1 align="center">鹊巢 · <code>magpie-plugin-pack</code></h1>
 
+> **作者：** 鸿枫 / [hongmaple](https://scale-os.hongmaple.top/) · **上游仓库：** [github.com/hongmaple0820/magpie-plugin-pack](https://github.com/hongmaple0820/magpie-plugin-pack)
+> **许可证：** [Magpie Plugin Pack 社区许可协议 v2.0](LICENSE)（使用发布的制品免费，含商业使用；源码商用需付费授权）
+> **作者官网：** <https://scale-os.hongmaple.top/> · **项目官网：** <https://hongmaple0820.github.io/magpie-plugin-pack/> · **商业授权：** [2496155694@qq.com](mailto:2496155694@qq.com)
+
 <p align="center">两个独立插件：<strong>27 家网页版 / IDE AI 渠道（<code>magpie-nest</code>）</strong> + <strong>本机 AI coding agent 桌面 HUD 与 7 个 MCP 工具（<code>magpie-hud</code>）</strong></p>
 
 <p align="center">
   <strong><a href=".github/README.md">English</a> · <a href="README.md">简体中文</a></strong> · <strong><a href="https://hongmaple0820.github.io/magpie-plugin-pack/">在线静态官网</a></strong> · <strong><a href="CONTRIBUTING.zh-CN.md">参与开源贡献</a></strong>
 </p>
 
-> \[ **免费非商用** \] · \[ **允许二次开发** \] · \[ **必须保留署名与上游链接** \] · \[ **商用请联系作者付费授权：[2496155694@qq.com](mailto:2496155694@qq.com)** \] · [完整协议](LICENSE)
+> \[ ✅ **制品免费（含商业使用，无需申请）** \] · 💼 \[ **源码商用需付费书面授权** \] · 📌 \[ **两种情形都必须署名与上游链接** \] · [完整协议](LICENSE)
 
 <p align="center">
   <a href="https://github.com/hongmaple0820/magpie-plugin-pack/actions/workflows/test.yml"><img src="https://github.com/hongmaple0820/magpie-plugin-pack/actions/workflows/test.yml/badge.svg" alt="tests"/></a>
-  <a href="LICENSE"><img src="https://img.shields.io/badge/License-Community%20v1.0%20(Noncommercial)-10b981.svg" alt="License"/></a>
+  <a href="LICENSE"><img src="https://img.shields.io/badge/License-Community%20v2.0%20(%E5%88%B6%E5%93%81%E5%85%8D%E8%B4%B9)-10b981.svg" alt="License"/></a>
   <a href="https://nodejs.org/"><img src="https://img.shields.io/badge/Node.js-%3E%3D22-339933.svg" alt="Node.js"/></a>
   <a href="https://hongmaple0820.github.io/magpie-plugin-pack/"><img src="https://img.shields.io/badge/Website-GitHub%20Pages-6366f1.svg" alt="Docs Website"/></a>
   <a href="CONTRIBUTING.zh-CN.md"><img src="https://img.shields.io/badge/PRs-welcome-f59e0b.svg" alt="PRs Welcome"/></a>
@@ -212,7 +216,7 @@ magpie plugin                         # 看插件 / 账号 / 模型列表
 ## 在线静态官网
 
 - **GitHub Pages 官网**：[https://hongmaple0820.github.io/magpie-plugin-pack/](https://hongmaple0820.github.io/magpie-plugin-pack/)
-- **源码位置**：[`docs/index.html`](./docs/index.html) / [`docs/site.css`](./docs/site.css) / [`docs/site.js`](./docs/site.js)（零构建，默认英文、支持 `中文 / EN` 与暗/亮色切换、27 渠道搜索与筛选、交互式安装命令生成器、许可与打赏区）。
+- **源码位置**：[`docs/index.html`](./docs/index.html) / [`docs/site.css`](./docs/site.css) / [`docs/site.js`](./docs/site.js)（零构建「工程手册」视觉：纸质方格底、衬线 § 标题、文档印章、mono 元信息条与 VERIFIED 终端块；默认英文、支持 `中文 / EN` 与暗/亮色切换、27 渠道目录检索与筛选、交互式安装命令生成器、社区区）。
 - **自动部署**：通过 [`.github/workflows/pages.yml`](./.github/workflows/pages.yml) 自动托管至 GitHub Pages。
 - **本地直开预览**：直接用浏览器打开 `docs/index.html`，或运行 `npx serve docs`。
 
@@ -246,10 +250,10 @@ magpie-plugin-pack/
 ├── docs/                               # 静态官网（GitHub Pages）与设计文档
 │   ├── index.html / site.css / site.js / .nojekyll
 │   ├── magpie-hud-showcase.jpg
-│   └── assets/                         # 赞赏收款码（wxPay.jpg / zfb.jpg）
+│   └── assets/                         # 赞赏与公众号二维码、HUD 截图
 ├── README.md                           # 根目录简体中文说明（本文件）
 ├── CONTRIBUTING.md / .zh-CN.md         # 中英双语贡献指南
-├── LICENSE                             # Magpie Plugin Pack Community License v1.0
+├── LICENSE                             # Magpie Plugin Pack Community License v2.0（制品免费 / 源码商用付费）
 ├── install.ps1 / install.sh            # 一键安装（遍历 plugins/*，两个都装）
 ├── scripts/test-all.mjs                # 跑全部测试
 └── plugins/
@@ -285,18 +289,35 @@ magpie-plugin-pack/
 
 ## 许可证
 
-> **免费非商用 · 允许二次开发 · 必须保留署名与上游 · 商用需联系作者付费授权**
+本项目依据 **[《Magpie Plugin Pack 社区许可协议 v2.0》](./LICENSE)** 授权。核心是一句话：**用我们发布的制品是免费的，改我们的源码去赚钱才需要付费授权。**（基础文本为 PolyForm Perimeter License 1.0.1，叠加制品/源码双轨与署名附加条款；按 v1.0 取得的旧副本仍依 v1.0。）
 
-本项目采用 **[《Magpie Plugin Pack 社区许可协议 v1.0》](./LICENSE)**（基础文本为 PolyForm Noncommercial License 1.0.0，叠加署名与商用授权附加条款）。
+### ✅ 免费 —— 使用制品，无需任何授权
 
-| 你可以 | 你必须 | 你不可以 |
-| :--- | :--- | :--- |
-| ✅ 免费下载、运行、修改源码 | 📌 保留 `LICENSE` 文件与版权声明 | ❌ 任何直接或间接商业收益（售卖、付费中转号池、订阅、广告变现、公司生产部署等） |
-| ✅ 基于源码二次开发（含闭源修改） | 📌 在 README 与界面/发行说明中显著标注原作者与上游仓库 | ❌ 将本项目或其衍生品打包进付费产品 |
-| ✅ 用于个人学习、研究、教学、非营利场景 | 📌 衍生产品附带本协议全文或永久链接 | ❌ 用于任何违法、侵权或违背公序良俗的用途 |
-| ✅ 非盈利性的公开演示与社区分享 | 📌 不得暗示原作者为你的衍生品背书 | ❌ 使用「Magpie Plugin Pack」「鹊巢」「鹊楼」「鸿枫」「hongmaple」作为你的商标或产品名 |
+npm 包（`magpie-nest` / `magpie-hud`）、GitHub Release 四平台离线整包与离线 `.tgz`、`dist/` 输出、静态官网，**拿去做任何事都免费**，包括：
 
-### 署名与上游声明（强制）
+- **公司内部使用** —— 开发与生产环境、任意规模、任意席位与机器，无需申请；
+- **部署进你自有的商业产品或服务** —— 销售、订阅、按量计费、广告变现都可以；制品只是依赖，你的产品完全属于你；
+- **交付收费客户项目** —— 为付费客户安装与配置插件并收取服务费；
+- **付费培训、课程与技术支持**（不得冒充作者或官方渠道）；
+- **个人、教学、科研与非营利组织的任何使用**。
+
+没有传染性、不要求开源、不收版税。你的产品、你的代码、你的数据完全属于你。
+
+### 💼 付费 —— 使用源码进行商业活动
+
+以下情形需事先取得作者书面签署的商业源码授权：
+
+- 为商业目的 **fork 或改造源码**（含私有内部定制版）；
+- **再分发改造后的源码**，或把闭源改造版当作自有产品发布（换皮、改名、重打包）；
+- 基于源码提供 **收费托管、代管、打包或白标服务**（含以渠道实现搭建的商用中转号池）；
+- 把源码的实质性部分 **并进另一款产品**（而非作为依赖使用）。
+
+### 📌 两种情形都适用
+
+- **强制署名** —— 保留 `LICENSE` 与随附的第三方声明，并在至少两处显著位置注明原作者与上游仓库；把未修改的制品当作依赖使用时，一处署名即可。
+- **不得售卖以「替代 Magpie Plugin Pack」为主要目的的竞品。**
+
+### 可粘贴署名块（强制）
 
 任何二次分发与衍生作品，请在说明文档首部与程序界面/发行说明中显著注明：
 
@@ -304,21 +325,12 @@ magpie-plugin-pack/
 本项目基于 Magpie Plugin Pack (magpie-nest / magpie-hud) 二次开发
 原作者：鸿枫 / hongmaple
 上游仓库：https://github.com/hongmaple0820/magpie-plugin-pack
-本项目遵循《Magpie Plugin Pack 社区许可协议 v1.0》：见 LICENSE 文件
+本项目遵循《Magpie Plugin Pack 社区许可协议 v2.0》：见 LICENSE 文件
 ```
 
-### 商业授权
+### 商业授权联系
 
-**任何商业用途必须事先取得作者的书面授权并支付授权费用。** 未获授权的商业使用均属违约，作者保留追究法律责任的权利。
-
-授权申请请说明：使用主体 / 使用场景 / 部署形态 / 预期营收规模 / 授权期限。
-
-- 邮箱：**[2496155694@qq.com](mailto:2496155694@qq.com)**（主题请注明「Magpie Plugin Pack 商业授权」）
-- 微信：**`mapleCx330`**
-- QQ：**`2496155694`**
-- 作者官网：**[https://scale-os.hongmaple.top/](https://scale-os.hongmaple.top/)**
-- 项目官网：**[https://hongmaple0820.github.io/magpie-plugin-pack/](https://hongmaple0820.github.io/magpie-plugin-pack/)**
-- 上游仓库 Issues：**[https://github.com/hongmaple0820/magpie-plugin-pack/issues](https://github.com/hongmaple0820/magpie-plugin-pack/issues)**
+商业源码授权请联系 **[2496155694@qq.com](mailto:2496155694@qq.com)**（主题请注明「Magpie Plugin Pack 商业授权」），说明主体、用途、部署形态、预期营收与期限。微信 `mapleCx330` / QQ `2496155694` 同样可用；QQ 群 `628043364` 仅供技术交流，商业授权请走邮箱或官网。
 
 ### 免责声明
 
@@ -326,7 +338,9 @@ magpie-plugin-pack/
 
 ---
 
-## 知识星球、作者与打赏支持
+## 社区
+
+> 本项目把「协议、作者、知识库、更多产品、赞赏、社群」这一块统一称为 **社区 / Community** —— 官网导航、章节标题、README 章节名与对外沟通一律用这个名称（协议条款本身见上一节）。
 
 **作者：** 鸿枫 / hongmaple · 微信：`mapleCx330` · QQ：`2496155694` · 作者官网：[https://scale-os.hongmaple.top/](https://scale-os.hongmaple.top/) · 项目官网：[https://hongmaple0820.github.io/magpie-plugin-pack/](https://hongmaple0820.github.io/magpie-plugin-pack/) · 邮箱：[2496155694@qq.com](mailto:2496155694@qq.com)
 
@@ -341,17 +355,32 @@ magpie-plugin-pack/
 
 > 📌 直达链接：[https://t.zsxq.com/6T5Eq](https://t.zsxq.com/6T5Eq)
 >
-> ⚠️ 边界说明：知识星球为个人/开发者进阶学习社群，**不等同于商业授权**；任何商业用途须通过邮箱或作者官网单独签署商业授权协议。
+> ⚠️ 边界说明：知识星球是**付费学习社群，不是商业授权通道**。任何商业用途须通过邮箱或作者官网单独签署商业源码授权协议；缴费加入社群不产生任何源码商用权利。
 
 <p align="center">
   <img src="docs/assets/zsxq.jpg" alt="枫琳agent社群 · 知识星球" width="220" />
 </p>
 
+### 📚 知识库（公开）
+
+**Agent OS 知识与工程化治理** —— 一份持续更新的公开知识库：Agent OS 蓝图、落地实践、记忆与上下文策略、评测方法、开源项目推荐与模型排行。鹊巢 / 鹊楼的渠道协议笔记、护栏设计与诚实口径实践也会在这里持续沉淀。
+
+> 📌 打开知识库：[https://my.feishu.cn/wiki/CtlXw9ZXQiDWf6kg8oVcBocfnWb](https://my.feishu.cn/wiki/CtlXw9ZXQiDWf6kg8oVcBocfnWb)
+
+### 🧩 更多产品
+
+更多开源产品、组件与工具，请前往作者官网查看：**[https://scale-os.hongmaple.top/](https://scale-os.hongmaple.top/)**
+
+- [Memloom](https://github.com/hongmaple0820/memloom) · 分层认知与程序性记忆 OS
+- [DSH Plugin Pack](https://github.com/hongmaple0820/dsh-plugin-pack) · DeepSeek Harness 原生插件套件
+- [枫击 MapleStrike](https://github.com/hongmaple0820/maple-strike) · 零外部素材的浏览器战术游戏
+- [Magpie Plugin Pack](https://github.com/hongmaple0820/magpie-plugin-pack) · 本项目：多宿主通用插件套件（鹊巢 27 渠道 + 鹊楼桌面 HUD）
+
 ### ☕ 自愿赞赏
 
 鹊巢插件包聚合了 **27 家网页版 / IDE AI 渠道（`magpie-nest`）** 与 **本机 AI Coding Agent 原生桌面 HUD + 7 个 MCP 工具（`magpie-hud`）**。如果这套插件为你节省了时间或提升了开发体验，欢迎自愿赞赏支持持续协议维护与社区迭代。
 
-> 赞赏完全自愿，不影响你依许可证享有的任何非商业使用权。
+> 赞赏完全自愿，不影响你依许可证享有的任何权利（制品使用本就免费）。
 
 <p align="center">
   <img src="docs/assets/wxPay.jpg" alt="微信赞赏" width="220" />
@@ -363,7 +392,8 @@ magpie-plugin-pack/
 
 | 渠道 | 地址 |
 | --- | --- |
-| 知识星球 | **枫琳agent社群**（¥99/年）：https://t.zsxq.com/6T5Eq （个人进阶学习社群，非商业授权） |
+| 知识星球 | **枫琳agent社群**（¥99/年）：https://t.zsxq.com/6T5Eq （付费学习社群，不是商业授权通道） |
+| 知识库（公开） | https://my.feishu.cn/wiki/CtlXw9ZXQiDWf6kg8oVcBocfnWb |
 | 微信公众号 | **鸿枫技术栈**（下方扫码关注，获取更新动态与技术实战分享） |
 | X (Twitter) | https://x.com/hongmaple0820 |
 | B 站（Bilibili） | https://space.bilibili.com/435181713 |
@@ -371,7 +401,7 @@ magpie-plugin-pack/
 | QQ | `2496155694`（作者 QQ，技术合作与商业授权咨询） |
 | QQ 群 | `628043364`（技术交流、问题反馈；**商业授权请走邮箱、官网或联系作者微信/QQ**） |
 | 邮箱 | [2496155694@qq.com](mailto:2496155694@qq.com) |
-| 作者官网 | https://scale-os.hongmaple.top/ |
+| 作者官网（更多产品） | https://scale-os.hongmaple.top/ |
 | 项目官网 | https://hongmaple0820.github.io/magpie-plugin-pack/ |
 | GitHub 上游 | https://github.com/hongmaple0820/magpie-plugin-pack |
 
@@ -379,4 +409,16 @@ magpie-plugin-pack/
   <img src="docs/assets/wechat-mp.png" alt="微信公众号：鸿枫技术栈" width="200" />
   <br/>
   <sub>微信公众号：<strong>鸿枫技术栈</strong></sub>
+</p>
+
+---
+
+## ⭐ Star History
+
+[![Star History Chart](https://api.star-history.com/svg?repos=hongmaple0820/magpie-plugin-pack&type=Date)](https://star-history.com/#hongmaple0820/magpie-plugin-pack&Date)
+
+---
+
+<p align="center">
+  <sub>Magpie Plugin Pack · 由 鸿枫 (hongmaple) 构建 · <a href="https://github.com/hongmaple0820/magpie-plugin-pack">GitHub</a> · <a href="https://hongmaple0820.github.io/magpie-plugin-pack/">官网</a> · <a href="https://my.feishu.cn/wiki/CtlXw9ZXQiDWf6kg8oVcBocfnWb">知识库</a> · <a href="https://t.zsxq.com/6T5Eq">知识星球</a></sub>
 </p>
