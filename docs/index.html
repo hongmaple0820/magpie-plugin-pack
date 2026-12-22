@@ -747,54 +747,32 @@
       </div>
     </section>
 
-    <!-- ══════════════════════════ 13 / FEEDBACK & STATS ══════════════════════════ -->
+    <!-- ══════════════════════════ 13 / FEEDBACK ══════════════════════════ -->
     <section class="section" id="feedback">
       <div class="container">
         <div class="sec-head">
           <div class="sec-num mono">13</div>
           <div class="sec-copy">
-            <h2 class="sec-title"><span class="hash" aria-hidden="true">§</span> <span data-i18n="feedbackTitle">Guestbook &amp; Stats</span></h2>
+            <h2 class="sec-title"><span class="hash" aria-hidden="true">§</span> <span data-i18n="feedbackTitle">Guestbook</span></h2>
             <p class="sec-desc" data-i18n="feedbackDesc">
-              Leave a public message without leaving the site (stored as GitHub Issues) and see live repository numbers. No backend, no tracking scripts.
+              Leave a public message without leaving the site — stored as GitHub Issues. No backend, no tracking scripts. Site traffic numbers live in the Magpie HUD overview, not here.
             </p>
           </div>
           <div class="sec-tag mono" data-i18n="secTagFeedback">FEEDBACK</div>
         </div>
 
-        <div class="feedback-grid">
-          <article class="panel feedback-board">
-            <div class="panel-head">
-              <span class="panel-code mono">13.1</span>
-              <h3 data-i18n="guestbookTitle">Guestbook</h3>
-            </div>
-            <p class="feedback-hint" data-i18n="guestbookHint">Messages live in GitHub Issues with the <code>guestbook</code> label — public, permanent and moderation-friendly.</p>
-            <div id="guestbookList" class="guestbook-list" aria-live="polite"></div>
-            <div class="guestbook-actions">
-              <a id="guestbookWrite" class="btn btn-primary btn-sm" href="https://github.com/hongmaple0820/magpie-plugin-pack/issues/new?labels=guestbook" target="_blank" rel="noreferrer noopener" data-i18n="guestbookWrite">Write a message ↗</a>
-              <a id="guestbookAll" class="btn btn-secondary btn-sm" href="https://github.com/hongmaple0820/magpie-plugin-pack/issues?q=label%3Aguestbook" target="_blank" rel="noreferrer noopener" data-i18n="guestbookAll">View all ↗</a>
-            </div>
-          </article>
-
-          <article class="panel feedback-stats">
-            <div class="panel-head">
-              <span class="panel-code mono">13.2</span>
-              <h3 data-i18n="statsTitle">Site stats</h3>
-            </div>
-            <p class="feedback-hint" data-i18n="statsHint">Live from the public GitHub API; cached locally for 10 minutes. Offline or rate-limited visitors still see static links.</p>
-            <dl class="stats-grid" id="statsGrid">
-              <div class="stat-cell"><dt data-i18n="statStars">Stars</dt><dd id="statStars" class="mono">—</dd></div>
-              <div class="stat-cell"><dt data-i18n="statForks">Forks</dt><dd id="statForks" class="mono">—</dd></div>
-              <div class="stat-cell"><dt data-i18n="statWatchers">Watchers</dt><dd id="statWatchers" class="mono">—</dd></div>
-              <div class="stat-cell"><dt data-i18n="statIssues">Open issues</dt><dd id="statIssues" class="mono">—</dd></div>
-              <div class="stat-cell"><dt data-i18n="statRelease">Latest release</dt><dd id="statRelease" class="mono">—</dd></div>
-              <div class="stat-cell"><dt data-i18n="statVisits">Your visits</dt><dd id="statVisits" class="mono">—</dd></div>
-            </dl>
-            <p class="feedback-foot mono">
-              <span id="statsUpdated" aria-live="polite"></span>
-              <a href="https://github.com/hongmaple0820/magpie-plugin-pack" target="_blank" rel="noreferrer noopener">GitHub ↗</a>
-            </p>
-          </article>
-        </div>
+        <article class="panel feedback-board">
+          <div class="panel-head">
+            <span class="panel-code mono">13.1</span>
+            <h3 data-i18n="guestbookTitle">Guestbook</h3>
+          </div>
+          <p class="feedback-hint" data-i18n="guestbookHint">Messages live in GitHub Issues with the <code>guestbook</code> label — public, permanent and moderation-friendly.</p>
+          <div id="guestbookList" class="guestbook-list" aria-live="polite"></div>
+          <div class="guestbook-actions">
+            <a id="guestbookWrite" class="btn btn-primary btn-sm" href="https://github.com/hongmaple0820/magpie-plugin-pack/issues/new?labels=guestbook" target="_blank" rel="noreferrer noopener" data-i18n="guestbookWrite">Write a message ↗</a>
+            <a id="guestbookAll" class="btn btn-secondary btn-sm" href="https://github.com/hongmaple0820/magpie-plugin-pack/issues?q=label%3Aguestbook" target="_blank" rel="noreferrer noopener" data-i18n="guestbookAll">View all ↗</a>
+          </div>
+        </article>
       </div>
     </section>
 
@@ -962,7 +940,6 @@
   <script src="./guides.js"></script>
   <script src="./docs-data.js"></script>
   <script src="./markdown.js"></script>
-  <script src="./stats-snapshot.js"></script>
   <script src="./site.js"></script>
   <script type="module" src="./receipt-demo.mjs"></script>
 </body>

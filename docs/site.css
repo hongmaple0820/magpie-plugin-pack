@@ -2785,16 +2785,9 @@ html[lang='zh-CN'] .hero-title-2 {
   cursor: zoom-in;
 }
 
-/* ── 12 / 留言板与网站统计 ─────────────────────────────────────────────── */
-.feedback-grid {
-  display: grid;
-  grid-template-columns: minmax(0, 1.25fr) minmax(0, 1fr);
-  gap: 16px;
+/* ── 12 / 留言板 ─────────────────────────────────────────────────────────── */
+.feedback-board {
   margin-top: 18px;
-}
-
-.feedback-board,
-.feedback-stats {
   padding: 18px 20px 20px;
 }
 
@@ -2867,46 +2860,6 @@ html[lang='zh-CN'] .hero-title-2 {
   flex-wrap: wrap;
   gap: 8px;
   margin-top: 14px;
-}
-
-.stats-grid {
-  display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 1px;
-  margin: 0;
-  background: var(--rule);
-  border: 1px solid var(--rule);
-}
-
-.stat-cell {
-  padding: 12px 13px;
-  background: var(--paper-2);
-}
-
-.stat-cell dt {
-  font-family: var(--font-mono);
-  font-size: 9.5px;
-  letter-spacing: 0.1em;
-  text-transform: uppercase;
-  color: var(--ink-3);
-}
-
-.stat-cell dd {
-  margin: 4px 0 0;
-  font-size: 20px;
-  font-weight: 600;
-  color: var(--ink);
-  line-height: 1.2;
-}
-
-.feedback-foot {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 10px;
-  margin: 12px 0 0;
-  font-size: 10.5px;
-  color: var(--ink-3);
 }
 
 .feedback-foot a {
@@ -3090,12 +3043,6 @@ html[lang='zh-CN'] .hero-title-2 {
   }
   .doc-reader-body {
     padding: 16px 16px 28px;
-  }
-  .feedback-grid {
-    grid-template-columns: 1fr;
-  }
-  .stats-grid {
-    grid-template-columns: 1fr 1fr;
   }
   .site-search {
     margin-bottom: 20px;

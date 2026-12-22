@@ -323,8 +323,8 @@
       docsOpen: 'Read',
       docReaderSource: 'Source ↗',
 
-      feedbackTitle: 'Guestbook & Stats',
-      feedbackDesc: 'Leave a public message without leaving the site (stored as GitHub Issues) and see live repository numbers. No backend, no tracking scripts.',
+      feedbackTitle: 'Guestbook',
+      feedbackDesc: 'Leave a public message without leaving the site — stored as GitHub Issues. No backend, no tracking scripts. Site traffic numbers live in the Magpie HUD overview, not here.',
       guestbookTitle: 'Guestbook',
       guestbookHint: 'Messages live in GitHub Issues with the guestbook label — public, permanent and moderation-friendly.',
       guestbookWrite: 'Write a message ↗',
@@ -334,18 +334,6 @@
       guestbookError: 'Messages are unavailable right now (offline or rate-limited). Open GitHub Issues to read or post.',
       guestbookOpen: 'Open on GitHub ↗',
       guestbookAnonymous: 'Anonymous',
-      statsTitle: 'Site stats',
-      statsHint: 'Live from the public GitHub API; cached locally for 10 minutes. Offline or rate-limited visitors still see static links.',
-      statStars: 'Stars',
-      statForks: 'Forks',
-      statWatchers: 'Watchers',
-      statIssues: 'Open issues',
-      statRelease: 'Latest release',
-      statVisits: 'Your visits',
-      statsUpdated: 'Updated',
-      statsOffline: 'GitHub API unreachable — showing cached or placeholder values.',
-      statsSnapshot: 'GitHub API rate-limited — snapshot from {date}; open GitHub for live numbers.',
-      statsVisitsUnit: 'time(s) on this device',
 
       roadmapTitle: 'Roadmap',
       roadmapDesc: 'What is shipping now, what comes next and what is further out. A direction, not a contract — shipped work is recorded in the changelog.',
@@ -622,8 +610,8 @@
       docsOpen: '阅读',
       docReaderSource: '源文件 ↗',
 
-      feedbackTitle: '留言与统计',
-      feedbackDesc: '不用离开本站就能公开留言（内容保存在 GitHub Issues），并查看仓库实时数据。零后端、无追踪脚本。',
+      feedbackTitle: '留言板',
+      feedbackDesc: '不用离开本站就能公开留言（内容保存在 GitHub Issues）。零后端、无追踪脚本。站点访问量在鹊楼 HUD 的总览里看，官网不再展示统计面板。',
       guestbookTitle: '留言板',
       guestbookHint: '留言保存在带 guestbook 标签的 GitHub Issue 中——公开、可追溯、便于管理。',
       guestbookWrite: '写留言 ↗',
@@ -633,18 +621,6 @@
       guestbookError: '暂时无法读取留言（离线或触发限流），可前往 GitHub Issues 查看或发布。',
       guestbookOpen: '在 GitHub 打开 ↗',
       guestbookAnonymous: '匿名访客',
-      statsTitle: '网站统计',
-      statsHint: '数据来自 GitHub 公开 API，本地缓存 10 分钟；离线或限流时仍保留静态入口。',
-      statStars: 'Star',
-      statForks: 'Fork',
-      statWatchers: '关注',
-      statIssues: '开放 Issue',
-      statRelease: '最新版本',
-      statVisits: '你的访问',
-      statsUpdated: '更新时间',
-      statsOffline: 'GitHub API 暂不可达，显示缓存或占位值。',
-      statsSnapshot: 'GitHub API 限流中 · 显示 {date} 的统计快照，实时数据请打开 GitHub。',
-      statsVisitsUnit: '次（本机）',
 
       roadmapTitle: '更新路线图',
       roadmapDesc: '正在做什么、下一步做什么、更远处规划什么。路线图表达方向而非承诺；已完成的工作都记录在更新日志里。',
@@ -1334,11 +1310,11 @@
     openDocReader(key)
   }
 
-  // 留言板与网站统计：静态站零后端，读取 GitHub 公开 API，结果本地缓存 10 分钟，失败时降级为静态入口。
+  // 留言板：静态站零后端，读取 GitHub 公开 API，结果本地缓存 10 分钟，失败时降级为静态入口。
+  // 站点访问量已迁到鹊楼 HUD 展示，官网这边只做一次静默上报（见 reportVisit）。
   const API_REPO = 'https://api.github.com/repos/hongmaple0820/magpie-plugin-pack'
-  const STATS_SNAPSHOT = window.MAGPIE_STATS_SNAPSHOT || null
   const CACHE_TTL = 10 * 60 * 1000
-  const feedbackState = { loaded: false, issues: null, error: false, repo: null, release: null }
+  const feedbackState = { loaded: false, issues: null, error: false }
 
   function readCache(key) {
     try {
@@ -1360,22 +1336,42 @@
     }
   }
 
-  function bumpVisits() {
-    try {
-      const key = 'magpie.pack.site.visits'
-      const next = (parseInt(window.localStorage.getItem(key) || '0', 10) || 0) + 1
-      window.localStorage.setItem(key, String(next))
-      return next
-    } catch (_err) {
-      return null
-    }
-  }
+  // 站点访问上报：官网不再展示统计面板（数字在鹊楼 HUD 总览里看），这里只在首屏静默打一次点。
+  // 隐私边界：不发 Cookie、不读本机任何信息、不做指纹；sessionStorage 去重保证同一标签页会话只报一次；
+  // 端点不可达或被隐私插件拦截时静默失败，绝不影响页面任何功能。
+  const STATS_HIT_ENDPOINT = 'https://magpie-stats.hongmaple.top/hit'
+  const VISIT_FLAG = 'magpie.pack.site.hit'
 
-  function formatCount(value) {
-    if (value == null || value === '') return '—'
-    const num = Number(value)
-    if (!Number.isFinite(num)) return '—'
-    return num >= 1000 ? `${(num / 1000).toFixed(1)}k` : String(num)
+  function reportVisit() {
+    try {
+      if (window.sessionStorage.getItem(VISIT_FLAG)) return
+      window.sessionStorage.setItem(VISIT_FLAG, '1')
+    } catch (_err) {
+      /* 隐私模式禁用存储时照常上报一次，不因存储失败丢计数 */
+    }
+    const body = JSON.stringify({ path: window.location.pathname })
+    try {
+      if (typeof navigator !== 'undefined' && typeof navigator.sendBeacon === 'function') {
+        // text/plain 属于 CORS 简单请求，不会触发预检；端点不解析 body，只按 Origin + 边缘 IP 计数
+        const blob = new Blob([body], { type: 'text/plain;charset=UTF-8' })
+        if (navigator.sendBeacon(STATS_HIT_ENDPOINT, blob)) return
+      }
+    } catch (_err) {
+      /* 回落到 fetch */
+    }
+    try {
+      if (typeof fetch === 'function') {
+        fetch(STATS_HIT_ENDPOINT, {
+          method: 'POST',
+          mode: 'cors',
+          keepalive: true,
+          headers: { 'Content-Type': 'text/plain;charset=UTF-8' },
+          body,
+        }).catch(() => {})
+      }
+    } catch (_err) {
+      /* 上报失败不影响页面 */
+    }
   }
 
   function renderGuestbook() {
@@ -1409,55 +1405,15 @@
     }).join('')
   }
 
-  function renderStats() {
-    const t = UI[state.lang]
-    const repo = feedbackState.repo || {}
-    const release = feedbackState.release || {}
-    const set = (id, text) => {
-      const el = document.getElementById(id)
-      if (el) el.textContent = text
-    }
-    // 实时 API 不可用时退回仓库内的统计快照，避免整块统计区只有「—」看起来像没做。
-    const stat = (live, fallback) => formatCount(live != null ? live : fallback)
-    const snap = STATS_SNAPSHOT
-    set('statStars', stat(repo.stargazers_count, snap && snap.stars))
-    set('statForks', stat(repo.forks_count, snap && snap.forks))
-    set('statWatchers', stat(repo.subscribers_count, snap && snap.watchers))
-    set('statIssues', stat(repo.open_issues_count, snap && snap.issues))
-    set('statRelease', release.tag_name ? String(release.tag_name) : `v${VERSION}`)
-    const visits = feedbackState.visits
-    const visitsEl = document.getElementById('statVisits')
-    if (visitsEl) visitsEl.textContent = visits == null ? '—' : `${visits} ${t.statsVisitsUnit}`
-    const updatedEl = document.getElementById('statsUpdated')
-    if (updatedEl) {
-      const when = feedbackState.fetchedAt ? new Date(feedbackState.fetchedAt).toLocaleString() : ''
-      if (!feedbackState.repo && STATS_SNAPSHOT && STATS_SNAPSHOT.updated) {
-        updatedEl.textContent = t.statsSnapshot.replace('{date}', STATS_SNAPSHOT.updated)
-      } else {
-        updatedEl.textContent = feedbackState.error
-          ? t.statsOffline
-          : `${t.statsUpdated}: ${when}`
-      }
-    }
-  }
-
   async function loadFeedback() {
     const listEl = document.getElementById('guestbookList')
     const t = UI[state.lang]
-    feedbackState.visits = bumpVisits()
-    feedbackState.fetchedAt = Date.now()
 
     const cachedIssues = readCache('magpie.pack.site.cache.guestbook')
-    const cachedStats = readCache('magpie.pack.site.cache.stats')
     if (cachedIssues) feedbackState.issues = cachedIssues
-    if (cachedStats) {
-      feedbackState.repo = cachedStats.repo || null
-      feedbackState.release = cachedStats.release || null
-    }
     if (listEl && !feedbackState.issues) listEl.innerHTML = `<p class="guestbook-msg">${esc(t.guestbookLoading)}</p>`
-    renderStats()
 
-    if (cachedIssues && cachedStats) {
+    if (cachedIssues) {
       feedbackState.loaded = true
       renderGuestbook()
       return
@@ -1465,33 +1421,16 @@
     if (typeof fetch !== 'function') {
       feedbackState.error = true
       renderGuestbook()
-      renderStats()
       return
     }
 
     try {
       const headers = { Accept: 'application/vnd.github+json' }
-      const [issuesRes, repoRes, releaseRes] = await Promise.all([
-        fetch(`${API_REPO}/issues?labels=guestbook&state=open&per_page=8&sort=created&direction=desc`, { headers }),
-        fetch(API_REPO, { headers }),
-        fetch(`${API_REPO}/releases/latest`, { headers }),
-      ])
+      const issuesRes = await fetch(`${API_REPO}/issues?labels=guestbook&state=open&per_page=8&sort=created&direction=desc`, { headers })
       if (issuesRes.ok) {
         const issues = await issuesRes.json()
         feedbackState.issues = Array.isArray(issues) ? issues.filter((item) => !item.pull_request) : []
         writeCache('magpie.pack.site.cache.guestbook', feedbackState.issues)
-      }
-      if (repoRes.ok) {
-        const repo = await repoRes.json()
-        feedbackState.repo = repo
-        if (releaseRes.ok) {
-          try {
-            feedbackState.release = await releaseRes.json()
-          } catch (_err) {
-            feedbackState.release = null
-          }
-        }
-        writeCache('magpie.pack.site.cache.stats', { repo: feedbackState.repo, release: feedbackState.release })
       }
       feedbackState.error = !issuesRes.ok && !feedbackState.issues
     } catch (_err) {
@@ -1499,7 +1438,6 @@
     }
     feedbackState.loaded = true
     renderGuestbook()
-    renderStats()
   }
 
   function renderFeedback() {
@@ -1511,7 +1449,6 @@
       loadFeedback()
     } else {
       renderGuestbook()
-      renderStats()
     }
   }
 
@@ -2303,6 +2240,8 @@
 
     initSponsorRibbon()
     renderAll()
+    // 首屏渲染完再打点，不占关键路径；失败静默，用户完全无感
+    reportVisit()
 
     // 可分享的搜索深链：?search=安装 直接打开命令面板并填充关键词
     try {

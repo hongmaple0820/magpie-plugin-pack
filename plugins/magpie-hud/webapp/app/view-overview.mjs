@@ -44,6 +44,129 @@ function ensureReceiptHost() {
   return receiptHost;
 }
 
+// 站点数据卡片：跨轮询复用同一个 DOM 与同一份客户端缓存。
+// 总览每几秒重渲染一次，重建卡片会闪；这里只改文本节点。
+const SITE_CARD_TTL_MS = 5 * 60_000;
+const siteCardState = { data: null, at: 0, loading: false, error: null };
+const numberFmt = new Intl.NumberFormat("en-US");
+let siteCardEl = null;
+let siteCardRefs = null;
+
+function setSiteValue(node, value) {
+  if (!node) return false;
+  const missing = value == null || !Number.isFinite(value);
+  node.textContent = missing ? "—" : numberFmt.format(value);
+  node.classList.toggle("is-missing", missing);
+  return !missing;
+}
+
+function paintSiteCard() {
+  const refs = siteCardRefs;
+  if (!refs) return;
+  const data = siteCardState.data;
+  const g = data?.github;
+  const n = data?.npm;
+  const s = data?.site;
+  setSiteValue(refs.pv, s?.pv);
+  setSiteValue(refs.uv, s?.uv);
+  setSiteValue(refs.npm, n?.weekly);
+  setSiteValue(refs.stars, g?.stars);
+  setSiteValue(refs.forks, g?.forks);
+  setSiteValue(refs.issues, g?.issues);
+
+  const notes = [];
+  let level = "";
+  if (siteCardState.loading && !data) {
+    notes.push("正在读取站点数据…");
+  } else if (siteCardState.error) {
+    notes.push(`读取失败：${siteCardState.error}`);
+    level = "warn";
+  } else if (data) {
+    const degraded = Array.isArray(data.degraded) ? data.degraded : [];
+    const siteDown = degraded.find((d) => d.id === "site");
+    const ghDown = degraded.find((d) => d.id === "github");
+    const npmDown = degraded.find((d) => d.id === "npm");
+    if (siteDown) {
+      // 端点未部署是正常的中间态：说清楚，不用假数字糊过去
+      notes.push(`访问量：${siteDown.error} · 部署计数端点后自动显示`);
+      level = "warn";
+    }
+    if (ghDown) notes.push(`仓库数据：${ghDown.error}`);
+    if (npmDown) notes.push(`npm 下载：${npmDown.error}`);
+    const when = data.at ? new Date(data.at).toLocaleTimeString("zh-CN", { hour: "2-digit", minute: "2-digit" }) : "";
+    if (!notes.length) notes.push(`更新于 ${when} · 每 10 分钟自动刷新`);
+    else if (when) notes.push(`其余数据更新于 ${when}`);
+  } else {
+    notes.push("尚未读取");
+  }
+  refs.note.textContent = notes.join(" · ");
+  refs.note.classList.toggle("warn", level === "warn");
+  if (refs.refreshBtn) refs.refreshBtn.disabled = siteCardState.loading;
+}
+
+async function loadSiteCard(force = false) {
+  if (siteCardState.loading) return;
+  const fresh = siteCardState.data && Date.now() - siteCardState.at < SITE_CARD_TTL_MS;
+  if (!force && fresh) return;
+  siteCardState.loading = true;
+  paintSiteCard();
+  const out = await api.siteStats(force);
+  siteCardState.loading = false;
+  siteCardState.at = Date.now();
+  if (out && out.ok !== false) {
+    siteCardState.data = out;
+    siteCardState.error = null;
+  } else {
+    siteCardState.data = null;
+    siteCardState.error = out?.error || "站点数据接口不可达";
+  }
+  paintSiteCard();
+}
+
+function siteStatsCard() {
+  if (siteCardEl) {
+    void loadSiteCard();
+    return siteCardEl;
+  }
+  const card = el("section", "card");
+  const head = el("div", "card-head");
+  const right = el("div");
+  right.style.display = "flex";
+  right.style.alignItems = "center";
+  right.style.gap = "8px";
+  const refreshBtn = el("button", "mh-btn ghost xs", "刷新");
+  refreshBtn.type = "button";
+  refreshBtn.addEventListener("click", () => void loadSiteCard(true));
+  const openBtn = el("button", "mh-btn ghost xs", "打开官网");
+  openBtn.type = "button";
+  openBtn.addEventListener("click", () => window.open("https://magpie-plugin-pack.hongmaple.top/", "_blank", "noopener"));
+  right.append(el("span", "hint", "官网访问 · npm · 仓库"), openBtn, refreshBtn);
+  head.append(el("h2", "", "站点数据"), right);
+
+  const grid = el("div", "ov-site-grid");
+  const makeCell = (label) => {
+    const cell = el("div", "ov-site-cell");
+    const value = el("div", "ov-site-v is-missing", "—");
+    cell.append(el("div", "ov-site-k", label), value);
+    grid.append(cell);
+    return value;
+  };
+  siteCardRefs = {
+    pv: makeCell("官网 PV"),
+    uv: makeCell("独立访客 UV"),
+    npm: makeCell("npm 周下载"),
+    stars: makeCell("GitHub Stars"),
+    forks: makeCell("Forks"),
+    issues: makeCell("Open issues"),
+    note: el("p", "ov-site-note", "正在读取站点数据…"),
+    refreshBtn,
+  };
+  card.append(head, grid, siteCardRefs.note);
+  siteCardEl = card;
+  void loadSiteCard();
+  return card;
+}
+
 export function renderOverview(body, actEl, ctx) {
   const { store, sessions, summaryProviders, actions } = ctx;
   const settings = store.settings ?? {};
@@ -449,5 +572,9 @@ export function renderOverview(body, actEl, ctx) {
 
   grid.append(colL, colR);
   frag.append(grid);
+
+  // 4. 站点数据：官网访问量 + npm 下载 + 仓库热度（数据自官网/公开 API，不采集本机行为）
+  frag.append(siteStatsCard());
+
   body.replaceChildren(frag);
 }

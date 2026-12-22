@@ -24,7 +24,6 @@
     "docs:check": "node scripts/sync-docs.mjs --check && node scripts/sync-receipt.mjs --check && node scripts/sync-releases.mjs --check && node scripts/sync-marketplace.mjs --check",
     "marketplace:sync": "node scripts/sync-marketplace.mjs",
     "marketplace:check": "node scripts/sync-marketplace.mjs --check",
-    "stats:sync": "node scripts/sync-stats.mjs",
     "test:cli": "node --test scripts/magpie-pack.test.mjs",
     "test": "node scripts/test-all.mjs",
     "smoke:nest": "node plugins/magpie-nest/tools/smoke-channels.mjs",

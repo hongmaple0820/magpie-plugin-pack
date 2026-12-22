@@ -492,18 +492,16 @@ check("官网包含 roadmap / changelog / tutorial / faq 章节并进入导航",
   return "4 个章节 · 8 个锚点";
 });
 
-check("index.html 先加载 releases.js / guides.js / stats-snapshot.js 再加载 site.js", () => {
+check("index.html 先加载 releases.js / guides.js 再加载 site.js", () => {
   const html = read("docs/index.html");
   const rel = html.indexOf("releases.js");
   const guide = html.indexOf("guides.js");
-  const snap = html.indexOf("stats-snapshot.js");
   const site = html.indexOf("site.js");
   assert(rel !== -1, "index.html 未加载 releases.js");
   assert(guide !== -1, "index.html 未加载 guides.js");
-  assert(snap !== -1, "index.html 未加载 stats-snapshot.js（统计离线快照）");
   assert(site !== -1, "index.html 未加载 site.js");
-  assert(rel < guide && guide < snap && snap < site, "加载顺序必须是 releases.js → guides.js → stats-snapshot.js → site.js");
-  return "releases.js → guides.js → stats-snapshot.js → site.js";
+  assert(rel < guide && guide < site, "加载顺序必须是 releases.js → guides.js → site.js");
+  return "releases.js → guides.js → site.js";
 });
 
 check("官网提供站点图标（favicon），浏览器标签栏可见", () => {
@@ -552,30 +550,48 @@ check("官网提供快速上到顶 / 快速下到底按钮（固定悬浮、键�
   return "quickJump · jumpTop / jumpBottom · 固定悬浮 + 减动效兼容";
 });
 
-check("官网包含 #feedback 留言板与站点统计并进入导航", () => {
+check("官网 #feedback 只保留留言板，站点统计迁到鹊楼 HUD（页面仅静默打点）", () => {
   const html = read("docs/index.html");
-  for (const id of ["feedback", "guestbookList", "guestbookWrite", "guestbookAll", "statsGrid", "statStars", "statForks", "statWatchers", "statIssues", "statRelease", "statVisits", "statsUpdated"]) {
+  for (const id of ["feedback", "guestbookList", "guestbookWrite", "guestbookAll"]) {
     assert(html.includes(`id="${id}"`), `index.html 缺少 id="${id}"`);
   }
   assert(/href="#feedback"/.test(html), "导航缺少 #feedback 链接");
+
+  // 统计面板整块移除：页面上不能再出现旧的统计节点，否则「官网和 HUD 都能看数字」会分裂口径
+  for (const gone of ["statsGrid", "statStars", "statForks", "statWatchers", "statIssues", "statRelease", "statVisits", "statsUpdated", "stats-snapshot.js"]) {
+    assert(!html.includes(gone), `index.html 仍包含已移除的统计节点：${gone}`);
+  }
+
   const site = read("docs/site.js");
-  assert(site.includes("api.github.com/repos/hongmaple0820/magpie-plugin-pack"), "site.js 未通过 GitHub 公开 API 读取仓库统计");
+  assert(site.includes("api.github.com/repos/hongmaple0820/magpie-plugin-pack"), "site.js 未通过 GitHub 公开 API 读取留言");
   assert(site.includes("labels=guestbook"), "site.js 未以 guestbook 标签读取 / 提交留言");
   assert(site.includes("magpie.pack.site.cache.guestbook"), "site.js 缺少留言本地缓存（离线降级）");
-  assert(site.includes("magpie.pack.site.visits"), "site.js 缺少本地访问计数");
-  assert(site.includes("STATS_SNAPSHOT") && site.includes("{date}"), "site.js 缺少 GitHub API 限流时的统计快照降级");
-  const snapshot = read("docs/stats-snapshot.js");
-  for (const key of ["stars", "forks", "watchers", "issues", "updated"]) {
-    assert(snapshot.includes(`"${key}"`), `stats-snapshot.js 缺少 ${key}`);
+  assert(!site.includes("magpie.pack.site.visits"), "site.js 仍保留本机 localStorage 访问计数（已迁到服务端 PV/UV）");
+  assert(!site.includes("MAGPIE_STATS_SNAPSHOT"), "site.js 仍引用已删除的统计快照");
+  assert(!site.includes("renderStats"), "site.js 仍保留 renderStats（统计面板已移除）");
+
+  // 静默打点：首屏上报一次、会话内去重、失败静默
+  for (const token of ["https://magpie-stats.hongmaple.top/hit", "sendBeacon", "sessionStorage", "reportVisit"]) {
+    assert(site.includes(token), `site.js 缺少访问上报实现：${token}`);
   }
-  // 零后端 / 无第三方追踪：只允许 GitHub 公开 API，不引入统计 SDK 或外域脚本
+  assert(/renderAll\(\)[\s\S]{0,200}reportVisit\(\)/.test(site), "site.js 未在首屏渲染后调用 reportVisit");
+
+  const endpoint = read("workers/site-stats/src/index.mjs");
+  for (const token of ["/hit", "CF-Connecting-IP", "UV_SALT", "SITE_STATS", "magpie-site-stats"]) {
+    assert(endpoint.includes(token) || read("workers/site-stats/wrangler.toml").includes(token), `计数端点缺少 ${token}`);
+  }
+
+  // 零后端 / 无第三方追踪：只允许本站脚本与自建计数端点，不引入统计 SDK 或外域脚本
   const externalScripts = (html.match(/<script[^>]+src="(https?:)?\/\//g) || []).length;
   assert(externalScripts === 0, `index.html 引入了 ${externalScripts} 个外域脚本（应为零依赖、无第三方追踪）`);
   const css = read("docs/site.css");
-  for (const cls of [".feedback-grid", ".guestbook-list", ".guestbook-item", ".stats-grid", ".stat-cell"]) {
+  for (const cls of [".feedback-board", ".guestbook-list", ".guestbook-item"]) {
     assert(css.includes(cls), `docs/site.css 缺少 ${cls}`);
   }
-  return "留言板 / 统计 12 个节点 + 本地缓存 + 无外域脚本";
+  for (const gone of [".stats-grid", ".stat-cell", ".feedback-stats"]) {
+    assert(!css.includes(gone), `docs/site.css 仍保留已移除的样式：${gone}`);
+  }
+  return "留言板 4 节点 + 静默打点 /hit · 统计面板与快照已移除";
 });
 
 check("官网包含 #receipt 3D 热敏小票在线体验，直接复用主项目模块", () => {
@@ -662,8 +678,14 @@ check("开源规范包含 §9 / §10 / §11 / §12 / §13 / §14 与 CLI 入口�
   assert(doc.includes("v2.7"), "开源规范版本历史缺少 v2.7");
   assert(doc.includes("v2.9") && doc.includes("双入口统一"), "开源规范缺少 v2.9 双入口统一约定");
   assert(doc.includes("v2.10") && doc.includes("赞助与商业推荐披露"), "开源规范缺少 v2.10 赞助披露约定");
+  assert(doc.includes("v2.11") && doc.includes("静默打点"), "开源规范缺少 v2.11 站点统计迁到 HUD 约定");
+  // 只在 §12 正文里禁止旧口径（版本历史里的旧条目是历史记录，保留）
+  const s12 = doc.slice(doc.indexOf("## 12."), doc.indexOf("## 13."));
+  assert(!s12.includes("stats-snapshot.js"), "§12 仍引用已删除的 docs/stats-snapshot.js");
+  assert(!s12.includes("stats:sync"), "§12 仍引用已删除的 stats:sync 脚本");
+  assert(s12.includes("sendBeacon") && s12.includes("SHA-256"), "§12 未约定静默打点与盐化 IP 哈希");
   assert(doc.includes("magpie-pack"), "§10 未约定统一 CLI");
-  return "v2.10";
+  return "v2.11";
 });
 
 // ── 平台说明文档（各大 Agent 市场清单 + 双语 LISTING）门禁 ──

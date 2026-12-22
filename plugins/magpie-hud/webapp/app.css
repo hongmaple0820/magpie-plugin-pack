@@ -957,6 +957,44 @@ body.slot-mode .skel-kpis { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 .ov-intel-top b { font-size: 12px; flex: 1 1 auto; }
 .ov-intel-sub { font-size: 12px; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 
+/* ── 站点数据（官网访问 + 仓库热度 + npm 下载）──────────────────────── */
+.ov-site-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(104px, 1fr));
+  gap: 8px;
+}
+.ov-site-cell {
+  display: grid;
+  gap: 2px;
+  padding: 8px 10px;
+  border-radius: var(--r-md);
+  border: 1px solid var(--line);
+  background: var(--card-2);
+  min-width: 0;
+}
+.ov-site-k {
+  font-size: 11px;
+  color: var(--muted);
+  letter-spacing: 0.04em;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.ov-site-v {
+  font-size: 18px;
+  font-weight: 650;
+  color: var(--fg);
+  font-variant-numeric: tabular-nums;
+  line-height: 1.2;
+}
+.ov-site-v.is-missing { color: var(--muted); font-weight: 500; }
+.ov-site-note {
+  font-size: 11.5px;
+  color: var(--muted);
+  line-height: 1.5;
+}
+.ov-site-note.warn { color: var(--warn); }
+
 /* ── 多 Engine 上屏编排器 ──────────────────────────────── */
 .hud-order-strip { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; max-width: 520px; }
 .hud-order-pill {

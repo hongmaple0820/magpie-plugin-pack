@@ -1,7 +1,7 @@
 # 鸿枫开源项目规范 / Open Source Guidelines
 
 > **适用范围：** `magpie-plugin-pack`、`dsh-plugin-pack`、`memloom`、`maple-strike` 及其它由鸿枫维护的开源项目。
-> **版本：** v2.10 · 2026-12-22
+> **版本：** v2.11 · 2026-12-22
 > **协议基准：** Community License v2.0 = PolyForm Perimeter License 1.0.1 + Additional Terms（制品免费 / 源码商用付费）。
 > **效力顺序：** 单个项目仓库的 `AGENTS.md`、`README*`、`LICENSE` 与本文冲突时，以项目文件为准，并同步修订本文。旧版本项目文件尚未升级时，仍按其自身版本执行。
 
@@ -140,11 +140,13 @@
   - 原来指向 `github.com/<owner>/<repo>/blob/main/...` 的文档主入口一律改为站内预览，GitHub 原文件仅作阅读器里的「源文件 ↗」次级链接；支持 `#docs?doc=<key>` 深链直达。文档卡片与按钮文案不得带 `↗` 等外链暗示，避免用户误以为必须跳 GitHub 才能阅读。
   - 教程步骤配图用仓库已有截图，`alt` 双语、点击放大，二维码 / 关键图不得使用 `loading="lazy"`。
 - **在线留言（零后端）**：
-  - 留言板必须进入官网章节（如 `#feedback` 的 12.1）：读取带统一标签（如 `guestbook`）的 GitHub Issues 展示最新留言（作者、日期、标题、摘要），提交走预填标签的 GitHub Issue 新建链接；保留「查看全部」入口。
+  - 留言板必须进入官网章节（如 `#feedback` 的 13.1）：读取带统一标签（如 `guestbook`）的 GitHub Issues 展示最新留言（作者、日期、标题、摘要），提交走预填标签的 GitHub Issue 新建链接；保留「查看全部」入口。
   - 读取结果在 `localStorage` 缓存（约 10 分钟）并在离线 / 限流 / 未配置时**优雅降级**为提示文案 + GitHub 链接，不得让页面报错或空白。
-- **网站统计（无追踪）**：
-  - 展示仓库公开数据（Stars / Forks / Watchers / Open issues / Latest release），来源仅限 GitHub 公开 REST API；访问次数只做**本机** `localStorage` 计数，**禁止**接入第三方统计 SDK、Cookie 追踪或外域 `<script>`。
-  - 网络不可用时回退到仓库内的统计快照（`docs/stats-snapshot.js`，带快照日期，由 `npm run stats:sync` 更新）并保留 GitHub 静态入口；无快照可用时数字才显示 `—`，不能阻塞首屏。
+- **网站统计（无追踪，展示在客户端 HUD）**：
+  - 访问量不再在官网页面上展示（页面上放数字既分裂口径又会拖慢首屏）；官网只在首屏渲染完成后**静默上报一次**，用 `navigator.sendBeacon`（回退 `fetch` + `keepalive`）POST 到自建计数端点，`sessionStorage` 去重保证同一标签页会话只报一次，上报失败静默、绝不影响页面功能。
+  - 计数端点必须是**自建**的轻量服务（如 Cloudflare Worker + KV，`workers/<name>/`），只接受白名单 Origin；只保存 `SHA-256(服务端盐 + 边缘 IP)` 的截断哈希用于 UV 去重，**禁止**落原始 IP、写 Cookie 或做设备指纹；**禁止**接入第三方统计 SDK（GA / Umami / Plausible 云版等）或外域 `<script>`。
+  - 统计数字统一在客户端 HUD 里展示（如鹊楼总览的「站点数据」卡片）：官网 PV / UV / 今日访问、npm 周下载量、仓库 Stars / Forks / Open issues 同屏可见；数据由 HUD 服务端聚合（`lib/site-stats.mjs`）并带 TTL 缓存 + 单飞 + 超时 + **逐路降级**——任一数据源失败只标记 `degraded` 并显示 `—`，端点未部署要明确显示「未部署」而不是假数字。
+  - HUD 的离线开关（如 `MAGPIE_HUD_OFFLINE=1`）必须同样作用于站点数据聚合，离线时 0 请求。
   - 官网必须声明 `favicon.svg`（与站点品牌标识一致），保证浏览器标签栏 / 地址栏可见站点 Logo。
 - **全站检索（纯前端）**：
   - 官网必须提供站内检索入口，覆盖渠道目录、FAQ、更新日志（含版本号）、路线图、教程与站内文档；索引全部来自站内 JS 数据文件，**禁止**引入第三方搜索服务或外域脚本。
@@ -157,7 +159,7 @@
   - GitHub Pages 工作流必须在部署前运行 `npm run docs:sync` 与 `npm run site:check`，并在 `paths` 中包含 `package.json`、`CHANGELOG.md`、`ROADMAP.md`、`README*.md`、`TUTORIAL.md`、`FAQ.md`、`LICENSE`、同步脚本与门禁脚本，确保只改版本号或更新日志也能触发部署。
   - 仓库根 `package.json` 提供 `docs:sync` / `docs:check` 脚本；更新日志条目允许行内 `` `code` `` 与 `**bold**`，官网渲染须转义后安全呈现。
 - **官网互动演示（如 3D 热敏算力小票）必须复用主项目实现，禁止官网另写一套近似版**：把主项目前端模块（如 `plugins/magpie-hud/webapp/shared/receipt-webgl.mjs` 及其依赖闭包）通过零依赖同步脚本（如 `scripts/sync-receipt.mjs`）**逐字复制**到 `docs/` 下再以 ES module 加载，保留原有渲染、物理、双主题、缩放、复制 / 保存 / 打印逻辑；演示数据可单独构造但须在页面注明是演示数据。官网样式须把主项目组件所需的 CSS 变量与类名收敛在独立作用域（如 `.receipt-embed`）并映射官网深浅主题，不污染官网自身样式；主项目模块变更时 Pages 工作流应自动同步并部署。
-- **自动化门禁**：`scripts/site-check.mjs` 至少校验文档数据与源 Markdown 逐字一致、`releases.js` 与 `CHANGELOG.md` 一致、互动演示模块与主项目逐字一致、文档中心 / 留言 / 统计 / 演示章节的 DOM id 与导航链接齐全、无外域脚本、Pages 工作流含同步与门禁步骤。
+- **自动化门禁**：`scripts/site-check.mjs` 至少校验文档数据与源 Markdown 逐字一致、`releases.js` 与 `CHANGELOG.md` 一致、互动演示模块与主项目逐字一致、文档中心 / 留言板 / 互动演示章节的 DOM id 与导航链接齐全、统计面板不得回到页面上且静默打点实现存在、无外域脚本、Pages 工作流含同步与门禁步骤。
 
 ---
 
@@ -190,6 +192,7 @@
 
 ## 版本历史
 
+- **v2.11（2026-12-22）**：§12 重写「网站统计」：官网不再展示任何统计面板（口径分裂 + 拖慢首屏），改为首屏后 `sendBeacon` 静默打点一次（`sessionStorage` 去重、失败静默），计数走自建 Cloudflare Worker + KV（白名单 Origin、只存盐化 IP 哈希、禁第三方 SDK）；统计数字统一在客户端 HUD 展示（PV / UV / 今日访问 + npm 周下载 + 仓库热度），HUD 侧聚合须 TTL 缓存 + 单飞 + 超时 + 逐路降级，端点未部署要明说「未部署」；删除 `docs/stats-snapshot.js` 与 `npm run stats:sync`。
 - **v2.10（2026-12-22）**：新增 §14「赞助与商业推荐披露」：商业推荐必须标注赞助链接与 `rel="sponsored"`、官网独立 `#sponsor` 章节 + 可关闭且记住关闭状态的顶部横幅 + 公开入选标准，四份 README 只放一条克制推荐并写明不增加用户费用，合作结束后须同版本撤下，全部纳入 `site-check` 门禁与负向测试。
 - **v2.9（2026-12-21）**：§13 新增「双入口统一与防失联」：GitHub Pages 镜像与 Cloudflare Pages 自定义域名主站须同时展示在四份 README、发版手册与官网页脚，域名由 `docs/site-links.js` 单一数据源维护并纳入 `site-check`；同时修正 Cloudflare 自定义域名改用 REST API 绑定并自动创建 DNS CNAME。
 - **v2.8（2026-12-19）**：`§1` 新增 `§1.1 多位开发者与贡献者展示（Contributors）`：当项目存在 ≥ 2 位开发者/贡献者时，三份 README 与静态官网「社区 / Community」章节均须展示贡献者列表，包含头像、名称与作者个人仓库/主页地址（官网只读拉取配本地静态兜底与头像降级，严禁伪造）。

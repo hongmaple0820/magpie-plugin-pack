@@ -68,6 +68,7 @@ import {
 } from "./lifecycle.mjs";
 import { addTodo, clearDoneTodos, deleteTodo, listTodos, toggleTodo } from "./todos.mjs";
 import { addNote, deleteNote, listNotes, toggleArchiveNote, togglePinNote, unlinkNotesByTodo, updateNote } from "./notes.mjs";
+import { createSiteStats, statsEndpoint } from "./site-stats.mjs";
 import { launchOrFocusAgent, sendNativeNotification, speakNativeText, stopNativeSpeech } from "./launcher.mjs";
 import { clearPetChatHistory, getPetChatHistory, handlePetChat } from "./pet-chat.mjs";
 import { listPetPacks } from "./pet-packs.mjs";
@@ -90,6 +91,8 @@ const QUOTA_CACHE_MS = 60_000;
 const SESSIONS_CACHE_MS = 10_000;
 // 没有任何快照时，最多等扫描这么久；超时就先回空快照，别把面板/ HUD 拖死。
 const STATE_WAIT_MS = 1500;
+/** 站点数据读取器（进程内单例）：TTL 缓存与单飞都挂在它身上，见 lib/site-stats.mjs */
+const siteStats = createSiteStats();
 
 // 静态文件白名单：只认显式登记的相对路径，杜绝任何路径穿越。
 // hud.* 与 hud/* 是桌面 HUD 窗口加载的紧凑视图（window.ipc → Rust 外壳）。
@@ -1124,6 +1127,27 @@ export function createPageService({ port = 0, engine = null, deckBridge = null, 
     }
     if (path === "/api/nest-health") {
       send(200, "application/json; charset=utf-8", JSON.stringify({ at: Date.now(), ...readNestHealth() }));
+      return;
+    }
+    // 站点数据（官网 PV/UV + 仓库热度 + npm 下载）：10 分钟 TTL、单飞、逐路降级
+    if (path === "/api/site-stats") {
+      (async () => {
+        try {
+          const snap = await siteStats.read({ refresh: query.get("refresh") === "1" });
+          send(200, "application/json; charset=utf-8", JSON.stringify({ ok: true, ...snap }));
+        } catch (err) {
+          // 读取器本身已吞掉单路异常，走到这里说明是意料之外的错误，仍按可读 JSON 返回
+          send(200, "application/json; charset=utf-8", JSON.stringify({
+            ok: false,
+            at: Date.now(),
+            endpoint: statsEndpoint(),
+            github: null,
+            npm: null,
+            site: null,
+            degraded: [{ id: "all", error: String(err?.message ?? err) }],
+          }));
+        }
+      })();
       return;
     }
     if (path === "/api/state") {
