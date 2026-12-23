@@ -212,6 +212,19 @@
       ctaChannels: 'Browse 27 channels',
       ctaInstall: 'Build install command',
 
+      starHeaderCta: 'Star',
+      starHeroCta: 'Star on GitHub',
+      starCalloutTag: 'OPEN SOURCE · STAR US',
+      starCalloutTitle: 'If Nest or HUD saves you time, a Star goes a long way.',
+      starCalloutText: 'Every Star helps more developers discover the pack and keeps maintenance going — one click, free, and genuinely motivating.',
+      starCalloutCta: 'Star on GitHub',
+      starCountLabel: 'stars on GitHub',
+      starCommunityTitle: 'Enjoying the pack? Give it a Star ⭐',
+      starCommunityText: "Stars are the clearest signal that this work is useful: they help other developers find Magpie Nest and Magpie HUD, and they are the author's biggest motivation to keep shipping.",
+      starCommunityCta: 'Star on GitHub',
+      starCommunityBack: 'Back to overview ↑',
+      footerStarCta: 'Star on GitHub',
+
       specLabelChannels: 'Web / IDE channels',
       specLabelAgents: 'Host-aligned agents',
       specLabelScanners: 'Local session scanners',
@@ -496,6 +509,19 @@
       ctaExplore: '了解两个插件',
       ctaChannels: '浏览 27 家渠道',
       ctaInstall: '生成安装命令',
+
+      starHeaderCta: 'Star',
+      starHeroCta: '去 GitHub 点 Star',
+      starCalloutTag: '开源项目 · 求个 Star',
+      starCalloutTitle: '如果鹊巢 / 鹊楼帮你省了时间，点个 Star 就是最大的支持。',
+      starCalloutText: '每个 Star 都会让更多开发者看到这个项目，也是作者持续维护与更新的最大动力——只需一次点击，完全免费。',
+      starCalloutCta: '去 GitHub 点个 Star',
+      starCountLabel: '个 Star',
+      starCommunityTitle: '用得顺手？来点个 Star ⭐',
+      starCommunityText: 'Star 最能说明这个项目对你有用：它能让更多开发者发现鹊巢和鹊楼，也是作者继续更新迭代的最大动力。',
+      starCommunityCta: '去 GitHub 点 Star',
+      starCommunityBack: '回到概览 ↑',
+      footerStarCta: '去 GitHub 点 Star',
 
       specLabelChannels: '网页 / IDE 渠道',
       specLabelAgents: '宿主对齐 Agent',
@@ -1334,6 +1360,45 @@
     } catch (_err) {
       /* 隐私模式或存储已满时静默降级 */
     }
+  }
+
+  // GitHub Star 数：只读公开仓库 API（无 Token、10 分钟本地缓存），失败时隐藏数字、绝不编造。
+  const STARS_CACHE_KEY = 'magpie.pack.site.cache.stars'
+
+  function formatStarCount(value) {
+    const n = Number(value)
+    if (!Number.isFinite(n) || n < 0) return ''
+    return Math.floor(n).toLocaleString('en-US')
+  }
+
+  function renderStarCount(value) {
+    const text = formatStarCount(value)
+    if (!text) return false
+    document.querySelectorAll('[data-star-count]').forEach((el) => {
+      el.textContent = text
+      el.hidden = false
+    })
+    document.querySelectorAll('[data-star-count-wrap]').forEach((el) => {
+      el.hidden = false
+    })
+    return true
+  }
+
+  async function initStars() {
+    const cached = readCache(STARS_CACHE_KEY)
+    if (cached && renderStarCount(cached.stars)) return
+    const res = await fetchWithTimeout(API_REPO, { headers: { Accept: 'application/vnd.github+json' } }, 10000)
+    if (!res || !res.ok) return
+    let json = null
+    try {
+      json = await res.json()
+    } catch (_err) {
+      return
+    }
+    const stars = Number(json && json.stargazers_count)
+    if (!Number.isFinite(stars) || stars < 0) return
+    writeCache(STARS_CACHE_KEY, { stars })
+    renderStarCount(stars)
   }
 
   // 站点访问统计：统一走自建多站点共享计数 Worker（https://stats.hongmaple.top），不接第三方统计脚本。
@@ -2367,6 +2432,8 @@
     renderAll()
     // 首屏渲染完再打点，不占关键路径；失败静默，用户完全无感
     reportVisit()
+    // Star 计数只读公开 API，缓存 10 分钟；失败隐藏数字，不影响页面
+    void initStars()
 
     // 可分享的搜索深链：?search=安装 直接打开命令面板并填充关键词
     try {

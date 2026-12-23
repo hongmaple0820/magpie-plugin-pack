@@ -80,6 +80,11 @@
         </button>
         <button id="langToggle" class="icon-btn" type="button" aria-label="Switch Language">中文</button>
         <button id="themeToggle" class="icon-btn" type="button" aria-label="Toggle Theme">☾ Dark</button>
+        <a class="icon-btn icon-btn-star header-star" id="headerStar" href="https://github.com/hongmaple0820/magpie-plugin-pack/stargazers" target="_blank" rel="noreferrer noopener" title="Star magpie-plugin-pack on GitHub">
+          <span class="star-glyph" aria-hidden="true">★</span>
+          <span class="star-btn-label" data-i18n="starHeaderCta">Star</span>
+          <span class="star-count" data-star-count hidden></span>
+        </a>
         <a class="icon-btn icon-btn-ghost" href="https://github.com/hongmaple0820/magpie-plugin-pack" target="_blank" rel="noreferrer noopener">GitHub ↗</a>
       </div>
     </div>
@@ -165,10 +170,34 @@
             </p>
 
             <div class="hero-cta">
+              <a class="btn btn-star" id="heroStar" href="https://github.com/hongmaple0820/magpie-plugin-pack/stargazers" target="_blank" rel="noreferrer noopener" title="Star magpie-plugin-pack on GitHub">
+                <span class="star-glyph" aria-hidden="true">★</span>
+                <span data-i18n="starHeroCta">Star on GitHub</span>
+                <span class="star-count" data-star-count hidden></span>
+              </a>
               <a class="btn btn-primary" href="#plugins"><span data-i18n="ctaExplore">Explore packages</span><span class="btn-arrow" aria-hidden="true">→</span></a>
               <a class="btn btn-secondary" href="#channels" data-i18n="ctaChannels">Browse 27 channels</a>
               <a class="btn btn-quiet" href="#install" data-i18n="ctaInstall">Build install command</a>
             </div>
+
+            <!-- 求 Star 求助条：首屏直接可见，真实 Star 数来自公开 API（失败自动隐藏数字，绝不编造） -->
+            <aside class="star-callout" id="starCallout" aria-label="Star Magpie Plugin Pack on GitHub">
+              <div class="star-callout-main">
+                <span class="star-callout-tag mono" data-i18n="starCalloutTag">OPEN SOURCE · STAR US</span>
+                <p class="star-callout-title" data-i18n="starCalloutTitle">If Nest or HUD saves you time, a Star goes a long way.</p>
+                <p class="star-callout-text" data-i18n="starCalloutText">Every Star helps more developers discover the pack and keeps maintenance going — one click, free, and genuinely motivating.</p>
+              </div>
+              <div class="star-callout-actions">
+                <a class="btn btn-star btn-sm" href="https://github.com/hongmaple0820/magpie-plugin-pack/stargazers" target="_blank" rel="noreferrer noopener">
+                  <span class="star-glyph" aria-hidden="true">★</span>
+                  <span data-i18n="starCalloutCta">Star on GitHub</span>
+                </a>
+                <a class="star-callout-count mono" href="https://github.com/hongmaple0820/magpie-plugin-pack/stargazers" target="_blank" rel="noreferrer noopener" data-star-count-wrap hidden>
+                  <strong data-star-count>0</strong>
+                  <span data-i18n="starCountLabel">stars on GitHub</span>
+                </a>
+              </div>
+            </aside>
 
             <div class="site-search" id="siteSearchBox" role="search">
               <span class="site-search-icon mono" aria-hidden="true">⌕</span>
@@ -511,6 +540,23 @@
           </div>
         </div>
 
+        <!-- 社区章节里的求 Star 面板：与正文同一设计语言，不遮挡任何内容 -->
+        <aside class="star-panel" id="starCommunity" aria-labelledby="starCommunityTitle">
+          <div class="star-panel-copy">
+            <span class="panel-code mono">STAR</span>
+            <h3 class="star-panel-title" id="starCommunityTitle" data-i18n="starCommunityTitle">Enjoying the pack? Give it a Star ⭐</h3>
+            <p class="star-panel-text" data-i18n="starCommunityText">Stars are the clearest signal that this work is useful: they help other developers find Magpie Nest and Magpie HUD, and they are the author's biggest motivation to keep shipping.</p>
+          </div>
+          <div class="star-panel-actions">
+            <a class="btn btn-star" href="https://github.com/hongmaple0820/magpie-plugin-pack/stargazers" target="_blank" rel="noreferrer noopener">
+              <span class="star-glyph" aria-hidden="true">★</span>
+              <span data-i18n="starCommunityCta">Star on GitHub</span>
+              <span class="star-count" data-star-count hidden></span>
+            </a>
+            <a class="btn btn-secondary btn-sm" href="#top" data-i18n="starCommunityBack">Back to overview ↑</a>
+          </div>
+        </aside>
+
         <div class="comm-grid">
           <article class="panel">
             <div class="panel-head">
@@ -840,6 +886,11 @@
       <div class="footer-brand">
         <strong>Magpie Plugin Pack</strong>
         <span class="mono" data-i18n="footerText">Community License v2.0 · artifacts free · by 鸿枫 / hongmaple</span>
+        <a class="footer-star" href="https://github.com/hongmaple0820/magpie-plugin-pack/stargazers" target="_blank" rel="noreferrer noopener">
+          <span class="star-glyph" aria-hidden="true">★</span>
+          <span data-i18n="footerStarCta">Star on GitHub</span>
+          <span class="star-count" data-star-count hidden></span>
+        </a>
       </div>
       <div class="footer-links mono">
         <a href="#top">01</a>

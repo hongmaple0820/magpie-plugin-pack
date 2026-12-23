@@ -23,6 +23,18 @@
   <a href="../CONTRIBUTING.md"><img src="https://img.shields.io/badge/PRs-welcome-f59e0b.svg" alt="PRs Welcome"/></a>
 </p>
 
+<p align="center">
+  <a href="https://github.com/hongmaple0820/magpie-plugin-pack/stargazers">
+    <img src="https://img.shields.io/github/stars/hongmaple0820/magpie-plugin-pack?style=for-the-badge&labelColor=9a4a12&color=d99a2b&logo=github&logoColor=white" alt="GitHub Stars"/>
+  </a>
+  <a href="https://github.com/hongmaple0820/magpie-plugin-pack/stargazers">
+    <img src="https://img.shields.io/badge/%E2%AD%90_Star-us_on_GitHub-f59e0b?style=for-the-badge&logo=github&logoColor=white" alt="Star us on GitHub"/>
+  </a>
+</p>
+
+> **⭐ If Magpie Nest or Magpie HUD saves you time, please Star the repo — every Star helps more developers discover it and is the author's biggest motivation to keep maintaining it.**
+> **[⭐ Star magpie-plugin-pack on GitHub →](https://github.com/hongmaple0820/magpie-plugin-pack/stargazers)**
+
 This repository (`magpie-plugin-pack`) publishes **two independent plugins** under `plugins/`, both standard OpenCode v1 packages that you can install separately or together:
 
 | Plugin | What it is | Install |
@@ -403,6 +415,11 @@ Magpie Plugin Pack ships **27 web-session & IDE AI channels (`magpie-nest`)** al
 ---
 
 ## ⭐ Star History
+
+> **⭐ Haven't starred it yet? One click is the most direct way to support the project — every Star helps more developers discover it.**
+> **[⭐ Star magpie-plugin-pack on GitHub →](https://github.com/hongmaple0820/magpie-plugin-pack/stargazers)**
+
+[![GitHub Stars](https://img.shields.io/github/stars/hongmaple0820/magpie-plugin-pack?style=for-the-badge&labelColor=9a4a12&color=d99a2b&logo=github&logoColor=white)](https://github.com/hongmaple0820/magpie-plugin-pack/stargazers)
 
 [![Star History Chart](https://api.star-history.com/svg?repos=hongmaple0820/magpie-plugin-pack&type=Date)](https://star-history.com/#hongmaple0820/magpie-plugin-pack&Date)
 

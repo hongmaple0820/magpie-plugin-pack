@@ -4,6 +4,14 @@
 > 官网同步展示：[GitHub Pages](https://hongmaple0820.github.io/magpie-plugin-pack/#changelog) / [Cloudflare 主站](https://magpie-plugin-pack.hongmaple.top/#changelog)
 > 规划中的版本见 [ROADMAP.md](./ROADMAP.md)。插件级详细变更见 [`plugins/magpie-hud/CHANGELOG.md`](./plugins/magpie-hud/CHANGELOG.md)。
 
+## [Unreleased]
+
+### 中文
+- **全站强化「求 Star」引导（官网 + 四份 README + 两个插件 README + 平台清单文案）**：官网新增 5 处高对比赭褐色 Star 入口——顶栏 `#headerStar`、首屏主按钮 `#heroStar`、首屏求助条 `#starCallout`（含 10 分钟缓存、失败静默隐藏的真实 Star 数 `data-star-count`，只读 GitHub 公开 API，绝不编造）、社区章节 `#starCommunity` 与页脚 `.footer-star`；四份 README 顶部徽章区新增动态 `img.shields.io/github/stars` 徽章与「Star us on GitHub」号召，文末 `## ⭐ Star History` 补上号召链接与 Star 徽章；`plugins/magpie-hud/README.md` 与 `plugins/magpie-nest/README.md` 顶部增加 Star 引导；`catalog/source.json` 的 `pack.star.message` 措辞强化并同步到 4 个平台清单与双语 `catalog/LISTING*.md`；开源规范升至 **v2.14**（§8 新增「求 Star 引导必须醒目」），新增 `scripts/star-gate.mjs` 与 8 条负向测试并接入 `site-check`（扩至 40 项）。
+
+### English
+- **Made the Star call-to-action prominent everywhere (website + four READMEs + both plugin READMEs + marketplace copy)**: the site now has five high-contrast warm-coloured Star entries — header `#headerStar`, hero primary button `#heroStar`, hero callout `#starCallout` (with a real Star count cached for 10 minutes and silently hidden on failure via `data-star-count`, read-only from GitHub's public API and never fabricated), community `#starCommunity` and footer `.footer-star`. All four READMEs gained a live `img.shields.io/github/stars` badge and "Star us on GitHub" call-out in the top badge area, and their bottom `## ⭐ Star History` sections now include a call-to-action link and badge; `plugins/magpie-hud/README.md` and `plugins/magpie-nest/README.md` gained a short top Star banner; `catalog/source.json`'s `pack.star.message` was strengthened and synced to the four platform manifests and bilingual `catalog/LISTING*.md`; Open Source Guidelines bumped to **v2.14** (§8 "prominent Star call-to-action required"), with new `scripts/star-gate.mjs` plus 8 negative tests wired into `site-check` (now 40 checks).
+
 ## [0.5.0] — 2026-12-23
 
 ### 中文

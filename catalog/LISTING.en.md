@@ -327,6 +327,6 @@ Still stuck? Read the [FAQ](https://github.com/hongmaple0820/magpie-plugin-pack/
 - **Bilibili:** https://space.bilibili.com/435181713 · **X (Twitter):** https://x.com/hongmaple0820
 - **Changelog:** [CHANGELOG.md](https://github.com/hongmaple0820/magpie-plugin-pack/blob/main/CHANGELOG.md) · **Roadmap:** [ROADMAP.md](https://github.com/hongmaple0820/magpie-plugin-pack/blob/main/ROADMAP.md)
 
-> ⭐ **If Nest or HUD saved you time, a Star ⭐ on the repo is the biggest motivation to keep maintaining them.**
+> ⭐ **⭐ If Nest or HUD saved you time, please Star the repo — every Star helps more developers discover this project and is the author's biggest motivation to keep maintaining it.**
 
 [⭐ Star magpie-plugin-pack on GitHub](https://github.com/hongmaple0820/magpie-plugin-pack)

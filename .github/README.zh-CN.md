@@ -23,6 +23,18 @@
   <a href="CONTRIBUTING.zh-CN.md"><img src="https://img.shields.io/badge/PRs-welcome-f59e0b.svg" alt="PRs Welcome"/></a>
 </p>
 
+<p align="center">
+  <a href="https://github.com/hongmaple0820/magpie-plugin-pack/stargazers">
+    <img src="https://img.shields.io/github/stars/hongmaple0820/magpie-plugin-pack?style=for-the-badge&labelColor=9a4a12&color=d99a2b&logo=github&logoColor=white" alt="GitHub Stars"/>
+  </a>
+  <a href="https://github.com/hongmaple0820/magpie-plugin-pack/stargazers">
+    <img src="https://img.shields.io/badge/%E2%AD%90_Star-us_on_GitHub-f59e0b?style=for-the-badge&logo=github&logoColor=white" alt="Star us on GitHub"/>
+  </a>
+</p>
+
+> **⭐ 如果鹊巢鹊楼帮你省了事，请去仓库点个 Star —— 每个 Star 都会让更多开发者看见这个项目，也是作者持续维护的最大动力。**
+> **[⭐ Star magpie-plugin-pack on GitHub →](https://github.com/hongmaple0820/magpie-plugin-pack/stargazers)**
+
 本仓库（`magpie-plugin-pack`）发布**两个互相独立的插件**，都在 `plugins/` 下、都是标准的 OpenCode v1 插件包，可以只装一个：
 
 | 插件 | 是什么 | 安装 |
@@ -453,6 +465,11 @@ npm 包（`magpie-nest` / `magpie-hud`）、GitHub Release 四平台离线整包
 ---
 
 ## ⭐ Star History
+
+> **⭐ 还没点 Star？点一下就是最直接的支持 —— 每个 Star 都让项目被更多开发者看见。**
+> **[⭐ Star magpie-plugin-pack on GitHub →](https://github.com/hongmaple0820/magpie-plugin-pack/stargazers)**
+
+[![GitHub Stars](https://img.shields.io/github/stars/hongmaple0820/magpie-plugin-pack?style=for-the-badge&labelColor=9a4a12&color=d99a2b&logo=github&logoColor=white)](https://github.com/hongmaple0820/magpie-plugin-pack/stargazers)
 
 [![Star History Chart](https://api.star-history.com/svg?repos=hongmaple0820/magpie-plugin-pack&type=Date)](https://star-history.com/#hongmaple0820/magpie-plugin-pack&Date)
 
