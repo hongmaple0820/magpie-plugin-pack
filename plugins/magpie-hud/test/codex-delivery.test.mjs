@@ -4,6 +4,9 @@ import { mkdtempSync, mkdirSync, writeFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
+// 测试用假 Codex 服务，不要真的去唤醒 Codex 桌面端（会拉起真实应用或弹系统窗口）。
+process.env.MAGPIE_AGENTS_NO_WAKE = "1";
+
 const { createMessaging } = await import("../lib/messaging.mjs");
 const { listSessions } = await import("../lib/sessions.mjs");
 

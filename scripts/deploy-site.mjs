@@ -2,7 +2,9 @@
 /**
  * Magpie Plugin Pack 双托管站点部署（开源规范 R12 / v2.7）
  * - GitHub Pages：docs/ 零构建直出，默认触发 .github/workflows/pages.yml
- * - Cloudflare Pages：无 wrangler.* 配置时使用 cf CLI；有配置时才使用 wrangler
+ * - Cloudflare Pages：统一使用固定版本 Wrangler（npx --yes wrangler@4.160.0 pages deploy），
+ *   不再依赖本机 cf CLI（cf v0.15 无 pages deploy 子命令）；wrangler 也没有 pages domain add 子命令，
+ *   自定义域名由 deploy-cloudflare-pages.yml 通过 Cloudflare Pages REST API 幂等绑定
  * - 自定义域名：--domain 绑定 Cloudflare 主站；--pages-domain 写 GitHub Pages 镜像的 docs/CNAME
  * - --dry-run 只输出计划（零外部命令 / 零网络）；实发后对目标 URL 做 HTTPS 200 核验
  */
@@ -15,6 +17,8 @@ const HERE = path.dirname(fileURLToPath(import.meta.url));
 export const REPO_ROOT = path.resolve(HERE, "..");
 export const GITHUB_REPO = "hongmaple0820/magpie-plugin-pack";
 export const CLOUDFLARE_PROJECT = "magpie-plugin-pack";
+/** 固定 Wrangler 版本：避免不同机器全局版本漂移，也不依赖本机 cf CLI。 */
+export const WRANGLER_PACKAGE = "wrangler@4.160.0";
 const PAGES_WORKFLOW = "pages.yml";
 const DOMAIN_PATTERN = /^(?=.{4,253}$)(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z]{2,63}$/i;
 
@@ -85,9 +89,12 @@ export function parseArgs(argv) {
   return opts;
 }
 
-export function detectCloudflareTool(root = REPO_ROOT) {
-  const wranglerFiles = ["wrangler.toml", "wrangler.jsonc", "wrangler.json"];
-  return wranglerFiles.some((f) => fs.existsSync(path.join(root, f))) ? "wrangler" : "cf";
+/**
+ * Cloudflare 部署统一走固定版本 Wrangler（npx --yes wrangler@4.160.0），不再回退 cf CLI。
+ * 保留函数签名以兼容既有调用方与门禁；参数 root 仅用于 API 兼容。
+ */
+export function detectCloudflareTool(_root = REPO_ROOT) {
+  return "wrangler";
 }
 
 export function buildDeployPlan(opts, root = REPO_ROOT) {
@@ -107,23 +114,16 @@ export function buildDeployPlan(opts, root = REPO_ROOT) {
     tools.push(cloudflareTool);
     const targetUrl = opts.verifyUrl || (opts.domain ? `https://${opts.domain}/` : `https://${opts.project}.pages.dev/`);
     urls.push(targetUrl);
-    if (cloudflareTool === "cf") {
-      steps.push(`[Cloudflare] 未检测到 Wrangler 配置，按规范选用 cf CLI 部署 ${relDir} -> ${opts.project}`);
-      commands.push({ cmd: "cf", args: ["pages", "deploy", relDir, "--project-name", opts.project] });
-      if (opts.domain) {
-        steps.push(`[Cloudflare] 绑定自定义域名 ${opts.domain}（DNS CNAME Proxy On / SSL Full Strict）`);
-        commands.push({ cmd: "cf", args: ["pages", "domains", "add", opts.project, opts.domain] });
-      }
-    } else {
-      steps.push(`[Cloudflare] 检测到 Wrangler 配置，使用 npx wrangler pages deploy ${relDir} --project-name=${opts.project}`);
-      commands.push({ cmd: "npx", args: ["wrangler", "pages", "deploy", relDir, "--project-name", opts.project] });
-      if (opts.domain) {
-        steps.push(`[Cloudflare] 绑定自定义域名 ${opts.domain}（DNS CNAME Proxy On / SSL Full Strict）`);
-        commands.push({
-          cmd: "npx",
-          args: ["wrangler", "pages", "domain", "add", opts.domain, "--project-name", opts.project],
-        });
-      }
+    steps.push(`[Cloudflare] 使用固定版本 ${WRANGLER_PACKAGE}（npx --yes）部署 ${relDir} -> ${opts.project}`);
+    commands.push({
+      cmd: "npx",
+      args: ["--yes", WRANGLER_PACKAGE, "pages", "deploy", relDir, "--project-name", opts.project, "--branch", "main", "--commit-dirty=true"],
+    });
+    if (opts.domain) {
+      // wrangler 没有 pages domain add 子命令（cf CLI 也没有 pages deploy）；域名绑定由 CI 工作流用 REST API 幂等完成
+      steps.push(
+        `[Cloudflare] 自定义域名 ${opts.domain} 由 deploy-cloudflare-pages.yml 经 Cloudflare Pages REST API 幂等绑定（DNS CNAME Proxy On / SSL Full Strict）`,
+      );
     }
     steps.push(`[Cloudflare] HTTPS 200 核验: ${targetUrl}`);
   }

@@ -9,7 +9,7 @@
 //   thread/name/set {threadId,name}，再把首条消息入队，最后打开
 //   codex://threads/wake/<id> 唤醒桌面端。
 // Windows 无共享 CLI 守护进程，队列是唯一不打断的路径（SUPPORTED=true）。
-import { spawn } from "node:child_process";
+import { spawn, spawnSync } from "node:child_process";
 import { join } from "node:path";
 import { homedir } from "node:os";
 
@@ -163,7 +163,35 @@ export function openUrl(url) {
   }
 }
 
+// Windows 没装 Codex 桌面端时，codex:// 协议没有 shell\open\command；
+// cmd start 会让系统弹出「无法打开此 codex 链接」的选取应用窗口。
+// 只在协议确实注册了处理程序时才唤醒；测试可用 MAGPIE_AGENTS_NO_WAKE=1 关闭。
+let winUriCache = null;
+
+function winUriRegistered(scheme) {
+  try {
+    const r = spawnSync("reg.exe", ["query", `HKCR\\${scheme}\\shell\\open\\command`], {
+      stdio: "ignore",
+      windowsHide: true,
+      timeout: 2000,
+    });
+    return r.status === 0;
+  } catch {
+    return false;
+  }
+}
+
+export function canWakeDesktop() {
+  if (process.env.MAGPIE_AGENTS_NO_WAKE === "1") return false;
+  if (process.platform !== "win32") return true;
+  if (!winUriCache || Date.now() - winUriCache.at > 60_000) {
+    winUriCache = { ok: winUriRegistered("codex"), at: Date.now() };
+  }
+  return winUriCache.ok;
+}
+
 // 唤醒持有某线程的 Codex 桌面端（照 start_codex 的收尾）。
 export function wakeThread(threadId) {
+  if (!canWakeDesktop()) return false;
   return openUrl("codex://threads/wake/" + threadId);
 }

@@ -1,8 +1,10 @@
 # 变更记录 · 鹊楼 (magpie-hud)
 
-## 0.5.0 — 2026-12-20
+## 0.5.0 — 2026-12-23
 
-### 桌面 HUD 形态重构、零宿主独立版、多 Bot 协作与热路径优化
+### 桌面 HUD 形态重构、零宿主独立版、多 Bot 协作、站点数据卡片与热路径优化
+- **总览「站点数据」卡片接入第一方共享计数 Worker（`lib/site-stats.mjs`、`webapp/app/view-overview.mjs`、`webapp/app.css`、`lib/pageservice.mjs`）**：只读 `https://stats.hongmaple.top/api/stats?site=magpie-plugin-pack`（校验 `ok === true`、`site` 匹配、数字字段），访问统计 60s TTL、GitHub / npm 10 分钟 TTL（任一路失败降级为 60s 重试）、单飞、12s 超时、逐路降级、`MAGPIE_HUD_OFFLINE=1` 零请求；首屏四格 `PV · UV · 在线 / 今日`（`todayUv`、`tabular-nums`、`data-state`、0 人 `data-online="idle"` 置灰停动画、封顶 `1000+`、脚注「自建聚合计数 · 无 Cookie · 不采集个人信息」）；npm 周下载按 `magpie-hud` + `magpie-nest` 两个插件包合计并保留分项悬停明细；新增 `test/site-stats.test.mjs`（13 项）。
+- **Codex 线程唤醒前置校验（`lib/delivery/codex.mjs`）**：Windows 下先查 `HKCR\codex\shell\open\command` 是否已注册，未安装 Codex 桌面端时不再调用 `codex://` 唤醒以免弹系统选取应用窗口，测试可用 `MAGPIE_AGENTS_NO_WAKE=1` 关闭。
 - **桌面 HUD 交互与视觉重构（`desktop-rust/src/`、`webapp/hud/`、`webapp/shared/icons.mjs`）**：40px 超薄横屏、触碰左右边框变形 62px 竖状屏与反向抽屉、全形态自由移动及四边中心居中吸附、紧凑自适应刘海屏（`notchWidth: 0`）/ 离顶悬浮灵动岛，以及 35+ Agent 专属高辨识度品牌图标与状态/工具阶段短标。
 - **零宿主独立运行与 Stdio MCP（`bin/magpie-hud.mjs`、`lib/standalone.mjs`、`lib/mcp-stdio.mjs`、`desktop-rust/src/sidecar.rs`）**：Rust 原生壳自动托管同级 `magpie-hud-server` 侧车并保证退出零孤儿进程；新增 `NDJSON` / `Content-Length` 双帧 Stdio MCP 服务暴露全部 10 个工具，配套独立便携包与 NSIS 安装包构建流水线。
 - **多 Bot 群聊协作、阻塞式 Claude 审批与鹊枢 X 配对桥（`lib/collab-hub.mjs`、`lib/claude-hooks.mjs`、`lib/hub-bridge.mjs`、`lib/qr-svg.mjs`）**：新增多 Bot 工作区群聊、`@Bot`/`@all` 并发派发、工作区浏览与附件上传、受管会话生命周期、Claude `PermissionRequest` 真实阻塞审批（单调锁 + fail-open 保护）及 `magpie-hubd` 一键启停与 SVG 扫码配对。

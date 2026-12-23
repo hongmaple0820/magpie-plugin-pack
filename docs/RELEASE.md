@@ -614,7 +614,7 @@ node <project-root>/scripts/deploy-site.mjs --target both --domain <自定义主
 ```
 
 - `--target github-pages|cloudflare|both`：通道选择；双端部署时 `--domain` 专指 Cloudflare 主站，GitHub Pages 镜像用 `--pages-domain` 单独指定，**不要把同一个域名同时绑到两端**。
-- **Cloudflare 工具红线**：项目根无 `wrangler.toml` / `wrangler.jsonc` 时脚本使用 `cf` CLI；只有存在 Wrangler 配置时才使用 `wrangler`。
+- **Cloudflare 工具约定**：`scripts/deploy-site.mjs` 的 Cloudflare 通道统一使用固定版本 Wrangler（`npx --yes wrangler@4.160.0 pages deploy … --branch main --commit-dirty=true`），不依赖本机 `cf` CLI（`cf` v0.15 没有 `pages deploy` 子命令）；Wrangler 也没有 `pages domain add` 子命令，自定义域名由 `.github/workflows/deploy-cloudflare-pages.yml` 通过 Cloudflare Pages REST API 幂等绑定（`CLOUDFLARE_PAGES_DOMAIN`），脚本只负责 HTTPS 200 核验。
 - 实发后脚本会对目标 URL 做 HTTPS 200 核验（最多重试 10 次）；`--skip-verify` 仅用于应急。
 - 包装入口（支持任意目录绝对路径调用）：
   - Windows PowerShell：`powershell -NoProfile -ExecutionPolicy Bypass -File "<project-root>\deploy-site.ps1" -Target both -Domain <自定义主域名> -PagesDomain <镜像域名>`

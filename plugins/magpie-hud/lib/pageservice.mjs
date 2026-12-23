@@ -1129,7 +1129,7 @@ export function createPageService({ port = 0, engine = null, deckBridge = null, 
       send(200, "application/json; charset=utf-8", JSON.stringify({ at: Date.now(), ...readNestHealth() }));
       return;
     }
-    // 站点数据（官网 PV/UV + 仓库热度 + npm 下载）：10 分钟 TTL、单飞、逐路降级
+    // 站点数据（共享计数 Worker 的 PV/UV/在线/今日 + 仓库热度 + npm 下载）：分级 TTL、单飞、逐路降级
     if (path === "/api/site-stats") {
       (async () => {
         try {

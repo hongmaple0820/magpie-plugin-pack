@@ -1,7 +1,7 @@
 # 鸿枫开源项目规范 / Open Source Guidelines
 
 > **适用范围：** `magpie-plugin-pack`、`dsh-plugin-pack`、`memloom`、`maple-strike` 及其它由鸿枫维护的开源项目。
-> **版本：** v2.11 · 2026-12-22
+> **版本：** v2.13 · 2026-12-23
 > **协议基准：** Community License v2.0 = PolyForm Perimeter License 1.0.1 + Additional Terms（制品免费 / 源码商用付费）。
 > **效力顺序：** 单个项目仓库的 `AGENTS.md`、`README*`、`LICENSE` 与本文冲突时，以项目文件为准，并同步修订本文。旧版本项目文件尚未升级时，仍按其自身版本执行。
 
@@ -143,9 +143,9 @@
   - 留言板必须进入官网章节（如 `#feedback` 的 13.1）：读取带统一标签（如 `guestbook`）的 GitHub Issues 展示最新留言（作者、日期、标题、摘要），提交走预填标签的 GitHub Issue 新建链接；保留「查看全部」入口。
   - 读取结果在 `localStorage` 缓存（约 10 分钟）并在离线 / 限流 / 未配置时**优雅降级**为提示文案 + GitHub 链接，不得让页面报错或空白。
 - **网站统计（无追踪，展示在客户端 HUD）**：
-  - 访问量不再在官网页面上展示（页面上放数字既分裂口径又会拖慢首屏）；官网只在首屏渲染完成后**静默上报一次**，用 `navigator.sendBeacon`（回退 `fetch` + `keepalive`）POST 到自建计数端点，`sessionStorage` 去重保证同一标签页会话只报一次，上报失败静默、绝不影响页面功能。
-  - 计数端点必须是**自建**的轻量服务（如 Cloudflare Worker + KV，`workers/<name>/`），只接受白名单 Origin；只保存 `SHA-256(服务端盐 + 边缘 IP)` 的截断哈希用于 UV 去重，**禁止**落原始 IP、写 Cookie 或做设备指纹；**禁止**接入第三方统计 SDK（GA / Umami / Plausible 云版等）或外域 `<script>`。
-  - 统计数字统一在客户端 HUD 里展示（如鹊楼总览的「站点数据」卡片）：官网 PV / UV / 今日访问、npm 周下载量、仓库 Stars / Forks / Open issues 同屏可见；数据由 HUD 服务端聚合（`lib/site-stats.mjs`）并带 TTL 缓存 + 单飞 + 超时 + **逐路降级**——任一数据源失败只标记 `degraded` 并显示 `—`，端点未部署要明确显示「未部署」而不是假数字。
+  - 访问量不在官网页面上展示（页面上放数字既分裂口径又会拖慢首屏）；官网只在首屏渲染完成后**静默上报一次**：读写走自建**多站点共享计数 Worker**（`stats.hongmaple.top`，一个 Worker + 一个 KV 给多个项目分账，**不另建 Worker、不接第三方计数脚本**）。前端声明 `const TELEMETRY_API = 'https://stats.hongmaple.top'`、`const TELEMETRY_SITE = '<site-id>'`（本站为 `magpie-plugin-pack`，必须在 Worker `SITES` 白名单里）；`GET /api/stats?site=<id>` 纯读，`POST /api/hit?site=<id>`（body `{ vid }`）才计数，超时 12s；必须校验 `r.ok`、`j.ok === true`、`j.site === TELEMETRY_SITE`，不符按失败处理、显示 `—`。
+  - 防污染四道闸：本地预览只读不写；`document.prerendering` 不计数；`navigator.webdriver` 不计数；同标签页会话用 `sessionStorage` 只 hit 一次（其余走 60s 缓存），`POST` 失败退化为一次纯 `GET`，都失败显示 `—`、绝不编数字；快照回报 `heartbeat` 才发 `POST /api/ping` 续在线。隐私边界：无 Cookie、不采集个人信息，`vid` 仅为本机随机 UUID，入 KV 前由 Worker 经 SHA-256 截断哈希；**禁止**落原始 IP、写 Cookie 或做设备指纹；**禁止**接入第三方统计 SDK（GA / Umami / Plausible / Vercount 等）或外域 `<script>`。
+  - 统计数字统一在客户端 HUD 总览的「站点数据」卡片展示（工作台首屏四格：第一行 `PV · UV · 在线`，第二行「今日」取 `todayUv`；另列仓库 GitHub Stars / Forks / Open issues 与 npm 周下载量）：数字用 `tabular-nums`，状态 `loading → ready | offline`，在线 0 人时指示灯置灰停动画（`data-online="idle"`），封顶显示 `1000+`，脚注「自建聚合计数 · 无 Cookie · 不采集个人信息」；npm 周下载按仓库里**全部 publishable 插件包**（本仓库为 `magpie-hud` + `magpie-nest`）各自取官方 `last-week` 端点后汇总，并保留分项明细（悬停可看），任一包失败按整路降级显示 `—`，不得拿半份总数冒充总量，也不得去查 `private: true` 的根包；数据由 HUD 服务端聚合（`lib/site-stats.mjs`）**只读** `/api/stats?site=<id>`，带 TTL 缓存 + 单飞 + 超时 + **逐路降级**——任一数据源失败只标记 `degraded` 并显示 `—`。
   - HUD 的离线开关（如 `MAGPIE_HUD_OFFLINE=1`）必须同样作用于站点数据聚合，离线时 0 请求。
   - 官网必须声明 `favicon.svg`（与站点品牌标识一致），保证浏览器标签栏 / 地址栏可见站点 Logo。
 - **全站检索（纯前端）**：
@@ -166,12 +166,12 @@
 ## 13. 发版部署：CI-First 防线与 GitHub Pages + Cloudflare 双托管
 
 - **CI-First 发版顺序**：`scripts/release.mjs` 必须先在本地做轻量打包与包体 / 白名单预检（早失败），再推分支与 Tag 触发 GitHub Actions 云端构建；`split` / `github` 模式默认开启 `waitCi`，缺少 `gh` CLI 时拒绝盲发 npm（仅 `--no-wait-ci` 显式跳过）；云端绿灯后必须通过 `verifyGithubReleaseAssets` 拉取 Release 的 `SHA256SUMS.txt`，确认 `REQUIRED_RELEASE_ASSETS` 全部在列且可下载，缺项或 404 立即阻断 `npm publish`（仅 `--skip-release-verify` 作为应急开关）；发版结束清理临时 `dist/`（含演练）。
-- **双托管一键部署脚本**：仓库根提供 `scripts/deploy-site.mjs`、`deploy-site.ps1`、`deploy-site.sh`（可选 `deploy-site.cmd`），支持 `--target github-pages|cloudflare|both`、`--dry-run`（零外部命令 / 零网络）、`--domain`（Cloudflare 主站自定义域名）、`--pages-domain`（GitHub Pages 镜像 `docs/CNAME`）、`--json`；无 `wrangler.toml` / `wrangler.jsonc` 时用 `cf` CLI，存在 Wrangler 配置时才用 `wrangler`；实发后对目标 URL 做 HTTPS 200 核验。双端部署时 `--domain` 与 `--pages-domain` 不得为同一域名。
+- **双托管一键部署脚本**：仓库根提供 `scripts/deploy-site.mjs`、`deploy-site.ps1`、`deploy-site.sh`（可选 `deploy-site.cmd`），支持 `--target github-pages|cloudflare|both`、`--dry-run`（零外部命令 / 零网络）、`--domain`（Cloudflare 主站自定义域名）、`--pages-domain`（GitHub Pages 镜像 `docs/CNAME`）、`--json`；Cloudflare 直接部署统一用固定版本 Wrangler（`npx --yes wrangler@4.160.0 pages deploy`），不依赖本机 `cf` CLI（`cf` v0.15 无 `pages deploy` 子命令），也不得伪造 `wrangler pages domain add`（Wrangler 无该子命令，自定义域名由 `deploy-cloudflare-pages.yml` 经 Cloudflare Pages REST API 幂等绑定）；实发后对目标 URL 做 HTTPS 200 核验。双端部署时 `--domain` 与 `--pages-domain` 不得为同一域名。
 - **双端联动入口**：`scripts/release-both.cmd` 调用 `deploy-site.mjs --target both`；`release-and-deploy.ps1` / `.cmd` 先按 CI-First 发版、失败即中止，再双端部署并核验。
 - **Cloudflare Pages Actions 非跳过铁律**：`.github/workflows/deploy-cloudflare-pages.yml` 部署前运行 `docs:sync` 与 `site:check`；缺少 `CLOUDFLARE_API_TOKEN` / `CLOUDFLARE_ACCOUNT_ID` 必须输出 `::error::` 并 `exit 1`，不得静默跳过或 `continue-on-error`；通过 `cloudflare/wrangler-action@v3` 执行 `pages deploy docs --project-name=<项目名>`，用仓库变量 `CLOUDFLARE_PAGES_DOMAIN` 经 Cloudflare Pages REST API 幂等绑定自定义域名（Wrangler 3.90 起不支持 `pages domain add`），并幂等创建指向 `<项目名>.pages.dev` 的 DNS CNAME（Proxy On / SSL `Full (strict)`），最后用 `curl` 确认目标 HTTPS 200。
 - **双入口统一与防失联**：GitHub Pages 镜像与 Cloudflare Pages 自定义域名主站两个入口必须同时出现在四份 README、发版手册与官网页脚；域名与入口地址由单一数据源（如 `docs/site-links.js`）维护，官网页脚静态 HTML 保留可读 URL 兜底并由脚本按数据源覆盖，`site-check` 校验数据源、页脚标记与文档引用一致，任一托管方故障时另一入口仍可达。
 - **Cloudflare Secrets 一键初始化**：`scripts/setup-secrets.mjs` / `setup-secrets.cmd` 必须支持从本机 Git Credential Manager（回退 `gh auth token`）校验 repo `admin` 权限、终端隐藏输入 Custom API Token、校验 Token 并获取 Account ID、用 PyNaCl `SealedBox` 加密两项 Secrets（`CLOUDFLARE_API_TOKEN` / `CLOUDFLARE_ACCOUNT_ID`）写入仓库、触发部署工作流；`--dry-run` 完成 GitHub API、公钥获取与双项加密演练且零远端写入。
-- **门禁与负向测试**：`scripts/site-check.mjs` 必须包含 `dual-deploy` 检查（校验部署脚本三通道 / 参数 / `cf`+`wrangler` / HTTPS 200、Secrets 脚本、Cloudflare 工作流、发版脚本 CI-First 顺序、`release.ps1` 开关、`package.json` 的 `deploy:github` / `deploy:cloudflare` / `deploy:both` / `deploy:dry` / `secrets:dry` 脚本）；`scripts/dual-deploy-gate.test.mjs` 等负向测试在删改任一契约时必须失败。
+- **门禁与负向测试**：`scripts/site-check.mjs` 必须包含 `dual-deploy` 检查（校验部署脚本三通道 / 参数 / 固定版本 `wrangler@4.160.0` 且禁用 `cf` CLI 与伪造的 `pages domain add` / HTTPS 200、Secrets 脚本、Cloudflare 工作流、发版脚本 CI-First 顺序、`release.ps1` 开关、`package.json` 的 `deploy:github` / `deploy:cloudflare` / `deploy:both` / `deploy:dry` / `secrets:dry` 脚本）；`scripts/dual-deploy-gate.test.mjs` 等负向测试在删改任一契约时必须失败。
 - **命令交付约定**：仓库文档与源码保持 `<project-root>` 占位符；向用户交付的一键发版 / 部署 / Secrets 初始化 / 巡检脚本命令，必须给出脚本真实、完整、可复制的绝对路径。
 
 ---
@@ -192,6 +192,8 @@
 
 ## 版本历史
 
+- **v2.13（2026-12-23）**：§13 双托管部署脚本的 Cloudflare 通道统一为固定版本 Wrangler（`npx --yes wrangler@4.160.0 pages deploy`），不再依赖本机 `cf` CLI（`cf` v0.15 无 `pages deploy`），删除伪造的 `wrangler pages domain add`（域名由工作流 REST API 幂等绑定），门禁与负向测试同步禁止 `cf` 与伪造域名命令；§12 HUD 站点卡片的 npm 周下载改为仓库全部 publishable 插件包（`magpie-hud` + `magpie-nest`）`last-week` 汇总 + 分项明细，任一包失败整路降级，不再查询 `private: true` 根包。
+- **v2.12（2026-12-23）**：§12「网站统计」改为复用**自建多站点共享计数 Worker**（`stats.hongmaple.top`，一个 Worker + 一个 KV 给多项目分账）：`TELEMETRY_API` / `TELEMETRY_SITE`（本站 `magpie-plugin-pack`，须登记在 Worker `SITES` 白名单）、`GET /api/stats?site=<id>` 纯读、`POST /api/hit?site=<id>`（`{ vid }`）计数、超时 12s、校验 `r.ok` / `j.ok === true` / `j.site === TELEMETRY_SITE`；防污染四道闸（本地只读、`document.prerendering`、`navigator.webdriver`、`sessionStorage` 同会话一次 hit + 60s 缓存）、`POST` 失败退化纯 `GET`、`heartbeat` 心跳；HUD 总览四格 `PV · UV · 在线` + 第二行「今日」（`todayUv`）+ `tabular-nums` + `data-online="idle"` 置灰停动画 + `onlineCapped` 显示 `1000+` + 脚注「自建聚合计数 · 无 Cookie · 不采集个人信息」；退役自建 `workers/site-stats/`，禁止另建第二套 Worker 或接入 Vercount/GA 等第三方脚本。
 - **v2.11（2026-12-22）**：§12 重写「网站统计」：官网不再展示任何统计面板（口径分裂 + 拖慢首屏），改为首屏后 `sendBeacon` 静默打点一次（`sessionStorage` 去重、失败静默），计数走自建 Cloudflare Worker + KV（白名单 Origin、只存盐化 IP 哈希、禁第三方 SDK）；统计数字统一在客户端 HUD 展示（PV / UV / 今日访问 + npm 周下载 + 仓库热度），HUD 侧聚合须 TTL 缓存 + 单飞 + 超时 + 逐路降级，端点未部署要明说「未部署」；删除 `docs/stats-snapshot.js` 与 `npm run stats:sync`。
 - **v2.10（2026-12-22）**：新增 §14「赞助与商业推荐披露」：商业推荐必须标注赞助链接与 `rel="sponsored"`、官网独立 `#sponsor` 章节 + 可关闭且记住关闭状态的顶部横幅 + 公开入选标准，四份 README 只放一条克制推荐并写明不增加用户费用，合作结束后须同版本撤下，全部纳入 `site-check` 门禁与负向测试。
 - **v2.9（2026-12-21）**：§13 新增「双入口统一与防失联」：GitHub Pages 镜像与 Cloudflare Pages 自定义域名主站须同时展示在四份 README、发版手册与官网页脚，域名由 `docs/site-links.js` 单一数据源维护并纳入 `site-check`；同时修正 Cloudflare 自定义域名改用 REST API 绑定并自动创建 DNS CNAME。

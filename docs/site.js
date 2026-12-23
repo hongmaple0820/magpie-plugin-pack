@@ -1336,42 +1336,167 @@
     }
   }
 
-  // 站点访问上报：官网不再展示统计面板（数字在鹊楼 HUD 总览里看），这里只在首屏静默打一次点。
-  // 隐私边界：不发 Cookie、不读本机任何信息、不做指纹；sessionStorage 去重保证同一标签页会话只报一次；
-  // 端点不可达或被隐私插件拦截时静默失败，绝不影响页面任何功能。
-  const STATS_HIT_ENDPOINT = 'https://magpie-stats.hongmaple.top/hit'
-  const VISIT_FLAG = 'magpie.pack.site.hit'
+  // 站点访问统计：统一走自建多站点共享计数 Worker（https://stats.hongmaple.top），不接第三方统计脚本。
+  // 官网不展示统计面板（数字在鹊楼 HUD 总览里看），这里只负责静默计数：
+  //   GET  /api/stats?site=<id> 纯读，绝不计数；POST /api/hit?site=<id> 才计数（body: { vid }）。
+  // 隐私边界：无 Cookie、不采集个人信息；vid 是本机 localStorage 里的随机 UUID，入 KV 前由 Worker 哈希。
+  // 防污染四道闸：本地预览只读不写、预渲染快照不计数、无头浏览器不计数、
+  // 同标签页会话只 hit 一次（其余走 60s 缓存），POST 失败退化为一次纯 GET。
+  const TELEMETRY_API = 'https://stats.hongmaple.top'
+  const TELEMETRY_SITE = 'magpie-plugin-pack'
+  const TELEMETRY_TIMEOUT_MS = 12000
+  const TELEMETRY_CACHE_TTL_MS = 60 * 1000
+  const TELEMETRY_VID_KEY = 'magpie.pack.telemetry.vid'
+  const TELEMETRY_HIT_FLAG = 'magpie.pack.telemetry.hit'
+  const TELEMETRY_SNAP_KEY = 'magpie.pack.telemetry.snap'
+  let telemetryHeartbeatTimer = 0
 
-  function reportVisit() {
+  function isLocalPreview() {
+    const host = window.location.hostname || ''
+    return host === 'localhost' || host === '127.0.0.1' || host === '::1' || host === '[::1]' || window.location.protocol === 'file:'
+  }
+
+  function canCountHit() {
+    if (isLocalPreview()) return false
+    if (typeof document !== 'undefined' && document.prerendering) return false
+    if (typeof navigator !== 'undefined' && navigator.webdriver) return false
+    return true
+  }
+
+  function visitorId() {
     try {
-      if (window.sessionStorage.getItem(VISIT_FLAG)) return
-      window.sessionStorage.setItem(VISIT_FLAG, '1')
+      const saved = window.localStorage.getItem(TELEMETRY_VID_KEY)
+      if (saved && /^[A-Za-z0-9-]{8,64}$/.test(saved)) return saved
     } catch (_err) {
-      /* 隐私模式禁用存储时照常上报一次，不因存储失败丢计数 */
+      /* 隐私模式禁用存储时继续生成临时 id */
     }
-    const body = JSON.stringify({ path: window.location.pathname })
+    let vid = ''
     try {
-      if (typeof navigator !== 'undefined' && typeof navigator.sendBeacon === 'function') {
-        // text/plain 属于 CORS 简单请求，不会触发预检；端点不解析 body，只按 Origin + 边缘 IP 计数
-        const blob = new Blob([body], { type: 'text/plain;charset=UTF-8' })
-        if (navigator.sendBeacon(STATS_HIT_ENDPOINT, blob)) return
-      }
+      if (window.crypto && typeof window.crypto.randomUUID === 'function') vid = window.crypto.randomUUID()
     } catch (_err) {
-      /* 回落到 fetch */
+      /* 回落到随机段 */
+    }
+    if (!vid) {
+      const rnd = () => Math.floor(Math.random() * 0xffffffff).toString(16).padStart(8, '0')
+      vid = `${rnd()}-${rnd()}-${rnd()}-${rnd()}`
     }
     try {
-      if (typeof fetch === 'function') {
-        fetch(STATS_HIT_ENDPOINT, {
+      window.localStorage.setItem(TELEMETRY_VID_KEY, vid)
+    } catch (_err) {
+      /* 存不下也能用，只是每次换新 id */
+    }
+    return vid
+  }
+
+  async function fetchWithTimeout(url, opts, ms) {
+    if (typeof fetch !== 'function') return null
+    const ac = typeof AbortController === 'function' ? new AbortController() : null
+    const timer = ac ? setTimeout(() => ac.abort(), ms) : null
+    try {
+      return await fetch(url, { ...opts, signal: ac ? ac.signal : undefined })
+    } catch (_err) {
+      return null
+    } finally {
+      if (timer) clearTimeout(timer)
+    }
+  }
+
+  async function fetchStats(hit) {
+    const opts = hit
+      ? {
           method: 'POST',
           mode: 'cors',
           keepalive: true,
-          headers: { 'Content-Type': 'text/plain;charset=UTF-8' },
-          body,
-        }).catch(() => {})
-      }
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ vid: visitorId() }),
+        }
+      : { method: 'GET', mode: 'cors' }
+    const r = await fetchWithTimeout(
+      TELEMETRY_API + (hit ? '/api/hit' : '/api/stats') + '?site=' + encodeURIComponent(TELEMETRY_SITE),
+      opts,
+      TELEMETRY_TIMEOUT_MS,
+    )
+    if (!r || !r.ok) return null
+    let j = null
+    try {
+      j = await r.json()
     } catch (_err) {
-      /* 上报失败不影响页面 */
+      return null
     }
+    if (!j || j.ok !== true) return null
+    if (j.site && j.site !== TELEMETRY_SITE) return null // 防白名单配错串账
+    return j
+  }
+
+  function readTelemetryCache() {
+    try {
+      const raw = window.sessionStorage.getItem(TELEMETRY_SNAP_KEY)
+      if (!raw) return null
+      const parsed = JSON.parse(raw)
+      if (!parsed || !parsed.t || Date.now() - parsed.t > TELEMETRY_CACHE_TTL_MS) return null
+      return parsed.snap
+    } catch (_err) {
+      return null
+    }
+  }
+
+  function writeTelemetryCache(snap) {
+    try {
+      window.sessionStorage.setItem(TELEMETRY_SNAP_KEY, JSON.stringify({ t: Date.now(), snap }))
+    } catch (_err) {
+      /* 缓存失败不影响计数 */
+    }
+  }
+
+  // 在线心跳：快照回报 heartbeat（秒）才启用；只续在线，不涨 PV / UV。老 Worker 不回该字段则跳过。
+  function startHeartbeat(snap) {
+    const seconds = snap && typeof snap.heartbeat === 'number' && snap.heartbeat >= 15 && snap.heartbeat <= 300 ? snap.heartbeat : 0
+    if (!seconds || !canCountHit() || telemetryHeartbeatTimer) return
+    const ping = () => {
+      if (typeof document !== 'undefined' && document.visibilityState === 'hidden') return
+      void fetchWithTimeout(
+        `${TELEMETRY_API}/api/ping?site=${encodeURIComponent(TELEMETRY_SITE)}`,
+        { method: 'POST', mode: 'cors', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ vid: visitorId() }) },
+        TELEMETRY_TIMEOUT_MS,
+      )
+    }
+    telemetryHeartbeatTimer = window.setInterval(ping, seconds * 1000)
+    if (typeof document !== 'undefined' && document.addEventListener) {
+      document.addEventListener('visibilitychange', () => {
+        if (document.visibilityState === 'visible') ping()
+      })
+    }
+  }
+
+  async function reportVisit() {
+    const cachedSnapshot = readTelemetryCache()
+    if (cachedSnapshot) {
+      startHeartbeat(cachedSnapshot)
+      return
+    }
+    let hitDone = false
+    try {
+      hitDone = Boolean(window.sessionStorage.getItem(TELEMETRY_HIT_FLAG))
+    } catch (_err) {
+      hitDone = false
+    }
+    let snap = null
+    if (!hitDone && canCountHit()) {
+      // 同一标签页会话只 hit 一次：先占位再请求，避免并发重复计数
+      try {
+        window.sessionStorage.setItem(TELEMETRY_HIT_FLAG, '1')
+      } catch (_err) {
+        /* 存储不可用时仍上报一次 */
+      }
+      snap = await fetchStats(true)
+      // POST 失败（网络 / 跨域 / 5xx）退化为一次纯 GET，绝不重复计数
+      if (!snap) snap = await fetchStats(false)
+    } else {
+      snap = await fetchStats(false)
+    }
+    if (!snap) return // 端点不可达 / 校验不通过时静默失败，不编造数字、不影响页面
+    writeTelemetryCache(snap)
+    startHeartbeat(snap)
   }
 
   function renderGuestbook() {

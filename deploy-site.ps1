@@ -2,7 +2,7 @@
 .SYNOPSIS
 Magpie Plugin Pack dual-host site deployment: GitHub Pages + Cloudflare Pages (custom domain).
 .DESCRIPTION
-R12: GitHub Pages mirror via pages.yml; Cloudflare direct deploy (cf CLI without wrangler config, wrangler only with config);
+R12: GitHub Pages mirror via pages.yml; Cloudflare direct deploy via pinned Wrangler (npx --yes wrangler@4.160.0 pages deploy);
 custom domain via -Domain (Cloudflare main site) and -PagesDomain (GitHub Pages mirror CNAME). -DryRun performs zero remote calls.
 #>
 param(
