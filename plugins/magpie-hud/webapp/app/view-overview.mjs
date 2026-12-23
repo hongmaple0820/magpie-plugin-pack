@@ -75,7 +75,6 @@ function paintSiteCard() {
   const data = siteCardState.data;
   const s = data?.site;
   const g = data?.github;
-  const n = data?.npm;
 
   const loading = siteCardState.loading && !data;
   const status = loading ? "loading" : s ? "ready" : "offline";
@@ -91,13 +90,6 @@ function paintSiteCard() {
   setSiteValue(refs.today, status === "ready" ? s?.todayUv : null);
 
   setSiteValue(refs.stars, g?.stars);
-  setSiteValue(refs.npm, n?.weekly);
-  // npm 周下载 = magpie-hud + magpie-nest 两个插件包合计，悬停可看分项明细
-  const npmParts = Array.isArray(n?.packages) ? n.packages : [];
-  const npmTip = npmParts.length
-    ? `双插件周下载合计：${npmParts.map((p) => `${p.package} ${numberFmt.format(p.weekly)}`).join(" + ")}`
-    : "magpie-hud + magpie-nest 周下载合计";
-  if (refs.npmCell) refs.npmCell.title = npmTip;
   setSiteValue(refs.forks, g?.forks);
   setSiteValue(refs.issues, g?.issues);
 
@@ -112,13 +104,11 @@ function paintSiteCard() {
     const degraded = Array.isArray(data.degraded) ? data.degraded : [];
     const siteDown = degraded.find((d) => d.id === "site");
     const ghDown = degraded.find((d) => d.id === "github");
-    const npmDown = degraded.find((d) => d.id === "npm");
     if (siteDown) {
       notes.push(`访问统计：${siteDown.error}`);
       level = "warn";
     }
     if (ghDown) notes.push(`仓库数据：${ghDown.error}`);
-    if (npmDown) notes.push(`npm 下载：${npmDown.error}`);
     const when = data.at ? new Date(data.at).toLocaleTimeString("zh-CN", { hour: "2-digit", minute: "2-digit" }) : "";
     if (!notes.length) notes.push(`更新于 ${when} · 访问统计每分钟刷新 · 仓库数据 10 分钟刷新`);
     else if (when) notes.push(`其余数据更新于 ${when}`);
@@ -200,7 +190,6 @@ function siteStatsCard() {
     return { cell, value };
   };
   const starsCell = makeRepoCell("GitHub Stars");
-  const npmCell = makeRepoCell("npm 周下载");
   const forksCell = makeRepoCell("Forks");
   const issuesCell = makeRepoCell("Open issues");
   siteCardRefs = {
@@ -210,8 +199,6 @@ function siteStatsCard() {
     online,
     today,
     stars: starsCell.value,
-    npm: npmCell.value,
-    npmCell: npmCell.cell,
     forks: forksCell.value,
     issues: issuesCell.value,
     note: el("p", "ov-site-note", "正在读取站点数据…"),
@@ -629,7 +616,7 @@ export function renderOverview(body, actEl, ctx) {
   grid.append(colL, colR);
   frag.append(grid);
 
-  // 4. 站点数据：官网访问量 + npm 下载 + 仓库热度（数据自官网/公开 API，不采集本机行为）
+  // 4. 站点数据：官网访问量 + 仓库热度（GitHub 公开 API，不采集本机行为；不展示 npm 下载数）
   frag.append(siteStatsCard());
 
   body.replaceChildren(frag);

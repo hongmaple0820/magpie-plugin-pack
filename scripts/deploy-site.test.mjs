@@ -5,12 +5,14 @@ import { join } from "node:path";
 import test from "node:test";
 import {
   CLOUDFLARE_PROJECT,
+  PREFLIGHT_SCRIPTS,
   REPO_ROOT,
   WRANGLER_PACKAGE,
   buildDeployPlan,
   detectCloudflareTool,
   parseArgs,
   resolveCommandInvocation,
+  runPreflight,
   verifyHttps200,
 } from "./deploy-site.mjs";
 
@@ -322,4 +324,40 @@ test("resolveCommandInvocation unwraps Windows npm .cmd shims (cf/npx) without s
   } finally {
     rmSync(work, { recursive: true, force: true });
   }
+});
+
+test("deploy preflight runs docs:sync + site:check in order and aborts the deploy on failure", () => {
+  assert.deepEqual(PREFLIGHT_SCRIPTS, [
+    "sync-docs.mjs",
+    "sync-receipt.mjs",
+    "sync-releases.mjs",
+    "sync-marketplace.mjs",
+    "site-check.mjs",
+  ]);
+  const calls = [];
+  runPreflight("/repo", (file, args, opts) => {
+    calls.push({ file, args, cwd: opts.cwd, shell: opts.shell });
+  });
+  assert.equal(calls.length, 5, "实发前必须先跑完 4 个同步脚本 + 门禁");
+  assert.deepEqual(
+    calls.map((c) => c.args[0].replace(/\\/g, "/").split("/").pop()),
+    [...PREFLIGHT_SCRIPTS],
+  );
+  for (const c of calls) {
+    assert.equal(c.file, process.execPath, "统一用当前 Node 执行，零外部命令依赖");
+    assert.equal(c.cwd, "/repo");
+    assert.equal(c.shell, false);
+  }
+  // 任一步失败必须立刻抛出，后续同步 / 门禁不再执行
+  const seen = [];
+  assert.throws(
+    () =>
+      runPreflight("/repo", (_file, args) => {
+        const name = args[0].split(/[\\/]/).pop();
+        seen.push(name);
+        if (name === "sync-releases.mjs") throw new Error("sync failed");
+      }),
+    /sync failed/,
+  );
+  assert.deepEqual(seen, ["sync-docs.mjs", "sync-receipt.mjs", "sync-releases.mjs"]);
 });

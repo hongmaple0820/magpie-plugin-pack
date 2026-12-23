@@ -6,6 +6,7 @@
  *   不再依赖本机 cf CLI（cf v0.15 无 pages deploy 子命令）；wrangler 也没有 pages domain add 子命令，
  *   自定义域名由 deploy-cloudflare-pages.yml 通过 Cloudflare Pages REST API 幂等绑定
  * - 自定义域名：--domain 绑定 Cloudflare 主站；--pages-domain 写 GitHub Pages 镜像的 docs/CNAME
+ * - 实发前自动执行 docs:sync + site:check（部署产物与仓库 / 门禁一致，避免本地直发落后或绕过门禁）
  * - --dry-run 只输出计划（零外部命令 / 零网络）；实发后对目标 URL 做 HTTPS 200 核验
  */
 import fs from "node:fs";
@@ -19,6 +20,14 @@ export const GITHUB_REPO = "hongmaple0820/magpie-plugin-pack";
 export const CLOUDFLARE_PROJECT = "magpie-plugin-pack";
 /** 固定 Wrangler 版本：避免不同机器全局版本漂移，也不依赖本机 cf CLI。 */
 export const WRANGLER_PACKAGE = "wrangler@4.160.0";
+/** 实发前必须按顺序执行的同步与门禁脚本（与 npm run docs:sync + site:check 等价）。 */
+export const PREFLIGHT_SCRIPTS = Object.freeze([
+  "sync-docs.mjs",
+  "sync-receipt.mjs",
+  "sync-releases.mjs",
+  "sync-marketplace.mjs",
+  "site-check.mjs",
+]);
 const PAGES_WORKFLOW = "pages.yml";
 const DOMAIN_PATTERN = /^(?=.{4,253}$)(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z]{2,63}$/i;
 
@@ -109,6 +118,7 @@ export function buildDeployPlan(opts, root = REPO_ROOT) {
   const cloudflareTool = detectCloudflareTool(root);
   // 单独部署 GitHub Pages 时，--domain 即视为 Pages 自定义域名；双端时 --domain 专指 Cloudflare 主站。
   const pagesDomain = opts.pagesDomain || (opts.target === "github-pages" ? opts.domain : "");
+  steps.push("[preflight] 实发前执行 docs:sync（4 个同步脚本）与 site:check，保证部署产物与仓库 / 门禁一致（--dry-run 不执行）");
 
   if (opts.target === "cloudflare" || opts.target === "both") {
     tools.push(cloudflareTool);
@@ -259,6 +269,13 @@ function runCmd({ cmd, args }, execImpl = execFileSync) {
   execImpl(inv.file, inv.args, { cwd: REPO_ROOT, stdio: "inherit", shell: false });
 }
 
+/** 实发前先同步文档数据并跑门禁；任一步失败立即中断，绝不部署过期 / 未过门禁的产物。 */
+export function runPreflight(root = REPO_ROOT, execImpl = execFileSync) {
+  for (const name of PREFLIGHT_SCRIPTS) {
+    execImpl(process.execPath, [path.join(root, "scripts", name)], { cwd: root, stdio: "inherit", shell: false });
+  }
+}
+
 export async function verifyHttps200(url, fetchImpl = globalThis.fetch, attempts = 10, delayMs = 3000) {
   let lastStatus = 0;
   let lastError = "";
@@ -286,6 +303,7 @@ export async function runDeploy(argv = process.argv.slice(2), { root = REPO_ROOT
 
   const plan = buildDeployPlan(opts, root);
   if (!opts.dryRun) {
+    runPreflight(root);
     if (plan.pagesDomain) fs.writeFileSync(path.join(opts.dir, "CNAME"), `${plan.pagesDomain}\n`, "utf8");
     for (const command of plan.commands) runCmd(command);
     if (!opts.skipVerify) {

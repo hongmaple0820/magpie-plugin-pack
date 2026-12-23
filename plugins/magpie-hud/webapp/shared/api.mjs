@@ -131,7 +131,7 @@ export const api = {
     };
   },
   agents: (refresh = false) => getJSON("/api/agents" + (refresh ? "?refresh=1" : "")).catch(() => null),
-  // 站点数据（官网 PV/UV + 仓库热度 + npm 周下载）；服务端带 10 分钟 TTL
+  // 站点数据（官网 PV/UV + 仓库热度）；服务端带 10 分钟 TTL
   siteStats: (refresh = false) => getJSON("/api/site-stats" + (refresh ? "?refresh=1" : "")).catch(() => null),
   channel: () => getJSON("/api/channel").catch(() => null),
   settings: () => getJSON("/api/settings").catch(() => null),

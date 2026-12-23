@@ -193,3 +193,33 @@ test("dual-deploy gate rejects CI-first release guard and wrapper regressions", 
     rmSync(emptyDir, { recursive: true, force: true });
   }
 });
+
+test("dual-deploy gate requires full deploy trigger paths and preflight sync/check", () => {
+  const base = baseTexts();
+  // 工作流 paths 缺 scripts/**（只列个别脚本）或漏掉清单源 / 插件 README 时门禁必须失败
+  for (const [label, key, needle] of [
+    ["pages workflow", "pagesWorkflow", "'scripts/**'"],
+    ["cloudflare workflow", "cfWorkflow", "'scripts/**'"],
+    ["pages workflow", "pagesWorkflow", "'catalog/source.json'"],
+    ["cloudflare workflow", "cfWorkflow", "'plugins/magpie-nest/README.md'"],
+    ["pages workflow", "pagesWorkflow", "'.github/README.zh-CN.md'"],
+  ]) {
+    const broken = base[key].replaceAll(needle, "'scripts/none.js'");
+    const issues = validateDualDeployTexts({ ...base, [key]: broken });
+    assert.ok(
+      issues.some((i) => i.includes(needle) && i.includes("missing")),
+      `${label} missing ${needle} must fail, got: ${issues.join("; ")}`,
+    );
+  }
+  // deploy-site.mjs 实发前不跑 docs:sync + site:check 预检必须失败
+  const noPreflight = base.deploySite.replaceAll("runPreflight(root)", "void root");
+  assert.ok(
+    validateDualDeployTexts({ ...base, deploySite: noPreflight }).some((i) => i.includes("runPreflight(root)")),
+    "deploy-site.mjs must run the preflight sync/check before deploying",
+  );
+  assert.ok(
+    validateDualDeployTexts({ ...base, deploySite: base.deploySite.replaceAll("PREFLIGHT_SCRIPTS", "NOPE") }).some((i) =>
+      i.includes("PREFLIGHT_SCRIPTS"),
+    ),
+  );
+});
