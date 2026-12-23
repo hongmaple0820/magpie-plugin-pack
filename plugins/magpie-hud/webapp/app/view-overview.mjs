@@ -46,7 +46,10 @@ function ensureReceiptHost() {
 
 // 站点数据卡片：跨轮询复用同一个 DOM 与同一份客户端缓存。
 // 总览每几秒重渲染一次，重建卡片会闪；这里只改文本节点。
-const SITE_CARD_TTL_MS = 5 * 60_000;
+// 首屏四格：第一行 PV · UV · 在线（带在线指示灯），第二行「今日」（todayUv）。
+const SITE_CARD_TTL_MS = 60_000;
+const SITE_OPEN_URL = "https://magpie-plugin-pack.hongmaple.top/";
+const SITE_FOOTNOTE = "自建聚合计数 · 无 Cookie · 不采集个人信息";
 const siteCardState = { data: null, at: 0, loading: false, error: null };
 const numberFmt = new Intl.NumberFormat("en-US");
 let siteCardEl = null;
@@ -60,23 +63,47 @@ function setSiteValue(node, value) {
   return !missing;
 }
 
+function setSiteText(node, text, missing) {
+  if (!node) return;
+  node.textContent = text;
+  node.classList.toggle("is-missing", missing);
+}
+
 function paintSiteCard() {
   const refs = siteCardRefs;
   if (!refs) return;
   const data = siteCardState.data;
+  const s = data?.site;
   const g = data?.github;
   const n = data?.npm;
-  const s = data?.site;
-  setSiteValue(refs.pv, s?.pv);
-  setSiteValue(refs.uv, s?.uv);
-  setSiteValue(refs.npm, n?.weekly);
+
+  const loading = siteCardState.loading && !data;
+  const status = loading ? "loading" : s ? "ready" : "offline";
+  const online = status === "ready" ? s?.online ?? null : null;
+  refs.telemetry.dataset.state = status;
+  // 在线灯只在真有在线人数时亮：0 人或 loading/offline 一律置灰停动画
+  refs.telemetry.dataset.online = online != null && online > 0 ? "live" : "idle";
+
+  setSiteValue(refs.pv, status === "ready" ? s?.pv : null);
+  setSiteValue(refs.uv, status === "ready" ? s?.uv : null);
+  if (status === "ready" && s?.onlineCapped) setSiteText(refs.online, "1000+", false);
+  else setSiteValue(refs.online, online);
+  setSiteValue(refs.today, status === "ready" ? s?.todayUv : null);
+
   setSiteValue(refs.stars, g?.stars);
+  setSiteValue(refs.npm, n?.weekly);
+  // npm 周下载 = magpie-hud + magpie-nest 两个插件包合计，悬停可看分项明细
+  const npmParts = Array.isArray(n?.packages) ? n.packages : [];
+  const npmTip = npmParts.length
+    ? `双插件周下载合计：${npmParts.map((p) => `${p.package} ${numberFmt.format(p.weekly)}`).join(" + ")}`
+    : "magpie-hud + magpie-nest 周下载合计";
+  if (refs.npmCell) refs.npmCell.title = npmTip;
   setSiteValue(refs.forks, g?.forks);
   setSiteValue(refs.issues, g?.issues);
 
   const notes = [];
   let level = "";
-  if (siteCardState.loading && !data) {
+  if (loading) {
     notes.push("正在读取站点数据…");
   } else if (siteCardState.error) {
     notes.push(`读取失败：${siteCardState.error}`);
@@ -87,14 +114,13 @@ function paintSiteCard() {
     const ghDown = degraded.find((d) => d.id === "github");
     const npmDown = degraded.find((d) => d.id === "npm");
     if (siteDown) {
-      // 端点未部署是正常的中间态：说清楚，不用假数字糊过去
-      notes.push(`访问量：${siteDown.error} · 部署计数端点后自动显示`);
+      notes.push(`访问统计：${siteDown.error}`);
       level = "warn";
     }
     if (ghDown) notes.push(`仓库数据：${ghDown.error}`);
     if (npmDown) notes.push(`npm 下载：${npmDown.error}`);
     const when = data.at ? new Date(data.at).toLocaleTimeString("zh-CN", { hour: "2-digit", minute: "2-digit" }) : "";
-    if (!notes.length) notes.push(`更新于 ${when} · 每 10 分钟自动刷新`);
+    if (!notes.length) notes.push(`更新于 ${when} · 访问统计每分钟刷新 · 仓库数据 10 分钟刷新`);
     else if (when) notes.push(`其余数据更新于 ${when}`);
   } else {
     notes.push("尚未读取");
@@ -139,29 +165,59 @@ function siteStatsCard() {
   refreshBtn.addEventListener("click", () => void loadSiteCard(true));
   const openBtn = el("button", "mh-btn ghost xs", "打开官网");
   openBtn.type = "button";
-  openBtn.addEventListener("click", () => window.open("https://magpie-plugin-pack.hongmaple.top/", "_blank", "noopener"));
-  right.append(el("span", "hint", "官网访问 · npm · 仓库"), openBtn, refreshBtn);
+  openBtn.addEventListener("click", () => window.open(SITE_OPEN_URL, "_blank", "noopener"));
+  right.append(el("span", "hint", "官网访问 · 仓库"), openBtn, refreshBtn);
   head.append(el("h2", "", "站点数据"), right);
 
+  // 四格：第一行 PV · UV · 在线（带指示灯），第二行「今日」（今日独立访客 todayUv）
+  const telemetry = el("div", "ov-site-tel");
+  telemetry.dataset.state = "loading";
+  telemetry.dataset.online = "idle";
+  const row1 = el("div", "ov-site-row three");
+  const row2 = el("div", "ov-site-row");
+  const makeCell = (parent, label, opts = {}) => {
+    const cell = el("div", opts.wide ? "ov-site-cell is-wide" : "ov-site-cell");
+    const k = el("div", "ov-site-k", label);
+    if (opts.dot) k.prepend(el("span", "ov-online-dot"));
+    const value = el("div", "ov-site-v is-missing", "—");
+    cell.append(k, value);
+    parent.append(cell);
+    return value;
+  };
+  const pv = makeCell(row1, "PV");
+  const uv = makeCell(row1, "UV");
+  const online = makeCell(row1, "在线", { dot: true });
+  const today = makeCell(row2, "今日", { wide: true });
+  today.title = "今日独立访客（UV）";
+  telemetry.append(row1, row2, el("p", "ov-site-foot", SITE_FOOTNOTE));
+
   const grid = el("div", "ov-site-grid");
-  const makeCell = (label) => {
+  const makeRepoCell = (label) => {
     const cell = el("div", "ov-site-cell");
     const value = el("div", "ov-site-v is-missing", "—");
     cell.append(el("div", "ov-site-k", label), value);
     grid.append(cell);
-    return value;
+    return { cell, value };
   };
+  const starsCell = makeRepoCell("GitHub Stars");
+  const npmCell = makeRepoCell("npm 周下载");
+  const forksCell = makeRepoCell("Forks");
+  const issuesCell = makeRepoCell("Open issues");
   siteCardRefs = {
-    pv: makeCell("官网 PV"),
-    uv: makeCell("独立访客 UV"),
-    npm: makeCell("npm 周下载"),
-    stars: makeCell("GitHub Stars"),
-    forks: makeCell("Forks"),
-    issues: makeCell("Open issues"),
+    telemetry,
+    pv,
+    uv,
+    online,
+    today,
+    stars: starsCell.value,
+    npm: npmCell.value,
+    npmCell: npmCell.cell,
+    forks: forksCell.value,
+    issues: issuesCell.value,
     note: el("p", "ov-site-note", "正在读取站点数据…"),
     refreshBtn,
   };
-  card.append(head, grid, siteCardRefs.note);
+  card.append(head, telemetry, grid, siteCardRefs.note);
   siteCardEl = card;
   void loadSiteCard();
   return card;

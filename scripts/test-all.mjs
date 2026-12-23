@@ -22,7 +22,6 @@ const rootChecks = [
   { label: "release + dual-deploy (CI-First · 双托管部署 · Secrets)", cmd: "node --test --test-reporter=spec scripts/release.test.mjs scripts/deploy-site.test.mjs scripts/setup-secrets.test.mjs scripts/dual-deploy-gate.test.mjs" },
   { label: "sponsorship disclosure (§14 · 赞助章节 · 可关闭横幅 · rel=sponsored)", cmd: "node --test --test-reporter=spec scripts/sponsor-gate.test.mjs" },
   { label: "header nav collapse (≤5 直链 · 「更多」下拉 · 窄屏抽屉 · 禁止横向滚动藏菜单)", cmd: "node --test --test-reporter=spec scripts/nav-gate.test.mjs" },
-  { label: "site stats endpoint (PV/UV 计数 · CORS 白名单 · 盐化哈希 · KV 写上界)", cmd: "node --test --test-reporter=spec workers/site-stats/test/worker.test.mjs" },
   { label: "magpie-pack CLI (品牌横幅 · 非 TTY JSON · 卸载确认 · §10)", cmd: "node --test scripts/magpie-pack.test.mjs" },
   { label: "standalone PC installer builder (Windows/macOS/Linux)", cmd: "node --test scripts/build-standalone.test.mjs" },
 ];

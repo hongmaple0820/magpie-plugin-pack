@@ -6,6 +6,7 @@ import test from "node:test";
 import {
   CLOUDFLARE_PROJECT,
   REPO_ROOT,
+  WRANGLER_PACKAGE,
   buildDeployPlan,
   detectCloudflareTool,
   parseArgs,
@@ -52,11 +53,13 @@ test("deploy-site parses dual-host targets, flags and rejects invalid values", (
   assert.throws(() => parseArgs(["--target"]), /缺少取值/);
 });
 
-test("cloudflare tool red line: cf CLI by default, wrangler only when config exists", () => {
-  assert.equal(detectCloudflareTool(REPO_ROOT), "cf");
+test("cloudflare tool red line: always pinned wrangler via npx, never cf CLI", () => {
+  assert.equal(WRANGLER_PACKAGE, "wrangler@4.160.0", "wrangler 版本必须固定");
+  assert.equal(detectCloudflareTool(REPO_ROOT), "wrangler");
   const work = mkdtempSync(join(tmpdir(), "magpie-cf-tool-"));
   try {
-    assert.equal(detectCloudflareTool(work), "cf");
+    // 即使没有 wrangler.toml 也不再回退 cf CLI（cf v0.15 没有 pages deploy 子命令）
+    assert.equal(detectCloudflareTool(work), "wrangler");
     writeFileSync(join(work, "wrangler.toml"), 'name = "magpie-plugin-pack"\n');
     assert.equal(detectCloudflareTool(work), "wrangler");
   } finally {
@@ -76,16 +79,27 @@ test("deploy plan covers GitHub Pages mirror and Cloudflare custom domain", () =
     json: true,
     skipVerify: false,
   });
-  assert.equal(both.tool, "cf+gh");
+  assert.equal(both.tool, "wrangler+gh");
   assert.equal(both.domain, "docs.example.com");
   assert.equal(both.pagesDomain, "mirror.example.com");
   assert.deepEqual(
     both.commands.map((c) => c.cmd),
-    ["cf", "cf", "gh"],
+    ["npx", "gh"],
   );
-  assert.deepEqual(both.commands[0].args, ["pages", "deploy", "docs", "--project-name", "magpie-plugin-pack"]);
-  assert.deepEqual(both.commands[1].args, ["pages", "domains", "add", "magpie-plugin-pack", "docs.example.com"]);
-  assert.deepEqual(both.commands[2].args, ["workflow", "run", "pages.yml", "--repo", "hongmaple0820/magpie-plugin-pack"]);
+  assert.deepEqual(both.commands[0].args, [
+    "--yes",
+    "wrangler@4.160.0",
+    "pages",
+    "deploy",
+    "docs",
+    "--project-name",
+    "magpie-plugin-pack",
+    "--branch",
+    "main",
+    "--commit-dirty=true",
+  ]);
+  assert.deepEqual(both.commands[1].args, ["workflow", "run", "pages.yml", "--repo", "hongmaple0820/magpie-plugin-pack"]);
+  assert.match(both.steps.join("\n"), /REST API 幂等绑定/, "自定义域名走工作流 REST API，不伪造 wrangler pages domain add");
   assert.deepEqual(both.urls, ["https://docs.example.com/", "https://mirror.example.com/"]);
   assert.match(both.steps.join("\n"), /CNAME: mirror\.example\.com/);
 
@@ -134,12 +148,15 @@ test("deploy plan covers GitHub Pages mirror and Cloudflare custom domain", () =
     json: false,
     skipVerify: false,
   });
-  assert.equal(cfOnly.tool, "cf");
+  assert.equal(cfOnly.tool, "wrangler");
   assert.deepEqual(cfOnly.urls, ["https://magpie-plugin-pack.pages.dev/"]);
   assert.equal(cfOnly.commands.length, 1);
+  assert.equal(cfOnly.commands[0].cmd, "npx");
+  assert.equal(cfOnly.commands[0].args[0], "--yes");
+  assert.equal(cfOnly.commands[0].args[1], "wrangler@4.160.0");
 });
 
-test("deploy plan uses wrangler when a wrangler config exists", () => {
+test("deploy plan pins wrangler regardless of wrangler config, and binds domains through the workflow", () => {
   const work = mkdtempSync(join(tmpdir(), "magpie-cf-plan-"));
   try {
     mkdirSync(join(work, "docs"), { recursive: true });
@@ -160,14 +177,24 @@ test("deploy plan uses wrangler when a wrangler config exists", () => {
       work,
     );
     assert.equal(plan.tool, "wrangler");
+    assert.equal(plan.commands.length, 1, "wrangler 没有 pages domain add 子命令，域名绑定只交给工作流 REST API");
     assert.deepEqual(plan.commands[0], {
       cmd: "npx",
-      args: ["wrangler", "pages", "deploy", "docs", "--project-name", "magpie-plugin-pack"],
+      args: [
+        "--yes",
+        "wrangler@4.160.0",
+        "pages",
+        "deploy",
+        "docs",
+        "--project-name",
+        "magpie-plugin-pack",
+        "--branch",
+        "main",
+        "--commit-dirty=true",
+      ],
     });
-    assert.deepEqual(plan.commands[1], {
-      cmd: "npx",
-      args: ["wrangler", "pages", "domain", "add", "docs.example.com", "--project-name", "magpie-plugin-pack"],
-    });
+    assert.ok(!plan.commands.some((c) => c.args.includes("domain")), "脚本不得出现不存在的 pages domain add");
+    assert.match(plan.steps.join("\n"), /docs\.example\.com 由 deploy-cloudflare-pages\.yml 经 Cloudflare Pages REST API/);
     assert.throws(
       () =>
         buildDeployPlan({

@@ -64,10 +64,17 @@ export function validateDualDeployTexts({
       "detectCloudflareTool",
       "verifyHttps200",
       '"pages.yml"',
-      '"cf"',
-      '"wrangler"',
-      '"pages", "domains"',
+      "WRANGLER_PACKAGE",
+      '"wrangler@4.160.0"',
+      '"--yes"',
+      '"pages", "deploy"',
     ]);
+    if (deploySite.includes('"cf"')) {
+      issues.push("deploy-site.mjs must not call the cf CLI (cf v0.15 has no `pages deploy`); use pinned wrangler");
+    }
+    if (/"pages"\s*,\s*"domain"/.test(deploySite)) {
+      issues.push("deploy-site.mjs must not call `wrangler pages domain add` (not a real command); bind domains via the workflow REST API");
+    }
   }
 
   if (setupSecrets) {

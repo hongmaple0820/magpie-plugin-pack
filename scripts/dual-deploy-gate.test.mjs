@@ -78,11 +78,27 @@ test("dual-deploy gate rejects missing channels / dry-run / custom-domain flags 
     ["CNAME", base.deploySite.replaceAll("CNAME", "")],
     ["verifyHttps200", base.deploySite.replaceAll("verifyHttps200", "")],
     ["detectCloudflareTool", base.deploySite.replaceAll("detectCloudflareTool", "")],
+    ["WRANGLER_PACKAGE", base.deploySite.replaceAll("WRANGLER_PACKAGE", "")],
+    ["wrangler@4.160.0", base.deploySite.replaceAll("wrangler@4.160.0", "")],
   ];
   for (const [needle, deploySite] of cases) {
     const issues = validateDualDeployTexts({ ...base, deploySite });
     assert.ok(issues.some((i) => i.includes(needle)), `missing ${needle} must fail, got: ${issues.join("; ")}`);
   }
+  // 回归护栏：不能再退回 cf CLI，也不能伪造 wrangler pages domain add
+  const cfIssues = validateDualDeployTexts({
+    ...base,
+    deploySite: `${base.deploySite}\nconst legacy = "cf";\n`,
+  });
+  assert.ok(cfIssues.some((i) => i.includes("cf CLI")), `cf CLI must be rejected, got: ${cfIssues.join("; ")}`);
+  const domainIssues = validateDualDeployTexts({
+    ...base,
+    deploySite: `${base.deploySite}\nconst bogus = { cmd: "npx", args: ["wrangler", "pages", "domain", "add"] };\n`,
+  });
+  assert.ok(
+    domainIssues.some((i) => i.includes("pages domain add")),
+    `fake domain add must be rejected, got: ${domainIssues.join("; ")}`,
+  );
   assert.ok(validateDualDeployTexts({ ...base, deploySite: "" }).some((i) => i.includes("missing: deploySite")));
 });
 

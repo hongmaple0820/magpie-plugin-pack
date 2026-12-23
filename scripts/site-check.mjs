@@ -570,15 +570,52 @@ check("官网 #feedback 只保留留言板，站点统计迁到鹊楼 HUD（页�
   assert(!site.includes("MAGPIE_STATS_SNAPSHOT"), "site.js 仍引用已删除的统计快照");
   assert(!site.includes("renderStats"), "site.js 仍保留 renderStats（统计面板已移除）");
 
-  // 静默打点：首屏上报一次、会话内去重、失败静默
-  for (const token of ["https://magpie-stats.hongmaple.top/hit", "sendBeacon", "sessionStorage", "reportVisit"]) {
-    assert(site.includes(token), `site.js 缺少访问上报实现：${token}`);
+  // 第一方访问统计：复用自建多站点共享计数 Worker（stats.hongmaple.top），不另建 Worker、不接第三方统计脚本
+  for (const token of [
+    "const TELEMETRY_API = 'https://stats.hongmaple.top'",
+    "const TELEMETRY_SITE = 'magpie-plugin-pack'",
+    "/api/stats",
+    "/api/hit",
+    "/api/ping",
+    "'?site='",
+    "encodeURIComponent(TELEMETRY_SITE)",
+    "j.site",
+    "j.ok !== true",
+    "document.prerendering",
+    "navigator.webdriver",
+    "sessionStorage",
+    "AbortController",
+    "12000",
+    "reportVisit",
+  ]) {
+    assert(site.includes(token), `site.js 缺少第一方访问统计实现：${token}`);
   }
+  assert(!site.includes("magpie-stats.hongmaple.top"), "site.js 仍引用上一轮自建端点（已改为复用共享计数 Worker）");
+  assert(!site.includes("vercount"), "site.js 不得接入第三方计数脚本（Vercount 一类）");
   assert(/renderAll\(\)[\s\S]{0,200}reportVisit\(\)/.test(site), "site.js 未在首屏渲染后调用 reportVisit");
-
-  const endpoint = read("workers/site-stats/src/index.mjs");
-  for (const token of ["/hit", "CF-Connecting-IP", "UV_SALT", "SITE_STATS", "magpie-site-stats"]) {
-    assert(endpoint.includes(token) || read("workers/site-stats/wrangler.toml").includes(token), `计数端点缺少 ${token}`);
+  assert(!existsSync("workers/site-stats"), "workers/site-stats 应已退役（计数复用共享 Worker，不再另建一套）");
+  // HUD 侧：同样只读共享 Worker，带 site 参数与回包校验
+  const hudStats = read("plugins/magpie-hud/lib/site-stats.mjs");
+  for (const token of [
+    'TELEMETRY_SITE = "magpie-plugin-pack"',
+    'DEFAULT_STATS_ENDPOINT = "https://stats.hongmaple.top"',
+    "/api/stats?site=",
+    "encodeURIComponent(TELEMETRY_SITE)",
+    "json.site !== TELEMETRY_SITE",
+    "json.ok !== true",
+    "onlineCapped",
+    "todayUv",
+    "12_000",
+    'NPM_PACKAGES = Object.freeze(["magpie-hud", "magpie-nest"])',
+    "https://api.npmjs.org/downloads/point/last-week/",
+  ]) {
+    assert(hudStats.includes(token), `lib/site-stats.mjs 缺少共享计数 Worker 契约：${token}`);
+  }
+  assert(!hudStats.includes("/api/hit"), "HUD 服务端只能纯读 /api/stats，绝不能自己发 /api/hit 刷 PV");
+  assert(!hudStats.includes('NPM_PACKAGE = "magpie-plugin-pack"'), "npm 统计不得再查 private:true 的根包 magpie-plugin-pack");
+  const hudOverview = read("plugins/magpie-hud/webapp/app/view-overview.mjs");
+  for (const token of ["dataset.online", "dataset.state", "todayUv", "自建聚合计数 · 无 Cookie · 不采集个人信息", "1000+", "packages", "magpie-hud + magpie-nest"]) {
+    assert(hudOverview.includes(token), `HUD 总览站点卡片缺少第一方统计契约：${token}`);
   }
 
   // 零后端 / 无第三方追踪：只允许本站脚本与自建计数端点，不引入统计 SDK 或外域脚本
@@ -679,13 +716,22 @@ check("开源规范包含 §9 / §10 / §11 / §12 / §13 / §14 与 CLI 入口�
   assert(doc.includes("v2.9") && doc.includes("双入口统一"), "开源规范缺少 v2.9 双入口统一约定");
   assert(doc.includes("v2.10") && doc.includes("赞助与商业推荐披露"), "开源规范缺少 v2.10 赞助披露约定");
   assert(doc.includes("v2.11") && doc.includes("静默打点"), "开源规范缺少 v2.11 站点统计迁到 HUD 约定");
+  assert(doc.includes("v2.12") && doc.includes("多站点共享计数 Worker"), "开源规范缺少 v2.12 共享计数 Worker 复用的约定");
+  assert(doc.includes("v2.13") && doc.includes("wrangler@4.160.0"), "开源规范缺少 v2.13 固定版本 Wrangler 与双插件 npm 汇总的约定");
+  const s13 = doc.slice(doc.indexOf("## 13."), doc.indexOf("## 14."));
+  assert(
+    s13.includes("wrangler@4.160.0") && s13.includes("不依赖本机") && s13.includes("pages domain add"),
+    "§13 部署脚本应统一固定版本 Wrangler，不再依赖 cf CLI，也不伪造 pages domain add",
+  );
   // 只在 §12 正文里禁止旧口径（版本历史里的旧条目是历史记录，保留）
   const s12 = doc.slice(doc.indexOf("## 12."), doc.indexOf("## 13."));
   assert(!s12.includes("stats-snapshot.js"), "§12 仍引用已删除的 docs/stats-snapshot.js");
   assert(!s12.includes("stats:sync"), "§12 仍引用已删除的 stats:sync 脚本");
-  assert(s12.includes("sendBeacon") && s12.includes("SHA-256"), "§12 未约定静默打点与盐化 IP 哈希");
+  for (const token of ["TELEMETRY_SITE", "stats.hongmaple.top", "SHA-256", "自建聚合计数", "todayUv", "data-online", "magpie-hud", "magpie-nest"]) {
+    assert(s12.includes(token), `§12 缺少第一方共享计数契约：${token}`);
+  }
   assert(doc.includes("magpie-pack"), "§10 未约定统一 CLI");
-  return "v2.11";
+  return "v2.13";
 });
 
 // ── 平台说明文档（各大 Agent 市场清单 + 双语 LISTING）门禁 ──

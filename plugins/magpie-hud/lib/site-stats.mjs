@@ -1,20 +1,31 @@
-// 站点数据聚合（零依赖）：把「官网访问量 + 仓库热度」收成一份快照给鹊楼总览面板用。
-//   1. GitHub 公开 REST API —— stars / forks / watchers / open issues；
-//   2. npm 公开下载量 API —— 周下载数（能反映真实装机量，不只是点星星）；
-//   3. 自建计数端点（Cloudflare Worker + KV）—— PV / UV / 今日访问。
+// 站点数据聚合（零依赖）：把「官网访问统计 + 仓库热度」收成一份快照给鹊楼总览面板用。
+//   1. 自建多站点共享计数 Worker（Cloudflare Worker + KV，独立部署）——
+//      GET /api/stats?site=magpie-plugin-pack 纯读，返回 PV / UV / 今日 / 在线人数；
+//   2. GitHub 公开 REST API —— stars / forks / watchers / open issues；
+//   3. npm 公开下载量 API —— 双插件（magpie-hud + magpie-nest）周下载数汇总与分项
+//      （两处 publishable 包才是真实 npm 包，根包 magpie-plugin-pack 是 private:true）。
 //
 // 设计红线：
+//   - 只读不写：HUD 服务端永远只发 GET 读快照，绝不给自己刷访问量；
+//   - 必须校验 r.ok、j.ok === true、j.site === TELEMETRY_SITE，不符按失败显示 —；
 //   - 任何一路失败都不抛异常，只标记 degraded，其余数据照常显示；
-//   - 10 分钟 TTL + 单飞，HUD 每秒轮询总览也不会把公开 API 打到限流；
-//   - 端点未部署（404/NXDOMAIN）时明确说「未部署」，绝不用假数字或不相关数字顶替；
+//   - 访问统计 60s TTL（在线人数按分钟缓存，与 Worker 对齐），仓库 / npm 10 分钟 TTL，
+//     单飞合并并发读；超时 12s；
 //   - 复用 MAGPIE_HUD_OFFLINE=1 全局离线开关，离线时 0 请求。
 
 export const GITHUB_REPO = "hongmaple0820/magpie-plugin-pack";
-export const NPM_PACKAGE = "magpie-plugin-pack";
-/** 计数端点默认地址；可用 MAGPIE_SITE_STATS_ENDPOINT 覆盖（自建/自测时指向本地服务）。 */
-export const DEFAULT_STATS_ENDPOINT = "https://magpie-stats.hongmaple.top";
+/** 本仓库有两个 publishable 插件包；根包 magpie-plugin-pack 是 private:true，不在 npm 上。 */
+export const NPM_PACKAGES = Object.freeze(["magpie-hud", "magpie-nest"]);
+/** 自建多站点共享计数 Worker 的站点 id（必须在 Worker 的 SITES 白名单里）。 */
+export const TELEMETRY_SITE = "magpie-plugin-pack";
+/** 计数服务默认地址；可用 MAGPIE_SITE_STATS_ENDPOINT 覆盖（自测 / 本地服务）。 */
+export const DEFAULT_STATS_ENDPOINT = "https://stats.hongmaple.top";
+/** 仓库 / npm 数据缓存 TTL。 */
 export const SITE_STATS_TTL_MS = 10 * 60_000;
-export const SITE_STATS_TIMEOUT_MS = 4_000;
+/** 访问统计缓存 TTL：在线人数按分钟缓存，60s 足够新鲜。 */
+export const TELEMETRY_TTL_MS = 60_000;
+/** 单路请求超时（与前端接入规范一致：12s）。 */
+export const SITE_STATS_TIMEOUT_MS = 12_000;
 
 const REASON = {
   offline: "离线模式（MAGPIE_HUD_OFFLINE=1），已跳过请求",
@@ -43,62 +54,76 @@ export function normalizeGithub(json) {
   };
 }
 
-/** npm 下载量对象 → 周下载数。 */
-export function normalizeNpm(json) {
+/** 单个 npm 包的周下载响应 → 归一化条目（package 以请求的包名为准）。 */
+export function normalizeNpm(json, pkg = "") {
   if (!json || typeof json !== "object") return null;
   const weekly = typeof json.downloads === "number" && Number.isFinite(json.downloads) ? json.downloads : null;
   if (weekly == null) return null;
+  const name = typeof pkg === "string" && pkg ? pkg : typeof json.package === "string" ? json.package : "";
+  if (!name) return null;
   return {
     weekly,
-    package: typeof json.package === "string" ? json.package : NPM_PACKAGE,
+    package: name,
     range: typeof json.start === "string" && typeof json.end === "string" ? `${json.start} → ${json.end}` : null,
   };
 }
 
-/** 计数端点响应 → PV / UV。pv 必须是数字，否则视为未部署 / 无效。 */
+/** 把两个插件的周下载条目汇总为「总周下载 + 分项明细」，用于卡片总数与悬停拆分。 */
+export function summarizeNpm(entries) {
+  const list = (Array.isArray(entries) ? entries : []).filter(Boolean);
+  if (!list.length) return null;
+  return {
+    weekly: list.reduce((sum, item) => sum + item.weekly, 0),
+    packages: list.map((item) => ({ package: item.package, weekly: item.weekly })),
+    range: list.find((item) => item.range)?.range ?? null,
+  };
+}
+
+/**
+ * 共享计数 Worker 响应 → PV / UV / 今日 / 在线。
+ * 硬性校验：ok === true、site 与 TELEMETRY_SITE 一致、pv 是数字；任一不符视为失败（展示 —）。
+ */
 export function normalizeSite(json) {
   if (!json || typeof json !== "object") return null;
-  const pv = typeof json.pv === "number" && Number.isFinite(json.pv) ? json.pv : null;
-  if (pv == null) return null;
+  if (json.ok !== true) return null;
+  if (json.site !== TELEMETRY_SITE) return null;
   const numOrNull = (v) => (typeof v === "number" && Number.isFinite(v) ? v : null);
+  const pv = numOrNull(json.pv);
+  if (pv == null) return null;
   return {
     pv,
     uv: numOrNull(json.uv),
     todayPv: numOrNull(json.todayPv),
     todayUv: numOrNull(json.todayUv),
-    updatedAt: typeof json.updatedAt === "string" ? json.updatedAt : null,
+    online: numOrNull(json.online),
+    onlineCapped: json.onlineCapped === true,
+    heartbeat: numOrNull(json.heartbeat),
+    day: typeof json.day === "string" ? json.day : null,
+    ts: numOrNull(json.ts),
   };
 }
 
-/** 把一次抓取结果折成 { data, ok, error }，不抛。 */
-async function attempt(id, run, fail) {
-  try {
-    const out = await run();
-    if (out != null) return { id, ok: true, data: out, error: null };
-    return { id, ok: false, data: null, error: fail || "响应格式不符合预期" };
-  } catch (err) {
-    return { id, ok: false, data: null, error: String(err?.message ?? err) };
-  }
-}
-
 function httpReason(status, label) {
-  if (status === 404) return label === "site" ? "计数端点未部署（HTTP 404）" : `${label} 不存在（HTTP 404）`;
+  if (status === 400) return `${label} 被计数服务拒绝（HTTP 400，站点未登记或参数非法）`;
+  if (status === 404) return label === "site" ? "计数服务未部署（HTTP 404）" : `${label} 不存在（HTTP 404）`;
   if (status === 403 || status === 429) return `${label} 触发限流（HTTP ${status}）`;
   return `${label} 返回 HTTP ${status}`;
 }
 
 /**
- * 创建一个带 TTL 缓存与单飞的站点数据读取器。
- * @param {{ fetchImpl?: typeof fetch, env?: NodeJS.ProcessEnv, now?: () => number, ttlMs?: number, timeoutMs?: number }} [opts]
+ * 创建一个带分级 TTL 缓存与单飞的站点数据读取器。
+ * @param {{ fetchImpl?: typeof fetch, env?: NodeJS.ProcessEnv, now?: () => number, ttlMs?: number, telemetryTtlMs?: number, timeoutMs?: number }} [opts]
  */
 export function createSiteStats(opts = {}) {
   const fetchImpl = opts.fetchImpl ?? globalThis.fetch;
   const env = opts.env ?? process.env;
   const now = opts.now ?? (() => Date.now());
   const ttlMs = Number.isFinite(opts.ttlMs) ? opts.ttlMs : SITE_STATS_TTL_MS;
+  const telemetryTtlMs = Number.isFinite(opts.telemetryTtlMs) ? opts.telemetryTtlMs : TELEMETRY_TTL_MS;
   const timeoutMs = Number.isFinite(opts.timeoutMs) ? opts.timeoutMs : SITE_STATS_TIMEOUT_MS;
 
-  let cache = null;
+  let sitePart = null; // { data, error, at }
+  let repoPart = null; // { github, npm, githubError, npmError, at }
   let inflight = null;
 
   const isOffline = () => env?.MAGPIE_HUD_OFFLINE === "1";
@@ -122,61 +147,118 @@ export function createSiteStats(opts = {}) {
     }
   }
 
-  async function collect() {
-    const endpoint = statsEndpoint(env);
-    const at = now();
-
-    if (isOffline() || typeof fetchImpl !== "function") {
-      const why = typeof fetchImpl !== "function" ? REASON.unsupported : REASON.offline;
-      return {
-        at,
-        endpoint,
-        cached: false,
-        github: null,
-        npm: null,
-        site: null,
-        degraded: [
-          { id: "github", error: why },
-          { id: "npm", error: why },
-          { id: "site", error: why },
-        ],
-      };
+  async function collectSite(endpoint) {
+    try {
+      const url = `${endpoint}/api/stats?site=${encodeURIComponent(TELEMETRY_SITE)}`;
+      const data = normalizeSite(await getJSON(url, "site"));
+      if (!data) return { data: null, error: "计数服务响应缺少 pv / ok / site 校验不通过", at: now() };
+      return { data, error: null, at: now() };
+    } catch (err) {
+      return { data: null, error: String(err?.message ?? err), at: now() };
     }
+  }
 
+  async function collectRepo() {
     const githubToken = typeof env?.GITHUB_TOKEN === "string" ? env.GITHUB_TOKEN.trim() : "";
-    const [github, npm, site] = await Promise.all([
-      attempt(
-        "github",
-        async () => normalizeGithub(await getJSON(`https://api.github.com/repos/${GITHUB_REPO}`, "github:repo", githubToken ? { Authorization: `Bearer ${githubToken}` } : {})),
-        "github 响应缺少 stargazers_count",
-      ),
-      attempt("npm", async () => normalizeNpm(await getJSON(`https://api.npmjs.org/downloads/point/last-week/${NPM_PACKAGE}`, "npm:downloads")), "npm 响应缺少 downloads"),
-      attempt("site", async () => normalizeSite(await getJSON(`${endpoint}/`, "site")), "计数端点响应缺少 pv"),
+    const [github, npm] = await Promise.all([
+      (async () => {
+        try {
+          const out = normalizeGithub(
+            await getJSON(
+              `https://api.github.com/repos/${GITHUB_REPO}`,
+              "github:repo",
+              githubToken ? { Authorization: `Bearer ${githubToken}` } : {},
+            ),
+          );
+          return out ? { data: out, error: null } : { data: null, error: "github 响应缺少 stargazers_count" };
+        } catch (err) {
+          return { data: null, error: String(err?.message ?? err) };
+        }
+      })(),
+      (async () => {
+        try {
+          // 双插件各自取 last-week，全部成功才汇总；任一失败按整路失败降级，绝不拿半份总数冒充总量
+          const results = await Promise.all(
+            NPM_PACKAGES.map(async (pkg) => {
+              try {
+                const out = normalizeNpm(
+                  await getJSON(`https://api.npmjs.org/downloads/point/last-week/${pkg}`, `npm:${pkg}`),
+                  pkg,
+                );
+                return out ? { data: out, error: null } : { data: null, error: `npm 响应缺少 downloads（${pkg}）` };
+              } catch (err) {
+                return { data: null, error: String(err?.message ?? err) };
+              }
+            }),
+          );
+          const failed = results.find((r) => !r.data);
+          if (failed) return { data: null, error: failed.error || "npm 响应缺少 downloads" };
+          return { data: summarizeNpm(results.map((r) => r.data)), error: null };
+        } catch (err) {
+          return { data: null, error: String(err?.message ?? err) };
+        }
+      })(),
     ]);
+    return { github: github.data, npm: npm.data, githubError: github.error, npmError: npm.error, at: now() };
+  }
 
-    const degraded = [github, npm, site].filter((r) => !r.ok).map((r) => ({ id: r.id, error: r.error }));
+  function build(at, cached) {
+    const degraded = [];
+    if (!repoPart?.github) degraded.push({ id: "github", error: repoPart?.githubError || "尚未采集" });
+    if (!repoPart?.npm) degraded.push({ id: "npm", error: repoPart?.npmError || "尚未采集" });
+    if (!sitePart?.data) degraded.push({ id: "site", error: sitePart?.error || "尚未采集" });
     return {
       at,
-      endpoint,
-      cached: false,
-      github: github.data,
-      npm: npm.data,
-      site: site.data,
+      endpoint: statsEndpoint(env),
+      cached,
+      github: repoPart?.github ?? null,
+      npm: repoPart?.npm ?? null,
+      site: sitePart?.data ?? null,
       degraded,
     };
   }
 
+  function offlineSnapshot(reason) {
+    return {
+      at: now(),
+      endpoint: statsEndpoint(env),
+      cached: false,
+      github: null,
+      npm: null,
+      site: null,
+      degraded: [
+        { id: "github", error: reason },
+        { id: "npm", error: reason },
+        { id: "site", error: reason },
+      ],
+    };
+  }
+
   return {
-    /** 读快照：默认走 10 分钟缓存，refresh=true 强制重新抓取（仍受单飞保护）。 */
+    /** 读快照：访问统计 60s TTL，仓库 / npm 10 分钟 TTL；refresh=true 无条件重抓（仍受单飞保护）。 */
     async read({ refresh = false } = {}) {
       const at = now();
-      if (!refresh && cache && at - cache.at < ttlMs) return { ...cache, cached: true };
+      if (isOffline() || typeof fetchImpl !== "function") {
+        return offlineSnapshot(typeof fetchImpl !== "function" ? REASON.unsupported : REASON.offline);
+      }
+      const siteFresh = Boolean(sitePart && at - sitePart.at < telemetryTtlMs);
+      // 仓库 / npm 任一路失败时不锁 10 分钟：降级成 60s 后重试，避免一次瞬时限流把 Stars 钉成 — 十分钟
+      const repoAllOk = Boolean(repoPart?.github && repoPart?.npm);
+      const repoFresh = Boolean(repoPart && at - repoPart.at < (repoAllOk ? ttlMs : telemetryTtlMs));
+      if (!refresh && siteFresh && repoFresh) return build(at, true);
       if (inflight) return inflight;
       inflight = (async () => {
         try {
-          const snap = await collect();
-          cache = snap;
-          return snap;
+          const needSite = refresh || !siteFresh;
+          const needRepo = refresh || !repoFresh;
+          const endpoint = statsEndpoint(env);
+          const [nextSite, nextRepo] = await Promise.all([
+            needSite ? collectSite(endpoint) : Promise.resolve(sitePart),
+            needRepo ? collectRepo() : Promise.resolve(repoPart),
+          ]);
+          if (needSite) sitePart = nextSite;
+          if (needRepo) repoPart = nextRepo;
+          return build(now(), false);
         } finally {
           inflight = null;
         }
@@ -185,11 +267,13 @@ export function createSiteStats(opts = {}) {
     },
     /** 测试与手动清理用。 */
     reset() {
-      cache = null;
+      sitePart = null;
+      repoPart = null;
       inflight = null;
     },
     get cached() {
-      return cache;
+      if (!sitePart && !repoPart) return null;
+      return build(now(), true);
     },
   };
 }
