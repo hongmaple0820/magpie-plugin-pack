@@ -591,6 +591,171 @@ html[lang='zh-CN'] .hero-title-2 {
   margin-bottom: 18px;
 }
 
+/* ── 求 Star：高对比度入口（头部 / 首屏主按钮 / 首屏求助条 / 社区面板 / 页脚） ── */
+.star-glyph {
+  color: inherit;
+  line-height: 1;
+}
+
+.btn-star {
+  background: var(--warm);
+  border-color: var(--warm);
+  color: var(--paper);
+  font-weight: 700;
+}
+
+.btn-star:hover {
+  background: color-mix(in srgb, var(--warm) 82%, var(--ink));
+  border-color: color-mix(in srgb, var(--warm) 82%, var(--ink));
+  color: var(--paper);
+}
+
+.icon-btn-star {
+  background: var(--warm);
+  border-color: var(--warm);
+  color: var(--paper);
+  font-weight: 700;
+}
+
+.icon-btn-star:hover {
+  background: color-mix(in srgb, var(--warm) 82%, var(--ink));
+  border-color: color-mix(in srgb, var(--warm) 82%, var(--ink));
+  color: var(--paper);
+}
+
+.star-count {
+  display: inline-flex;
+  align-items: center;
+  padding: 1px 6px;
+  border: 1px solid currentColor;
+  border-radius: 999px;
+  font-family: var(--font-mono);
+  font-size: 10px;
+  font-weight: 700;
+  line-height: 1.4;
+  letter-spacing: 0.02em;
+  font-variant-numeric: tabular-nums;
+}
+
+.star-count[hidden] {
+  display: none;
+}
+
+.star-callout {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 14px 18px;
+  margin: 0 0 20px;
+  padding: 13px 16px;
+  border: 1px solid var(--warm);
+  border-left-width: 4px;
+  background: var(--warm-soft);
+}
+
+.star-callout-main {
+  min-width: 0;
+  flex: 1 1 320px;
+}
+
+.star-callout-tag {
+  display: block;
+  margin-bottom: 3px;
+  font-size: 9px;
+  letter-spacing: 0.16em;
+  color: var(--warm);
+}
+
+.star-callout-title {
+  margin: 0 0 2px;
+  font-family: var(--font-serif);
+  font-size: 14.5px;
+  font-weight: 600;
+  line-height: 1.45;
+  color: var(--ink);
+}
+
+.star-callout-text {
+  margin: 0;
+  font-size: 12px;
+  line-height: 1.65;
+  color: var(--ink-2);
+}
+
+.star-callout-actions {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 10px;
+  flex: 0 1 auto;
+}
+
+.star-callout-count {
+  display: inline-flex;
+  align-items: baseline;
+  gap: 4px;
+  color: var(--warm);
+  font-size: 10.5px;
+  border-bottom: 1px dashed currentColor;
+}
+
+.star-callout-count strong {
+  font-size: 12.5px;
+  font-variant-numeric: tabular-nums;
+}
+
+.star-callout-count[hidden] {
+  display: none;
+}
+
+.star-panel {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 14px 20px;
+  margin: 0 0 16px;
+  padding: 15px 19px;
+  border: 1px solid var(--warm);
+  border-left-width: 4px;
+  background: var(--warm-soft);
+}
+
+.star-panel-copy {
+  min-width: 0;
+  flex: 1 1 360px;
+}
+
+.star-panel .panel-code {
+  display: block;
+  margin-bottom: 4px;
+  color: var(--warm);
+}
+
+.star-panel-title {
+  margin: 0 0 4px;
+  font-family: var(--font-serif);
+  font-size: 17px;
+  font-weight: 600;
+  line-height: 1.4;
+  color: var(--ink);
+}
+
+.star-panel-text {
+  margin: 0;
+  font-size: 12.5px;
+  line-height: 1.7;
+  color: var(--ink-2);
+}
+
+.star-panel-actions {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 9px;
+}
+
 /* 全站检索（纯前端，渠道 / 文档 / FAQ / 更新日志 / 路线图） */
 .site-search {
   position: relative;
@@ -1996,6 +2161,25 @@ html[lang='zh-CN'] .hero-title-2 {
   letter-spacing: 0.06em;
 }
 
+.footer-star {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 3px 9px;
+  border: 1px solid var(--warm);
+  background: var(--warm-soft);
+  color: var(--warm);
+  font-family: var(--font-mono);
+  font-size: 10.5px;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+}
+
+.footer-star:hover {
+  background: var(--warm);
+  color: var(--paper);
+}
+
 .footer-links a {
   color: var(--ink-2);
 }
@@ -3072,6 +3256,21 @@ html[lang='zh-CN'] .hero-title-2 {
   .header-actions .icon-btn-ghost {
     display: none;
   }
+  .header-star .star-count {
+    display: none;
+  }
+  .star-callout,
+  .star-panel {
+    padding: 12px 14px;
+  }
+  .star-panel {
+    flex-direction: column;
+    align-items: flex-start;
+  }
+  .star-callout-actions,
+  .star-panel-actions {
+    width: 100%;
+  }
   .quick-jump {
     right: 10px;
     bottom: 12px;
@@ -3415,6 +3614,9 @@ body.is-search-open {
   }
   .header-actions,
   .hero-cta,
+  .star-callout,
+  .star-panel,
+  .footer-star,
   .contrib-links,
   .catalog-controls,
   .modal-backdrop,

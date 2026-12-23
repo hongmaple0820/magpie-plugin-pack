@@ -17,6 +17,7 @@ import vm from "node:vm";
 import { checkDualDeploy, checkSiteLinks } from "./dual-deploy-gate.mjs";
 import { checkSponsorSurface } from "./sponsor-gate.mjs";
 import { checkNavCollapse } from "./nav-gate.mjs";
+import { checkStarSurface } from "./star-gate.mjs";
 
 const root = join(dirname(fileURLToPath(import.meta.url)), "..");
 const jsonMode = process.argv.includes("--json");
@@ -695,6 +696,12 @@ check("赞助与商业推荐披露（#sponsor 章节 + 可关闭横幅 + rel=spo
   return "docs/index.html / site.css / site.js / 4 份 README / 规范 §14";
 });
 
+check("求 Star 引导醒目（官网 5 处入口 + 真实 Star 数 + README / 插件 README + 规范 §8）", () => {
+  const issues = checkStarSurface(root);
+  assert(issues.length === 0, `star 门禁失败：${issues.join("; ")}`);
+  return "顶栏 / 首屏按钮 / 求助条 / 社区 / 页脚 + 4 份 README + 2 份插件 README";
+});
+
 check("开源规范包含 §9 / §10 / §11 / §12 / §13 / §14 与 CLI 入口约定", () => {
   const doc = read("docs/OPEN_SOURCE_GUIDELINES.md");
   assert(/^## 9\. /m.test(doc), "缺少 §9 章节");
@@ -718,6 +725,7 @@ check("开源规范包含 §9 / §10 / §11 / §12 / §13 / §14 与 CLI 入口�
   assert(doc.includes("v2.11") && doc.includes("静默打点"), "开源规范缺少 v2.11 站点统计迁到 HUD 约定");
   assert(doc.includes("v2.12") && doc.includes("多站点共享计数 Worker"), "开源规范缺少 v2.12 共享计数 Worker 复用的约定");
   assert(doc.includes("v2.13") && doc.includes("wrangler@4.160.0"), "开源规范缺少 v2.13 固定版本 Wrangler 与双插件 npm 汇总的约定");
+  assert(doc.includes("v2.14") && doc.includes("求 Star 引导必须醒目") && doc.includes("scripts/star-gate.mjs"), "开源规范缺少 v2.14 醒目求 Star 引导的约定");
   const s13 = doc.slice(doc.indexOf("## 13."), doc.indexOf("## 14."));
   assert(
     s13.includes("wrangler@4.160.0") && s13.includes("不依赖本机") && s13.includes("pages domain add"),
@@ -731,7 +739,7 @@ check("开源规范包含 §9 / §10 / §11 / §12 / §13 / §14 与 CLI 入口�
     assert(s12.includes(token), `§12 缺少第一方共享计数契约：${token}`);
   }
   assert(doc.includes("magpie-pack"), "§10 未约定统一 CLI");
-  return "v2.13";
+  return "v2.14";
 });
 
 // ── 平台说明文档（各大 Agent 市场清单 + 双语 LISTING）门禁 ──

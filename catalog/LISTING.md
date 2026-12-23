@@ -327,6 +327,6 @@ Bug 与功能需求请发 GitHub Issues；商业授权、合作与私事请发�
 - **B 站：** https://space.bilibili.com/435181713 · **X (Twitter)：** https://x.com/hongmaple0820
 - **更新日志：** [CHANGELOG.md](https://github.com/hongmaple0820/magpie-plugin-pack/blob/main/CHANGELOG.md) · **路线图：** [ROADMAP.md](https://github.com/hongmaple0820/magpie-plugin-pack/blob/main/ROADMAP.md)
 
-> ⭐ **如果鹊巢鹊楼帮你省了事，欢迎去仓库点一个 Star ⭐ —— 这是作者继续维护的最大动力。**
+> ⭐ **⭐ 如果鹊巢鹊楼帮你省了事，请去仓库点个 Star —— 每个 Star 都会让更多开发者看到这个项目，也是作者持续维护与更新的最大动力。**
 
 [⭐ Star magpie-plugin-pack on GitHub](https://github.com/hongmaple0820/magpie-plugin-pack)

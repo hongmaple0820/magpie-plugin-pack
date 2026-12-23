@@ -73,8 +73,8 @@
     "star": {
       "repo": "https://github.com/hongmaple0820/magpie-plugin-pack",
       "message": {
-        "zh": "如果鹊巢鹊楼帮你省了事，欢迎去仓库点一个 Star ⭐ —— 这是作者继续维护的最大动力。",
-        "en": "If Nest or HUD saved you time, a Star ⭐ on the repo is the biggest motivation to keep maintaining them."
+        "zh": "⭐ 如果鹊巢鹊楼帮你省了事，请去仓库点个 Star —— 每个 Star 都会让更多开发者看到这个项目，也是作者持续维护与更新的最大动力。",
+        "en": "⭐ If Nest or HUD saved you time, please Star the repo — every Star helps more developers discover this project and is the author's biggest motivation to keep maintaining it."
       }
     },
     "screenshots": [

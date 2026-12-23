@@ -12,6 +12,18 @@
   <strong><a href=".github/README.md">English</a> · <a href="README.md">简体中文</a></strong> · <strong><a href="https://hongmaple0820.github.io/magpie-plugin-pack/">GitHub Pages Site</a></strong> · <strong><a href="https://magpie-plugin-pack.hongmaple.top/">Cloudflare Primary Site</a></strong> · <strong><a href="CHANGELOG.md">Changelog</a></strong> · <strong><a href="ROADMAP.md">Roadmap</a></strong> · <strong><a href="TUTORIAL.md">Tutorial</a></strong> · <strong><a href="FAQ.md">FAQ</a></strong> · <strong><a href="CONTRIBUTING.md">Contributing</a></strong>
 </p>
 
+<p align="center">
+  <a href="https://github.com/hongmaple0820/magpie-plugin-pack/stargazers">
+    <img src="https://img.shields.io/github/stars/hongmaple0820/magpie-plugin-pack?style=for-the-badge&labelColor=9a4a12&color=d99a2b&logo=github&logoColor=white" alt="GitHub Stars"/>
+  </a>
+  <a href="https://github.com/hongmaple0820/magpie-plugin-pack/stargazers">
+    <img src="https://img.shields.io/badge/%E2%AD%90_Star-us_on_GitHub-f59e0b?style=for-the-badge&logo=github&logoColor=white" alt="Star us on GitHub"/>
+  </a>
+</p>
+
+> **⭐ If Magpie Nest or Magpie HUD saves you time, please Star the repo — every Star helps more developers discover it and is the author's biggest motivation to keep maintaining it.**
+> **[⭐ Star magpie-plugin-pack on GitHub →](https://github.com/hongmaple0820/magpie-plugin-pack/stargazers)**
+
 > \[ ✅ **Artifacts free — any use, commercial included, no application** \] · 💼 \[ **Commercial use of the source requires a paid written license** \] · 📌 \[ **Attribution &amp; upstream link required either way** \] · [Full license](LICENSE)
 
 > This root English README mirrors [`.github/README.md`](./.github/README.md), which GitHub displays by default. See [`README.md`](./README.md) for the Simplified Chinese default README.
@@ -116,5 +128,10 @@ A **paid learning community, not a commercial licensing channel**. Exclusive ski
 ---
 
 ## ⭐ Star History
+
+> **⭐ Haven't starred it yet? One click is the most direct way to support the project — every Star helps more developers discover it.**
+> **[⭐ Star magpie-plugin-pack on GitHub →](https://github.com/hongmaple0820/magpie-plugin-pack/stargazers)**
+
+[![GitHub Stars](https://img.shields.io/github/stars/hongmaple0820/magpie-plugin-pack?style=for-the-badge&labelColor=9a4a12&color=d99a2b&logo=github&logoColor=white)](https://github.com/hongmaple0820/magpie-plugin-pack/stargazers)
 
 [![Star History Chart](https://api.star-history.com/svg?repos=hongmaple0820/magpie-plugin-pack&type=Date)](https://star-history.com/#hongmaple0820/magpie-plugin-pack&Date)

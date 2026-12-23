@@ -4,6 +4,8 @@
 
 **27 家网页版 AI 渠道**合订为一个 magpie / OpenCode 插件包：一次安装，27 个 provider 各自独立——宿主把入口导出的每个插件函数当独立插件运行（qoder 同款模式），每个渠道有自己的登录、自己的并发限制、自己的故障隔离。喜鹊爱收集亮闪闪的东西回巢，这个包就是 magpie 的巢。
 
+> **⭐ 觉得鹊巢好用？欢迎去仓库点个 Star —— 每个 Star 都会让更多开发者看到它，也是作者持续维护的最大动力：[⭐ Star magpie-plugin-pack on GitHub →](https://github.com/hongmaple0820/magpie-plugin-pack/stargazers)**
+
 ```powershell
 # npm 方式安装（推荐）
 magpie plugin add magpie-nest

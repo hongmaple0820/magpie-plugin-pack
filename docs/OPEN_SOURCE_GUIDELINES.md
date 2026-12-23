@@ -1,7 +1,7 @@
 # 鸿枫开源项目规范 / Open Source Guidelines
 
 > **适用范围：** `magpie-plugin-pack`、`dsh-plugin-pack`、`memloom`、`maple-strike` 及其它由鸿枫维护的开源项目。
-> **版本：** v2.13 · 2026-12-23
+> **版本：** v2.14 · 2026-12-23
 > **协议基准：** Community License v2.0 = PolyForm Perimeter License 1.0.1 + Additional Terms（制品免费 / 源码商用付费）。
 > **效力顺序：** 单个项目仓库的 `AGENTS.md`、`README*`、`LICENSE` 与本文冲突时，以项目文件为准，并同步修订本文。旧版本项目文件尚未升级时，仍按其自身版本执行。
 
@@ -84,6 +84,7 @@
 - 知识星球（枫琳agent社群，¥99/年）是**付费学习社群，不是商业授权通道**；缴费不产生任何源码商用权利，这句话必须在官网和 README 里显式写出。
 - QQ 群仅技术交流，不处理授权、不承诺响应时效。
 - 官网底部和 README 文末保留 Star History，仓库地址统一 `hongmaple0820/<repo>`。
+- **求 Star 引导必须醒目（v2.14）**：官网顶栏（高对比 Star 按钮）、首屏主按钮区与求助条、社区章节与页脚都必须有直达 `.../stargazers` 的 Star 入口；官网可用 GitHub 公开 API 无 Token 只读展示真实 Star 数（10 分钟本地缓存，失败仅隐藏数字，绝不编造或写死）；四份 README 顶部徽章区与文末 Star History 必须有醒目 Star 徽章与号召链接，两个插件 README 顶部也必须有简短 Star 引导；平台清单的 `star.repo` / 双语 `star.message` 保持与仓库一致；由 `scripts/star-gate.mjs` 纳入 `site-check` 门禁。
 
 ---
 
@@ -192,6 +193,7 @@
 
 ## 版本历史
 
+- **v2.14（2026-12-23）**：§8 新增「求 Star 引导必须醒目」条款——官网顶栏 / 首屏主按钮 / 首屏求助条 / 社区章节 / 页脚均需高对比 Star 入口，可用 GitHub 公开 API 只读展示真实 Star 数（10 分钟缓存、失败隐藏数字、严禁编造），四份 README 顶部徽章区与文末 Star History、两个插件 README 顶部均需醒目 Star 引导；平台 `star.message` 文案强化；新增 `scripts/star-gate.mjs` 门禁与负向测试并接入 `site-check`。
 - **v2.13（2026-12-23）**：§13 双托管部署脚本的 Cloudflare 通道统一为固定版本 Wrangler（`npx --yes wrangler@4.160.0 pages deploy`），不再依赖本机 `cf` CLI（`cf` v0.15 无 `pages deploy`），删除伪造的 `wrangler pages domain add`（域名由工作流 REST API 幂等绑定），门禁与负向测试同步禁止 `cf` 与伪造域名命令；§12 HUD 站点卡片的 npm 周下载改为仓库全部 publishable 插件包（`magpie-hud` + `magpie-nest`）`last-week` 汇总 + 分项明细，任一包失败整路降级，不再查询 `private: true` 根包。
 - **v2.12（2026-12-23）**：§12「网站统计」改为复用**自建多站点共享计数 Worker**（`stats.hongmaple.top`，一个 Worker + 一个 KV 给多项目分账）：`TELEMETRY_API` / `TELEMETRY_SITE`（本站 `magpie-plugin-pack`，须登记在 Worker `SITES` 白名单）、`GET /api/stats?site=<id>` 纯读、`POST /api/hit?site=<id>`（`{ vid }`）计数、超时 12s、校验 `r.ok` / `j.ok === true` / `j.site === TELEMETRY_SITE`；防污染四道闸（本地只读、`document.prerendering`、`navigator.webdriver`、`sessionStorage` 同会话一次 hit + 60s 缓存）、`POST` 失败退化纯 `GET`、`heartbeat` 心跳；HUD 总览四格 `PV · UV · 在线` + 第二行「今日」（`todayUv`）+ `tabular-nums` + `data-online="idle"` 置灰停动画 + `onlineCapped` 显示 `1000+` + 脚注「自建聚合计数 · 无 Cookie · 不采集个人信息」；退役自建 `workers/site-stats/`，禁止另建第二套 Worker 或接入 Vercount/GA 等第三方脚本。
 - **v2.11（2026-12-22）**：§12 重写「网站统计」：官网不再展示任何统计面板（口径分裂 + 拖慢首屏），改为首屏后 `sendBeacon` 静默打点一次（`sessionStorage` 去重、失败静默），计数走自建 Cloudflare Worker + KV（白名单 Origin、只存盐化 IP 哈希、禁第三方 SDK）；统计数字统一在客户端 HUD 展示（PV / UV / 今日访问 + npm 周下载 + 仓库热度），HUD 侧聚合须 TTL 缓存 + 单飞 + 超时 + 逐路降级，端点未部署要明说「未部署」；删除 `docs/stats-snapshot.js` 与 `npm run stats:sync`。

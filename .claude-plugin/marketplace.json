@@ -55,7 +55,7 @@
       ],
       "licenseName": "Magpie Plugin Pack 社区许可协议 v2.0",
       "licenseBoundary": "发布的制品（npm 包、Release、文档）免费使用，含商业用途，无需申请；使用源码进行商业活动（fork、改造、再分发、白标托管）需付费书面授权；两种情形都必须保留署名与上游链接。",
-      "starMessage": "如果鹊巢鹊楼帮你省了事，欢迎去仓库点一个 Star ⭐ —— 这是作者继续维护的最大动力。"
+      "starMessage": "⭐ 如果鹊巢鹊楼帮你省了事，请去仓库点个 Star —— 每个 Star 都会让更多开发者看到这个项目，也是作者持续维护与更新的最大动力。"
     },
     "en": {
       "name": "Magpie Plugin Pack",
@@ -77,7 +77,7 @@
       ],
       "licenseName": "Magpie Plugin Pack Community License v2.0",
       "licenseBoundary": "Released artifacts (npm packages, releases, docs) are free to use, including commercial use, with no application needed. Commercial use of the source code (forking, modifying, redistributing, white-label hosting) requires a paid written license. Attribution and upstream links are required in both cases.",
-      "starMessage": "If Nest or HUD saved you time, a Star ⭐ on the repo is the biggest motivation to keep maintaining them."
+      "starMessage": "⭐ If Nest or HUD saved you time, please Star the repo — every Star helps more developers discover this project and is the author's biggest motivation to keep maintaining it."
     }
   },
   "screenshots": [
@@ -117,8 +117,8 @@
   "star": {
     "repo": "https://github.com/hongmaple0820/magpie-plugin-pack",
     "message": {
-      "zh": "如果鹊巢鹊楼帮你省了事，欢迎去仓库点一个 Star ⭐ —— 这是作者继续维护的最大动力。",
-      "en": "If Nest or HUD saved you time, a Star ⭐ on the repo is the biggest motivation to keep maintaining them."
+      "zh": "⭐ 如果鹊巢鹊楼帮你省了事，请去仓库点个 Star —— 每个 Star 都会让更多开发者看到这个项目，也是作者持续维护与更新的最大动力。",
+      "en": "⭐ If Nest or HUD saved you time, please Star the repo — every Star helps more developers discover this project and is the author's biggest motivation to keep maintaining it."
     }
   },
   "plugins": [

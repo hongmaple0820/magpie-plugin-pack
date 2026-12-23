@@ -2,6 +2,8 @@
 
 本机 AI coding agent 的桌面 HUD，一个插件两半：给人看的面板 + 给 agent 用的七个 MCP 工具。数据引擎（会话扫描 / journal / 额度读取）在本插件自己的 lib 里，两半共用；引擎加载失败（通常是 fzstd 依赖损坏）只降级面板（API 返回 requires），工具半照常返回。
 
+> **⭐ 觉得鹊楼好用？欢迎去仓库点个 Star —— 每个 Star 都会让更多开发者看到它，也是作者持续更新的最大动力：[⭐ Star magpie-plugin-pack on GitHub →](https://github.com/hongmaple0820/magpie-plugin-pack/stargazers)**
+
 <p align="center">
   <img src="../../docs/magpie-hud-showcase.jpg" alt="鹊楼 (magpie-hud) 桌面悬浮 HUD、桌宠「小鹊」与总览面板（含 24h 用量趋势与 3D 热敏算力小票）" width="100%"/>
   <br/>
