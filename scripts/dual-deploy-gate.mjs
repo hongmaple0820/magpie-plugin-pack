@@ -31,6 +31,28 @@ export const REQUIRED_PACKAGE_SCRIPTS = Object.freeze([
   "secrets:dry",
 ]);
 
+/** 双托管工作流 paths 必须覆盖 docs:sync 与 site:check 的全部输入，改门禁 / 清单 / 插件 README 也会触发部署。 */
+export const WORKFLOW_PATH_TOKENS = Object.freeze([
+  "'docs/**'",
+  "'plugins/magpie-hud/webapp/shared/**'",
+  "'plugins/magpie-hud/README.md'",
+  "'plugins/magpie-nest/README.md'",
+  "'scripts/**'",
+  "'catalog/source.json'",
+  "'package.json'",
+  "'CHANGELOG.md'",
+  "'ROADMAP.md'",
+  "'README.md'",
+  "'README.en.md'",
+  "'.github/README.md'",
+  "'.github/README.zh-CN.md'",
+  "'TUTORIAL.md'",
+  "'FAQ.md'",
+  "'CONTRIBUTING.md'",
+  "'CONTRIBUTING.zh-CN.md'",
+  "'LICENSE'",
+]);
+
 function includesAll(issues, label, text, needles) {
   for (const needle of needles) {
     if (!text.includes(needle)) issues.push(`${label} missing: ${needle}`);
@@ -68,7 +90,17 @@ export function validateDualDeployTexts({
       '"wrangler@4.160.0"',
       '"--yes"',
       '"pages", "deploy"',
+      "PREFLIGHT_SCRIPTS",
+      "runPreflight",
+      '"sync-docs.mjs"',
+      '"sync-receipt.mjs"',
+      '"sync-releases.mjs"',
+      '"sync-marketplace.mjs"',
+      '"site-check.mjs"',
     ]);
+    if (!/runPreflight\s*\(\s*root\s*\)/.test(deploySite)) {
+      issues.push("deploy-site.mjs must call runPreflight(root) before deploying docs");
+    }
     if (deploySite.includes('"cf"')) {
       issues.push("deploy-site.mjs must not call the cf CLI (cf v0.15 has no `pages deploy`); use pinned wrangler");
     }
@@ -143,7 +175,15 @@ export function validateDualDeployTexts({
   }
 
   if (pagesWorkflow) {
-    includesAll(issues, "pages.yml", pagesWorkflow, ["npm run docs:sync", "npm run site:check", "deploy-pages"]);
+    includesAll(issues, "pages.yml", pagesWorkflow, [
+      "npm run docs:sync",
+      "npm run site:check",
+      "deploy-pages",
+      ...WORKFLOW_PATH_TOKENS,
+    ]);
+  }
+  if (cfWorkflow) {
+    includesAll(issues, "deploy-cloudflare-pages.yml paths", cfWorkflow, WORKFLOW_PATH_TOKENS);
   }
 
   if (pkg) {

@@ -3,18 +3,22 @@ name: Deploy Documentation Site to GitHub Pages
 on:
   push:
     branches: ['main']
+    # paths 必须覆盖 docs:sync 与 site:check 的全部输入（同步脚本 / 全部门禁模块 / 清单源 / 插件与 .github README），
+    # 由 scripts/dual-deploy-gate.mjs 校验，避免只改门禁或清单导致线上不刷新。
     paths:
       - 'docs/**'
       - 'plugins/magpie-hud/webapp/shared/**'
-      - 'scripts/sync-docs.mjs'
-      - 'scripts/sync-receipt.mjs'
-      - 'scripts/sync-releases.mjs'
-      - 'scripts/site-check.mjs'
+      - 'plugins/magpie-hud/README.md'
+      - 'plugins/magpie-nest/README.md'
+      - 'scripts/**'
+      - 'catalog/source.json'
       - 'package.json'
       - 'CHANGELOG.md'
       - 'ROADMAP.md'
       - 'README.md'
       - 'README.en.md'
+      - '.github/README.md'
+      - '.github/README.zh-CN.md'
       - 'TUTORIAL.md'
       - 'FAQ.md'
       - 'CONTRIBUTING.md'

@@ -607,16 +607,23 @@ check("官网 #feedback 只保留留言板，站点统计迁到鹊楼 HUD（页�
     "onlineCapped",
     "todayUv",
     "12_000",
-    'NPM_PACKAGES = Object.freeze(["magpie-hud", "magpie-nest"])',
-    "https://api.npmjs.org/downloads/point/last-week/",
+    'GITHUB_REPO = "hongmaple0820/magpie-plugin-pack"',
+    "https://api.github.com/repos/",
+    "stargazers_count",
   ]) {
-    assert(hudStats.includes(token), `lib/site-stats.mjs 缺少共享计数 Worker 契约：${token}`);
+    assert(hudStats.includes(token), `lib/site-stats.mjs 缺少站点数据契约：${token}`);
   }
   assert(!hudStats.includes("/api/hit"), "HUD 服务端只能纯读 /api/stats，绝不能自己发 /api/hit 刷 PV");
-  assert(!hudStats.includes('NPM_PACKAGE = "magpie-plugin-pack"'), "npm 统计不得再查 private:true 的根包 magpie-plugin-pack");
+  // v2.15：不再展示 npm 周下载等易失真 / 易误导的第三方下载数，仓库热度只认 GitHub 公开 API
+  for (const gone of ["api.npmjs.org", "NPM_PACKAGES", "normalizeNpm", "summarizeNpm", "last-week/"]) {
+    assert(!hudStats.includes(gone), `lib/site-stats.mjs 不得再保留 npm 下载量聚合：${gone}`);
+  }
   const hudOverview = read("plugins/magpie-hud/webapp/app/view-overview.mjs");
-  for (const token of ["dataset.online", "dataset.state", "todayUv", "自建聚合计数 · 无 Cookie · 不采集个人信息", "1000+", "packages", "magpie-hud + magpie-nest"]) {
+  for (const token of ["dataset.online", "dataset.state", "todayUv", "自建聚合计数 · 无 Cookie · 不采集个人信息", "1000+", "GitHub Stars", "Forks", "Open issues"]) {
     assert(hudOverview.includes(token), `HUD 总览站点卡片缺少第一方统计契约：${token}`);
+  }
+  for (const gone of ["npm 周下载", "npmCell", "refs.npm", "npmParts"]) {
+    assert(!hudOverview.includes(gone), `HUD 总览卡片不得再展示 npm 周下载数：${gone}`);
   }
 
   // 零后端 / 无第三方追踪：只允许本站脚本与自建计数端点，不引入统计 SDK 或外域脚本
@@ -663,9 +670,9 @@ check("docs:sync 产物与仓库文档 / 发版信息一致（防漂移）", () 
 check("Pages 工作流在部署前同步文档与发版数据并跑门禁", () => {
   const yml = read(".github/workflows/pages.yml");
   assert(yml.includes("npm run docs:sync") || yml.includes("scripts/sync-docs.mjs"), "pages.yml 未同步文档数据");
-  assert(yml.includes("sync-releases.mjs"), "pages.yml 未同步发版数据");
+  assert(yml.includes("scripts/**") || yml.includes("sync-releases.mjs"), "pages.yml 触发路径未覆盖同步脚本变更");
   assert(yml.includes("plugins/magpie-hud/webapp/shared") || yml.includes("sync-receipt.mjs"), "pages.yml 触发路径未覆盖主项目小票模块变更");
-  assert(yml.includes("site-check.mjs"), "pages.yml 未运行 site-check 门禁");
+  assert(yml.includes("npm run site:check") || yml.includes("site-check.mjs"), "pages.yml 未运行 site-check 门禁");
   for (const trigger of ["CHANGELOG.md", "package.json", "TUTORIAL.md", "FAQ.md", "README.md"]) {
     assert(yml.includes(trigger), `pages.yml 触发路径缺少 ${trigger}`);
   }
@@ -724,8 +731,9 @@ check("开源规范包含 §9 / §10 / §11 / §12 / §13 / §14 与 CLI 入口�
   assert(doc.includes("v2.10") && doc.includes("赞助与商业推荐披露"), "开源规范缺少 v2.10 赞助披露约定");
   assert(doc.includes("v2.11") && doc.includes("静默打点"), "开源规范缺少 v2.11 站点统计迁到 HUD 约定");
   assert(doc.includes("v2.12") && doc.includes("多站点共享计数 Worker"), "开源规范缺少 v2.12 共享计数 Worker 复用的约定");
-  assert(doc.includes("v2.13") && doc.includes("wrangler@4.160.0"), "开源规范缺少 v2.13 固定版本 Wrangler 与双插件 npm 汇总的约定");
+  assert(doc.includes("v2.13") && doc.includes("wrangler@4.160.0"), "开源规范缺少 v2.13 固定版本 Wrangler 的约定");
   assert(doc.includes("v2.14") && doc.includes("求 Star 引导必须醒目") && doc.includes("scripts/star-gate.mjs"), "开源规范缺少 v2.14 醒目求 Star 引导的约定");
+  assert(doc.includes("v2.15") && doc.includes("不再展示 npm 周下载"), "开源规范缺少 v2.15 移除 npm 周下载展示与部署前同步/门禁的约定");
   const s13 = doc.slice(doc.indexOf("## 13."), doc.indexOf("## 14."));
   assert(
     s13.includes("wrangler@4.160.0") && s13.includes("不依赖本机") && s13.includes("pages domain add"),
@@ -735,11 +743,15 @@ check("开源规范包含 §9 / §10 / §11 / §12 / §13 / §14 与 CLI 入口�
   const s12 = doc.slice(doc.indexOf("## 12."), doc.indexOf("## 13."));
   assert(!s12.includes("stats-snapshot.js"), "§12 仍引用已删除的 docs/stats-snapshot.js");
   assert(!s12.includes("stats:sync"), "§12 仍引用已删除的 stats:sync 脚本");
-  for (const token of ["TELEMETRY_SITE", "stats.hongmaple.top", "SHA-256", "自建聚合计数", "todayUv", "data-online", "magpie-hud", "magpie-nest"]) {
-    assert(s12.includes(token), `§12 缺少第一方共享计数契约：${token}`);
+  assert(
+    s12.includes("scripts/**") && s12.includes("catalog/source.json") && s12.includes("deploy-site.mjs") && s12.includes("site:check"),
+    "§12 随发版自动同步须约定工作流 paths 覆盖 scripts/** 与清单源，deploy-site.mjs 实发前跑 docs:sync + site:check",
+  );
+  for (const token of ["TELEMETRY_SITE", "stats.hongmaple.top", "SHA-256", "自建聚合计数", "todayUv", "data-online", "不再展示 npm 周下载", "GitHub Stars"]) {
+    assert(s12.includes(token), `§12 缺少第一方统计契约：${token}`);
   }
   assert(doc.includes("magpie-pack"), "§10 未约定统一 CLI");
-  return "v2.14";
+  return "v2.15";
 });
 
 // ── 平台说明文档（各大 Agent 市场清单 + 双语 LISTING）门禁 ──

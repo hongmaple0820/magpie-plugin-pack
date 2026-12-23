@@ -1,7 +1,7 @@
 # 鸿枫开源项目规范 / Open Source Guidelines
 
 > **适用范围：** `magpie-plugin-pack`、`dsh-plugin-pack`、`memloom`、`maple-strike` 及其它由鸿枫维护的开源项目。
-> **版本：** v2.14 · 2026-12-23
+> **版本：** v2.15 · 2026-12-24
 > **协议基准：** Community License v2.0 = PolyForm Perimeter License 1.0.1 + Additional Terms（制品免费 / 源码商用付费）。
 > **效力顺序：** 单个项目仓库的 `AGENTS.md`、`README*`、`LICENSE` 与本文冲突时，以项目文件为准，并同步修订本文。旧版本项目文件尚未升级时，仍按其自身版本执行。
 
@@ -146,7 +146,7 @@
 - **网站统计（无追踪，展示在客户端 HUD）**：
   - 访问量不在官网页面上展示（页面上放数字既分裂口径又会拖慢首屏）；官网只在首屏渲染完成后**静默上报一次**：读写走自建**多站点共享计数 Worker**（`stats.hongmaple.top`，一个 Worker + 一个 KV 给多个项目分账，**不另建 Worker、不接第三方计数脚本**）。前端声明 `const TELEMETRY_API = 'https://stats.hongmaple.top'`、`const TELEMETRY_SITE = '<site-id>'`（本站为 `magpie-plugin-pack`，必须在 Worker `SITES` 白名单里）；`GET /api/stats?site=<id>` 纯读，`POST /api/hit?site=<id>`（body `{ vid }`）才计数，超时 12s；必须校验 `r.ok`、`j.ok === true`、`j.site === TELEMETRY_SITE`，不符按失败处理、显示 `—`。
   - 防污染四道闸：本地预览只读不写；`document.prerendering` 不计数；`navigator.webdriver` 不计数；同标签页会话用 `sessionStorage` 只 hit 一次（其余走 60s 缓存），`POST` 失败退化为一次纯 `GET`，都失败显示 `—`、绝不编数字；快照回报 `heartbeat` 才发 `POST /api/ping` 续在线。隐私边界：无 Cookie、不采集个人信息，`vid` 仅为本机随机 UUID，入 KV 前由 Worker 经 SHA-256 截断哈希；**禁止**落原始 IP、写 Cookie 或做设备指纹；**禁止**接入第三方统计 SDK（GA / Umami / Plausible / Vercount 等）或外域 `<script>`。
-  - 统计数字统一在客户端 HUD 总览的「站点数据」卡片展示（工作台首屏四格：第一行 `PV · UV · 在线`，第二行「今日」取 `todayUv`；另列仓库 GitHub Stars / Forks / Open issues 与 npm 周下载量）：数字用 `tabular-nums`，状态 `loading → ready | offline`，在线 0 人时指示灯置灰停动画（`data-online="idle"`），封顶显示 `1000+`，脚注「自建聚合计数 · 无 Cookie · 不采集个人信息」；npm 周下载按仓库里**全部 publishable 插件包**（本仓库为 `magpie-hud` + `magpie-nest`）各自取官方 `last-week` 端点后汇总，并保留分项明细（悬停可看），任一包失败按整路降级显示 `—`，不得拿半份总数冒充总量，也不得去查 `private: true` 的根包；数据由 HUD 服务端聚合（`lib/site-stats.mjs`）**只读** `/api/stats?site=<id>`，带 TTL 缓存 + 单飞 + 超时 + **逐路降级**——任一数据源失败只标记 `degraded` 并显示 `—`。
+  - 统计数字统一在客户端 HUD 总览的「站点数据」卡片展示（工作台首屏四格：第一行 `PV · UV · 在线`，第二行「今日」取 `todayUv`；另列仓库 GitHub Stars / Forks / Open issues）：数字用 `tabular-nums`，状态 `loading → ready | offline`，在线 0 人时指示灯置灰停动画（`data-online="idle"`），封顶显示 `1000+`，脚注「自建聚合计数 · 无 Cookie · 不采集个人信息」；**不再展示 npm 周下载等第三方下载数（v2.15 移除，npm 包名 / 下载口径易失真且容易误导）**，仓库热度只认 GitHub 公开 API 的 Stars / Forks / Open issues；数据由 HUD 服务端聚合（`lib/site-stats.mjs`）**只读** `/api/stats?site=<id>`，带 TTL 缓存 + 单飞 + 超时 + **逐路降级**——任一数据源失败只标记 `degraded` 并显示 `—`。
   - HUD 的离线开关（如 `MAGPIE_HUD_OFFLINE=1`）必须同样作用于站点数据聚合，离线时 0 请求。
   - 官网必须声明 `favicon.svg`（与站点品牌标识一致），保证浏览器标签栏 / 地址栏可见站点 Logo。
 - **全站检索（纯前端）**：
@@ -157,7 +157,7 @@
   - 按钮须可键盘聚焦并带中英双语 `aria-label` / `title`（如「快速回到页面顶部」/「Quick jump back to top」），层级低于模态 / 阅读器弹层、不得遮挡移动端正文，移动端可仅显示图标，打印时隐藏，并纳入 `scripts/site-check.mjs` 门禁。
 - **随发版自动同步**：
   - `docs/releases.js` 的版本、更新日期与 `changelog` 由零依赖脚本（如 `scripts/sync-releases.mjs`）从 `package.json` + `CHANGELOG.md` 生成；支持 `--check` 只校验不写入。
-  - GitHub Pages 工作流必须在部署前运行 `npm run docs:sync` 与 `npm run site:check`，并在 `paths` 中包含 `package.json`、`CHANGELOG.md`、`ROADMAP.md`、`README*.md`、`TUTORIAL.md`、`FAQ.md`、`LICENSE`、同步脚本与门禁脚本，确保只改版本号或更新日志也能触发部署。
+  - GitHub Pages 工作流必须在部署前运行 `npm run docs:sync` 与 `npm run site:check`，并在 `paths` 中包含 `package.json`、`CHANGELOG.md`、`ROADMAP.md`、`README*.md`、`.github/README*.md`、`plugins/*/README.md`、`TUTORIAL.md`、`FAQ.md`、`LICENSE`、`catalog/source.json` 以及 `scripts/**`（覆盖全部同步脚本与 `*-gate.mjs` 门禁模块），确保只改版本号、更新日志、清单源或门禁脚本也能触发部署；`scripts/deploy-site.mjs` 实发前同样先执行 `docs:sync`（`sync-docs` / `sync-receipt` / `sync-releases` / `sync-marketplace`）与 `site:check`，`--dry-run` 不执行任何命令，避免本地直接部署落后或绕过门禁的产物。
   - 仓库根 `package.json` 提供 `docs:sync` / `docs:check` 脚本；更新日志条目允许行内 `` `code` `` 与 `**bold**`，官网渲染须转义后安全呈现。
 - **官网互动演示（如 3D 热敏算力小票）必须复用主项目实现，禁止官网另写一套近似版**：把主项目前端模块（如 `plugins/magpie-hud/webapp/shared/receipt-webgl.mjs` 及其依赖闭包）通过零依赖同步脚本（如 `scripts/sync-receipt.mjs`）**逐字复制**到 `docs/` 下再以 ES module 加载，保留原有渲染、物理、双主题、缩放、复制 / 保存 / 打印逻辑；演示数据可单独构造但须在页面注明是演示数据。官网样式须把主项目组件所需的 CSS 变量与类名收敛在独立作用域（如 `.receipt-embed`）并映射官网深浅主题，不污染官网自身样式；主项目模块变更时 Pages 工作流应自动同步并部署。
 - **自动化门禁**：`scripts/site-check.mjs` 至少校验文档数据与源 Markdown 逐字一致、`releases.js` 与 `CHANGELOG.md` 一致、互动演示模块与主项目逐字一致、文档中心 / 留言板 / 互动演示章节的 DOM id 与导航链接齐全、统计面板不得回到页面上且静默打点实现存在、无外域脚本、Pages 工作流含同步与门禁步骤。
@@ -193,6 +193,7 @@
 
 ## 版本历史
 
+- **v2.15（2026-12-24）**：§12 HUD 站点卡片**不再展示 npm 周下载**（npm 下载口径易失真、易误导，且包名容易看错），只保留自建访问统计 `PV · UV · 在线 / 今日` 与 GitHub `Stars / Forks / Open issues`；`lib/site-stats.mjs` 移除 npm 聚合路线、`view-overview.mjs` 移除 npm 卡片单元；§13 双托管工作流 `paths` 必须覆盖 `scripts/**`（全部同步脚本与门禁模块）、`catalog/source.json`、插件与 `.github` README，`deploy-site.mjs` 实发前先跑 `docs:sync` + `site:check`，`--dry-run` 保持零动作；`site-check` 同步断言移除 npm 数据且部署输入齐全。
 - **v2.14（2026-12-23）**：§8 新增「求 Star 引导必须醒目」条款——官网顶栏 / 首屏主按钮 / 首屏求助条 / 社区章节 / 页脚均需高对比 Star 入口，可用 GitHub 公开 API 只读展示真实 Star 数（10 分钟缓存、失败隐藏数字、严禁编造），四份 README 顶部徽章区与文末 Star History、两个插件 README 顶部均需醒目 Star 引导；平台 `star.message` 文案强化；新增 `scripts/star-gate.mjs` 门禁与负向测试并接入 `site-check`。
 - **v2.13（2026-12-23）**：§13 双托管部署脚本的 Cloudflare 通道统一为固定版本 Wrangler（`npx --yes wrangler@4.160.0 pages deploy`），不再依赖本机 `cf` CLI（`cf` v0.15 无 `pages deploy`），删除伪造的 `wrangler pages domain add`（域名由工作流 REST API 幂等绑定），门禁与负向测试同步禁止 `cf` 与伪造域名命令；§12 HUD 站点卡片的 npm 周下载改为仓库全部 publishable 插件包（`magpie-hud` + `magpie-nest`）`last-week` 汇总 + 分项明细，任一包失败整路降级，不再查询 `private: true` 根包。
 - **v2.12（2026-12-23）**：§12「网站统计」改为复用**自建多站点共享计数 Worker**（`stats.hongmaple.top`，一个 Worker + 一个 KV 给多项目分账）：`TELEMETRY_API` / `TELEMETRY_SITE`（本站 `magpie-plugin-pack`，须登记在 Worker `SITES` 白名单）、`GET /api/stats?site=<id>` 纯读、`POST /api/hit?site=<id>`（`{ vid }`）计数、超时 12s、校验 `r.ok` / `j.ok === true` / `j.site === TELEMETRY_SITE`；防污染四道闸（本地只读、`document.prerendering`、`navigator.webdriver`、`sessionStorage` 同会话一次 hit + 60s 缓存）、`POST` 失败退化纯 `GET`、`heartbeat` 心跳；HUD 总览四格 `PV · UV · 在线` + 第二行「今日」（`todayUv`）+ `tabular-nums` + `data-online="idle"` 置灰停动画 + `onlineCapped` 显示 `1000+` + 脚注「自建聚合计数 · 无 Cookie · 不采集个人信息」；退役自建 `workers/site-stats/`，禁止另建第二套 Worker 或接入 Vercount/GA 等第三方脚本。
