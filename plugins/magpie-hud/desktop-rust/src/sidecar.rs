@@ -192,9 +192,13 @@ mod tests {
 
     #[test]
     fn resolves_adjacent_and_macos_resources_candidates() {
-        let win_exe = Path::new(r"C:\Apps\MagpieHUD\magpie-hud-native.exe");
-        let win_cands = resolve_sidecar_candidates_for(win_exe, true);
-        assert_eq!(win_cands[0], PathBuf::from(r"C:\Apps\MagpieHUD\magpie-hud-server.exe"));
+        // 用 Path::join 构造输入，避免在非 Windows 宿主上把 `C:\...` 反斜杠路径当成单段文件名。
+        let win_exe = Path::new("Apps").join("MagpieHUD").join("magpie-hud-native.exe");
+        let win_cands = resolve_sidecar_candidates_for(&win_exe, true);
+        assert_eq!(
+            win_cands[0],
+            Path::new("Apps").join("MagpieHUD").join("magpie-hud-server.exe")
+        );
         assert!(win_cands[1].ends_with(Path::new("Resources").join("magpie-hud-server.exe")));
 
         let mac_exe = Path::new("/Applications/Magpie HUD.app/Contents/MacOS/magpie-hud-native");
