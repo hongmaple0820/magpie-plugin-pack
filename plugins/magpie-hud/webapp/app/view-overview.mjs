@@ -47,9 +47,10 @@ function ensureReceiptHost() {
 // 站点数据卡片：跨轮询复用同一个 DOM 与同一份客户端缓存。
 // 总览每几秒重渲染一次，重建卡片会闪；这里只改文本节点。
 // 首屏四格：第一行 PV · UV · 在线（带在线指示灯），第二行「今日」（todayUv）。
+// 数据来源分工：PV / UV 取 Vercount（全站浏览 / 访客），在线 / 今日取自建共享 Worker。
 const SITE_CARD_TTL_MS = 60_000;
 const SITE_OPEN_URL = "https://magpie-plugin-pack.hongmaple.top/";
-const SITE_FOOTNOTE = "自建聚合计数 · 无 Cookie · 不采集个人信息";
+const SITE_FOOTNOTE = "PV/UV：Vercount · 在线/今日：自建 Worker（无 Cookie）";
 const siteCardState = { data: null, at: 0, loading: false, error: null };
 const numberFmt = new Intl.NumberFormat("en-US");
 let siteCardEl = null;
@@ -73,7 +74,8 @@ function paintSiteCard() {
   const refs = siteCardRefs;
   if (!refs) return;
   const data = siteCardState.data;
-  const s = data?.site;
+  const s = data?.site;       // 自建共享 Worker：在线 / 今日
+  const v = data?.vercount;   // Vercount：PV / UV
   const g = data?.github;
 
   const loading = siteCardState.loading && !data;
@@ -83,8 +85,9 @@ function paintSiteCard() {
   // 在线灯只在真有在线人数时亮：0 人或 loading/offline 一律置灰停动画
   refs.telemetry.dataset.online = online != null && online > 0 ? "live" : "idle";
 
-  setSiteValue(refs.pv, status === "ready" ? s?.pv : null);
-  setSiteValue(refs.uv, status === "ready" ? s?.uv : null);
+  // PV / UV 来自 Vercount；在线 / 今日来自自建 Worker；任一源失败只让对应格显示 —
+  setSiteValue(refs.pv, v?.pv);
+  setSiteValue(refs.uv, v?.uv);
   if (status === "ready" && s?.onlineCapped) setSiteText(refs.online, "1000+", false);
   else setSiteValue(refs.online, online);
   setSiteValue(refs.today, status === "ready" ? s?.todayUv : null);
@@ -103,9 +106,14 @@ function paintSiteCard() {
   } else if (data) {
     const degraded = Array.isArray(data.degraded) ? data.degraded : [];
     const siteDown = degraded.find((d) => d.id === "site");
+    const vcDown = degraded.find((d) => d.id === "vercount");
     const ghDown = degraded.find((d) => d.id === "github");
     if (siteDown) {
-      notes.push(`访问统计：${siteDown.error}`);
+      notes.push(`在线/今日：${siteDown.error}`);
+      level = "warn";
+    }
+    if (vcDown) {
+      notes.push(`Vercount PV/UV：${vcDown.error}`);
       level = "warn";
     }
     if (ghDown) notes.push(`仓库数据：${ghDown.error}`);
@@ -616,7 +624,7 @@ export function renderOverview(body, actEl, ctx) {
   grid.append(colL, colR);
   frag.append(grid);
 
-  // 4. 站点数据：官网访问量 + 仓库热度（GitHub 公开 API，不采集本机行为；不展示 npm 下载数）
+  // 4. 站点数据：PV/UV 来自 Vercount，在线/今日来自自建 Worker，仓库热度来自 GitHub 公开 API
   frag.append(siteStatsCard());
 
   body.replaceChildren(frag);
