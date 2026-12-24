@@ -1,7 +1,7 @@
 # 鸿枫开源项目规范 / Open Source Guidelines
 
 > **适用范围：** `magpie-plugin-pack`、`dsh-plugin-pack`、`memloom`、`maple-strike` 及其它由鸿枫维护的开源项目。
-> **版本：** v2.15 · 2026-12-24
+> **版本：** v2.16 · 2026-12-24
 > **协议基准：** Community License v2.0 = PolyForm Perimeter License 1.0.1 + Additional Terms（制品免费 / 源码商用付费）。
 > **效力顺序：** 单个项目仓库的 `AGENTS.md`、`README*`、`LICENSE` 与本文冲突时，以项目文件为准，并同步修订本文。旧版本项目文件尚未升级时，仍按其自身版本执行。
 
@@ -143,10 +143,12 @@
 - **在线留言（零后端）**：
   - 留言板必须进入官网章节（如 `#feedback` 的 13.1）：读取带统一标签（如 `guestbook`）的 GitHub Issues 展示最新留言（作者、日期、标题、摘要），提交走预填标签的 GitHub Issue 新建链接；保留「查看全部」入口。
   - 读取结果在 `localStorage` 缓存（约 10 分钟）并在离线 / 限流 / 未配置时**优雅降级**为提示文案 + GitHub 链接，不得让页面报错或空白。
-- **网站统计（无追踪，展示在客户端 HUD）**：
-  - 访问量不在官网页面上展示（页面上放数字既分裂口径又会拖慢首屏）；官网只在首屏渲染完成后**静默上报一次**：读写走自建**多站点共享计数 Worker**（`stats.hongmaple.top`，一个 Worker + 一个 KV 给多个项目分账，**不另建 Worker、不接第三方计数脚本**）。前端声明 `const TELEMETRY_API = 'https://stats.hongmaple.top'`、`const TELEMETRY_SITE = '<site-id>'`（本站为 `magpie-plugin-pack`，必须在 Worker `SITES` 白名单里）；`GET /api/stats?site=<id>` 纯读，`POST /api/hit?site=<id>`（body `{ vid }`）才计数，超时 12s；必须校验 `r.ok`、`j.ok === true`、`j.site === TELEMETRY_SITE`，不符按失败处理、显示 `—`。
-  - 防污染四道闸：本地预览只读不写；`document.prerendering` 不计数；`navigator.webdriver` 不计数；同标签页会话用 `sessionStorage` 只 hit 一次（其余走 60s 缓存），`POST` 失败退化为一次纯 `GET`，都失败显示 `—`、绝不编数字；快照回报 `heartbeat` 才发 `POST /api/ping` 续在线。隐私边界：无 Cookie、不采集个人信息，`vid` 仅为本机随机 UUID，入 KV 前由 Worker 经 SHA-256 截断哈希；**禁止**落原始 IP、写 Cookie 或做设备指纹；**禁止**接入第三方统计 SDK（GA / Umami / Plausible / Vercount 等）或外域 `<script>`。
-  - 统计数字统一在客户端 HUD 总览的「站点数据」卡片展示（工作台首屏四格：第一行 `PV · UV · 在线`，第二行「今日」取 `todayUv`；另列仓库 GitHub Stars / Forks / Open issues）：数字用 `tabular-nums`，状态 `loading → ready | offline`，在线 0 人时指示灯置灰停动画（`data-online="idle"`），封顶显示 `1000+`，脚注「自建聚合计数 · 无 Cookie · 不采集个人信息」；**不再展示 npm 周下载等第三方下载数（v2.15 移除，npm 包名 / 下载口径易失真且容易误导）**，仓库热度只认 GitHub 公开 API 的 Stars / Forks / Open issues；数据由 HUD 服务端聚合（`lib/site-stats.mjs`）**只读** `/api/stats?site=<id>`，带 TTL 缓存 + 单飞 + 超时 + **逐路降级**——任一数据源失败只标记 `degraded` 并显示 `—`。
+- **网站统计（双计数源分工，展示在客户端 HUD）**：
+  - 访问量不在官网页面上展示（页面上放数字既分裂口径又会拖慢首屏）；官网统计采用 **Vercount + 自建共享 Worker 双源分工（v2.16）**，两套都保留、各司其职：
+    - **PV / UV（全站浏览量 / 访客）由 Vercount 提供**：官网 `<head>` 挂 `<script defer src="https://events.vercount.one/js"></script>`（唯一允许的外域计数脚本），由 Vercount 产生真实计数；HUD 服务端只读 `GET https://events.vercount.one/api/v2/log?url=<主站 URL>`，校验 `status === 'success'` 且 `site_pv` / `site_uv` 为有限非负数，映射为 PV / UV，不符按失败显示 `—`。
+    - **在线人数 / 「今日」由自建多站点共享计数 Worker 提供**：`stats.hongmaple.top`（一个 Worker + 一个 KV 给多个项目分账，**不另建 Worker**）。前端声明 `const TELEMETRY_API = 'https://stats.hongmaple.top'`、`const TELEMETRY_SITE = '<site-id>'`（本站为 `magpie-plugin-pack`，必须在 Worker `SITES` 白名单里）；`GET /api/stats?site=<id>` 纯读，`POST /api/hit?site=<id>`（body `{ vid }`）才计数，超时 12s；必须校验 `r.ok`、`j.ok === true`、`j.site === TELEMETRY_SITE`，不符按失败处理、显示 `—`。
+  - 防污染四道闸：本地预览只读不写；`document.prerendering` 不计数；`navigator.webdriver` 不计数；同标签页会话用 `sessionStorage` 只 hit 一次（其余走 60s 缓存），`POST` 失败退化为一次纯 `GET`，都失败显示 `—`、绝不编数字；快照回报 `heartbeat` 才发 `POST /api/ping` 续在线。隐私边界：Worker 侧无 Cookie、不采集个人信息，`vid` 仅为本机随机 UUID，入 KV 前由 Worker 经 SHA-256 截断哈希；**禁止**落原始 IP、写 Cookie 或做设备指纹；**禁止**接入 GA / Umami / Plausible 等第三方统计 SDK 或除 `https://events.vercount.one/js` 之外的外域 `<script>`。
+  - 统计数字统一在客户端 HUD 总览的「站点数据」卡片展示（工作台首屏四格：第一行 `PV · UV · 在线`，第二行「今日」取 `todayUv`；另列仓库 GitHub Stars / Forks / Open issues）：数字用 `tabular-nums`，状态 `loading → ready | offline`，在线 0 人时指示灯置灰停动画（`data-online="idle"`），封顶显示 `1000+`，脚注「PV/UV：Vercount · 在线/今日：自建 Worker（无 Cookie）」如实标注来源；**不再展示 npm 周下载等第三方下载数（v2.15 移除，npm 包名 / 下载口径易失真且容易误导）**，仓库热度只认 GitHub 公开 API 的 Stars / Forks / Open issues；数据由 HUD 服务端聚合（`lib/site-stats.mjs`）**只读** Vercount API、`/api/stats?site=<id>` 与 GitHub API，带 TTL 缓存 + 单飞 + 超时 + **逐路降级**——任一数据源失败只标记 `degraded` 并显示 `—`。
   - HUD 的离线开关（如 `MAGPIE_HUD_OFFLINE=1`）必须同样作用于站点数据聚合，离线时 0 请求。
   - 官网必须声明 `favicon.svg`（与站点品牌标识一致），保证浏览器标签栏 / 地址栏可见站点 Logo。
 - **全站检索（纯前端）**：
@@ -193,6 +195,7 @@
 
 ## 版本历史
 
+- **v2.16（2026-12-24）**：§12 站点统计改为 **Vercount + 自建共享 Worker 双源分工（两套都保留）**：官网 `<head>` 挂 `https://events.vercount.one/js` 产生真实 PV / UV，HUD 服务端只读 `events.vercount.one/api/v2/log?url=<主站 URL>` 的 `site_pv` / `site_uv` 映射为 PV / UV；在线人数与「今日」仍由自建 Worker（`stats.hongmaple.top`）提供；脚注改为「PV/UV：Vercount · 在线/今日：自建 Worker（无 Cookie）」如实标注来源；规范仅允许 Vercount 一个外域计数脚本，其余第三方统计 SDK 仍禁止；`site-check` 同步校验 Vercount 契约与外域脚本白名单。
 - **v2.15（2026-12-24）**：§12 HUD 站点卡片**不再展示 npm 周下载**（npm 下载口径易失真、易误导，且包名容易看错），只保留自建访问统计 `PV · UV · 在线 / 今日` 与 GitHub `Stars / Forks / Open issues`；`lib/site-stats.mjs` 移除 npm 聚合路线、`view-overview.mjs` 移除 npm 卡片单元；§13 双托管工作流 `paths` 必须覆盖 `scripts/**`（全部同步脚本与门禁模块）、`catalog/source.json`、插件与 `.github` README，`deploy-site.mjs` 实发前先跑 `docs:sync` + `site:check`，`--dry-run` 保持零动作；`site-check` 同步断言移除 npm 数据且部署输入齐全。
 - **v2.14（2026-12-23）**：§8 新增「求 Star 引导必须醒目」条款——官网顶栏 / 首屏主按钮 / 首屏求助条 / 社区章节 / 页脚均需高对比 Star 入口，可用 GitHub 公开 API 只读展示真实 Star 数（10 分钟缓存、失败隐藏数字、严禁编造），四份 README 顶部徽章区与文末 Star History、两个插件 README 顶部均需醒目 Star 引导；平台 `star.message` 文案强化；新增 `scripts/star-gate.mjs` 门禁与负向测试并接入 `site-check`。
 - **v2.13（2026-12-23）**：§13 双托管部署脚本的 Cloudflare 通道统一为固定版本 Wrangler（`npx --yes wrangler@4.160.0 pages deploy`），不再依赖本机 `cf` CLI（`cf` v0.15 无 `pages deploy`），删除伪造的 `wrangler pages domain add`（域名由工作流 REST API 幂等绑定），门禁与负向测试同步禁止 `cf` 与伪造域名命令；§12 HUD 站点卡片的 npm 周下载改为仓库全部 publishable 插件包（`magpie-hud` + `magpie-nest`）`last-week` 汇总 + 分项明细，任一包失败整路降级，不再查询 `private: true` 根包。

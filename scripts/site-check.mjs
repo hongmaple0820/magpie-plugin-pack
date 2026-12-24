@@ -255,8 +255,11 @@ check("官网提供全站检索（命令面板 + 首屏双入口，纯前端无�
   ]) {
     assert(css.includes(cls), `site.css 缺少检索样式 ${cls}`);
   }
-  const externalScripts = (html.match(/<script[^>]+src="(https?:)?\/\//g) || []).length;
-  assert(externalScripts === 0, "全站检索不得引入外域脚本");
+  // v2.16：唯一允许的外域脚本是 Vercount 计数脚本，检索本身仍纯前端零外域依赖
+  const searchExternalScripts = [...html.matchAll(/<script[^>]+src="((?:https?:)?\/\/[^"]+)"/g)].map((m) => m[1]);
+  for (const src of searchExternalScripts) {
+    assert(src === "https://events.vercount.one/js", `全站检索不得引入外域脚本（仅允许 Vercount 计数脚本）：${src}`);
+  }
   return "渠道 / FAQ / 更新日志 / 路线图 / 教程 / 文档 / 章节 / 插件 + Ctrl K 命令面板";
 });
 
@@ -592,18 +595,24 @@ check("官网 #feedback 只保留留言板，站点统计迁到鹊楼 HUD（页�
     assert(site.includes(token), `site.js 缺少第一方访问统计实现：${token}`);
   }
   assert(!site.includes("magpie-stats.hongmaple.top"), "site.js 仍引用上一轮自建端点（已改为复用共享计数 Worker）");
-  assert(!site.includes("vercount"), "site.js 不得接入第三方计数脚本（Vercount 一类）");
+  assert(!site.includes("vercount"), "site.js 只负责 Worker 打点，不重复接入 Vercount（Vercount 脚本在 index.html）");
   assert(/renderAll\(\)[\s\S]{0,200}reportVisit\(\)/.test(site), "site.js 未在首屏渲染后调用 reportVisit");
   assert(!existsSync("workers/site-stats"), "workers/site-stats 应已退役（计数复用共享 Worker，不再另建一套）");
-  // HUD 侧：同样只读共享 Worker，带 site 参数与回包校验
+  // HUD 侧：Vercount 出 PV/UV，自建 Worker 出在线/今日，GitHub 出仓库热度，三路只读 + 校验
   const hudStats = read("plugins/magpie-hud/lib/site-stats.mjs");
   for (const token of [
     'TELEMETRY_SITE = "magpie-plugin-pack"',
     'DEFAULT_STATS_ENDPOINT = "https://stats.hongmaple.top"',
+    'DEFAULT_VERCOUNT_ENDPOINT = "https://events.vercount.one/api/v2/log"',
+    'DEFAULT_VERCOUNT_URL = "https://magpie-plugin-pack.hongmaple.top/"',
     "/api/stats?site=",
     "encodeURIComponent(TELEMETRY_SITE)",
     "json.site !== TELEMETRY_SITE",
     "json.ok !== true",
+    "normalizeVercount",
+    "collectVercount",
+    "site_pv",
+    "site_uv",
     "onlineCapped",
     "todayUv",
     "12_000",
@@ -619,16 +628,19 @@ check("官网 #feedback 只保留留言板，站点统计迁到鹊楼 HUD（页�
     assert(!hudStats.includes(gone), `lib/site-stats.mjs 不得再保留 npm 下载量聚合：${gone}`);
   }
   const hudOverview = read("plugins/magpie-hud/webapp/app/view-overview.mjs");
-  for (const token of ["dataset.online", "dataset.state", "todayUv", "自建聚合计数 · 无 Cookie · 不采集个人信息", "1000+", "GitHub Stars", "Forks", "Open issues"]) {
+  for (const token of ["dataset.online", "dataset.state", "todayUv", "PV/UV：Vercount · 在线/今日：自建 Worker（无 Cookie）", "data?.vercount", "v?.pv", "v?.uv", "1000+", "GitHub Stars", "Forks", "Open issues"]) {
     assert(hudOverview.includes(token), `HUD 总览站点卡片缺少第一方统计契约：${token}`);
   }
   for (const gone of ["npm 周下载", "npmCell", "refs.npm", "npmParts"]) {
     assert(!hudOverview.includes(gone), `HUD 总览卡片不得再展示 npm 周下载数：${gone}`);
   }
 
-  // 零后端 / 无第三方追踪：只允许本站脚本与自建计数端点，不引入统计 SDK 或外域脚本
-  const externalScripts = (html.match(/<script[^>]+src="(https?:)?\/\//g) || []).length;
-  assert(externalScripts === 0, `index.html 引入了 ${externalScripts} 个外域脚本（应为零依赖、无第三方追踪）`);
+  // v2.16：官网只挂 Vercount 计数脚本（产生真实 PV/UV），其余外域脚本一律禁止
+  const externalScriptSrcs = [...html.matchAll(/<script[^>]+src="((?:https?:)?\/\/[^"]+)"/g)].map((m) => m[1]);
+  assert(externalScriptSrcs.includes("https://events.vercount.one/js"), "index.html 缺少 Vercount 计数脚本 https://events.vercount.one/js");
+  for (const src of externalScriptSrcs) {
+    assert(src === "https://events.vercount.one/js", `index.html 引入了未授权的外域脚本：${src}`);
+  }
   const css = read("docs/site.css");
   for (const cls of [".feedback-board", ".guestbook-list", ".guestbook-item"]) {
     assert(css.includes(cls), `docs/site.css 缺少 ${cls}`);
@@ -734,6 +746,7 @@ check("开源规范包含 §9 / §10 / §11 / §12 / §13 / §14 与 CLI 入口�
   assert(doc.includes("v2.13") && doc.includes("wrangler@4.160.0"), "开源规范缺少 v2.13 固定版本 Wrangler 的约定");
   assert(doc.includes("v2.14") && doc.includes("求 Star 引导必须醒目") && doc.includes("scripts/star-gate.mjs"), "开源规范缺少 v2.14 醒目求 Star 引导的约定");
   assert(doc.includes("v2.15") && doc.includes("不再展示 npm 周下载"), "开源规范缺少 v2.15 移除 npm 周下载展示与部署前同步/门禁的约定");
+  assert(doc.includes("v2.16") && doc.includes("events.vercount.one/js"), "开源规范缺少 v2.16 Vercount + Worker 分工的约定");
   const s13 = doc.slice(doc.indexOf("## 13."), doc.indexOf("## 14."));
   assert(
     s13.includes("wrangler@4.160.0") && s13.includes("不依赖本机") && s13.includes("pages domain add"),
@@ -747,11 +760,11 @@ check("开源规范包含 §9 / §10 / §11 / §12 / §13 / §14 与 CLI 入口�
     s12.includes("scripts/**") && s12.includes("catalog/source.json") && s12.includes("deploy-site.mjs") && s12.includes("site:check"),
     "§12 随发版自动同步须约定工作流 paths 覆盖 scripts/** 与清单源，deploy-site.mjs 实发前跑 docs:sync + site:check",
   );
-  for (const token of ["TELEMETRY_SITE", "stats.hongmaple.top", "SHA-256", "自建聚合计数", "todayUv", "data-online", "不再展示 npm 周下载", "GitHub Stars"]) {
+  for (const token of ["TELEMETRY_SITE", "stats.hongmaple.top", "SHA-256", "todayUv", "data-online", "不再展示 npm 周下载", "GitHub Stars", "events.vercount.one/js", "events.vercount.one/api/v2/log", "site_pv", "site_uv", "PV/UV：Vercount"]) {
     assert(s12.includes(token), `§12 缺少第一方统计契约：${token}`);
   }
   assert(doc.includes("magpie-pack"), "§10 未约定统一 CLI");
-  return "v2.15";
+  return "v2.16";
 });
 
 // ── 平台说明文档（各大 Agent 市场清单 + 双语 LISTING）门禁 ──
