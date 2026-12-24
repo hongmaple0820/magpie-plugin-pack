@@ -59,7 +59,7 @@ jobs:
             artifact: hud-linux-arm64
     runs-on: ${{ matrix.os }}
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - name: Install Linux GTK / WebKitGTK build dependencies
         if: startsWith(matrix.os, 'ubuntu')
         run: |
@@ -101,7 +101,7 @@ jobs:
             cp "$dst2" "$upload_dir/${{ matrix.extra_staged }}"
             ls -lh "$dst2"
           fi
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         with:
           name: ${{ matrix.artifact }}
           path: staged-artifacts
@@ -114,14 +114,14 @@ jobs:
     permissions:
       contents: write
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
         with:
           node-version: 22
       - name: Install workspace runtime dependencies
         run: npm ci --ignore-scripts
       - name: Download built platform binaries
-        uses: actions/download-artifact@v4
+        uses: actions/download-artifact@v8
         with:
           path: artifacts
       - name: Assemble binaries, offline bundles & generate SHA256SUMS.txt
@@ -149,7 +149,7 @@ jobs:
           node scripts/pack-offline.mjs --version "$TAG_VER" --binaries-dir release-assets --out-dir release-assets
           cat release-assets/SHA256SUMS.txt
           ls -lh release-assets/
-      - uses: softprops/action-gh-release@v2
+      - uses: softprops/action-gh-release@v3
         with:
           tag_name: ${{ env.RELEASE_TAG }}
           body: |

@@ -1,5 +1,11 @@
 # 变更记录 · 鹊楼 (magpie-hud)
 
+## 0.5.1 — 2026-12-24
+
+### 站点数据双源分工、Release 校验隔离与 CI 工作流升级
+- **站点数据改为 Vercount + 自建共享 Worker 双源分工（`lib/site-stats.mjs`、`webapp/app/view-overview.mjs`、`webapp/shared/api.mjs`）**：移除 npm 周下载展示；PV / UV 改读 Vercount 只读接口，在线人数与「今日」仍由自建共享 Worker 提供，GitHub Stars / Forks / Open issues 不变，三路独立 TTL 缓存与逐路降级。
+- **隔离独立安装包校验文件与 Node 24 工作流**：`.github/workflows/hud-standalone.yml` 独立输出 `SHA256SUMS-standalone.txt`，避免并发覆盖 `hud-native.yml` 的 `SHA256SUMS.txt`；仓库全部 GitHub Actions 工作流升级至 Node 24 原生版本。
+
 ## 0.5.0 — 2026-12-23
 
 ### 桌面 HUD 形态重构、零宿主独立版、多 Bot 协作、站点数据卡片与热路径优化

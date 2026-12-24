@@ -175,6 +175,14 @@ test("assemblePortableDir and writeSha256Sums stage win32-x64, darwin-arm64, lin
     const expectedServerHash = createHash("sha256").update("server-bin").digest("hex");
     assert.ok(sumsText.some((l) => l === `${expectedNativeHash}  magpie-hud-native.exe`));
     assert.ok(sumsText.some((l) => l === `${expectedServerHash}  magpie-hud-server.exe`));
+
+    // isolated filename for GitHub Release standalone job (does not overwrite native SHA256SUMS.txt)
+    const standaloneSum = writeSha256Sums(sumsDir, [winNative, winServer], {
+      filename: "SHA256SUMS-standalone.txt",
+    });
+    assert.equal(standaloneSum.count, 2);
+    assert.ok(standaloneSum.sumsPath.endsWith("SHA256SUMS-standalone.txt"));
+    assert.ok(existsSync(join(sumsDir, "SHA256SUMS.txt")));
   } finally {
     rmSync(tmp, { recursive: true, force: true });
   }

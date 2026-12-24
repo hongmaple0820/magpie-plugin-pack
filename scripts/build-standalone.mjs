@@ -512,16 +512,17 @@ export function assemblePortableDir({
   return result;
 }
 
-export function writeSha256Sums(outDir, filePaths = null) {
+export function writeSha256Sums(outDir, filePaths = null, { filename = "SHA256SUMS.txt" } = {}) {
+  const isSumFile = (p) => /^SHA256SUMS(?:-[A-Za-z0-9._-]+)?\.txt$/.test(basename(p)) || basename(p) === filename;
   const entries = (filePaths ?? readdirSync(outDir).map((name) => join(outDir, name)))
-    .filter((p) => existsSync(p) && statSync(p).isFile() && basename(p) !== "SHA256SUMS.txt")
+    .filter((p) => existsSync(p) && statSync(p).isFile() && !isSumFile(p))
     .sort((a, b) => basename(a).localeCompare(basename(b)));
 
   const lines = entries.map((filePath) => {
     const hash = createHash("sha256").update(readFileSync(filePath)).digest("hex");
     return `${hash}  ${basename(filePath)}`;
   });
-  const sumsPath = join(outDir, "SHA256SUMS.txt");
+  const sumsPath = join(outDir, filename);
   writeFileSync(sumsPath, lines.join("\n") + (lines.length ? "\n" : ""), "utf8");
   return { sumsPath, count: lines.length };
 }

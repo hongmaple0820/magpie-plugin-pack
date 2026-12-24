@@ -2,7 +2,7 @@
 #   - Windows x64      : MagpieHUD-Setup-<ver>-win32-x64.exe (NSIS) + .zip
 #   - macOS arm64/x64  : MagpieHUD-<ver>-darwin-arm64.dmg / darwin-x64.dmg + .tar.gz
 #   - Linux x64/arm64  : magpie-hud_<ver>_amd64.deb / arm64.deb + .AppImage + .tar.gz
-#   - 统一校验文件     : SHA256SUMS.txt
+#   - 独立校验文件     : SHA256SUMS-standalone.txt（与 hud-native.yml 的 SHA256SUMS.txt 隔离，避免并发覆盖）
 name: hud-standalone
 
 on:
@@ -53,8 +53,8 @@ jobs:
             artifact: standalone-linux-arm64
     runs-on: ${{ matrix.os }}
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
         with:
           node-version: 22
       - uses: oven-sh/setup-bun@v2
@@ -102,8 +102,8 @@ jobs:
             --out-dir dist/standalone
       - name: Remove per-job SHA256SUMS before upload
         shell: bash
-        run: rm -f dist/standalone/SHA256SUMS.txt
-      - uses: actions/upload-artifact@v4
+        run: rm -f dist/standalone/SHA256SUMS*.txt
+      - uses: actions/upload-artifact@v7
         with:
           name: ${{ matrix.artifact }}
           path: dist/standalone
@@ -116,15 +116,15 @@ jobs:
     permissions:
       contents: write
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
         with:
           node-version: 22
       - name: Download built standalone installers
-        uses: actions/download-artifact@v4
+        uses: actions/download-artifact@v8
         with:
           path: standalone-artifacts
-      - name: Merge artifacts & generate unified SHA256SUMS.txt
+      - name: Merge artifacts & generate isolated SHA256SUMS-standalone.txt
         env:
           INPUT_TAG: ${{ inputs.release_tag }}
           REF_NAME: ${{ github.ref_name }}
@@ -132,11 +132,11 @@ jobs:
           RELEASE_TAG="${INPUT_TAG:-$REF_NAME}"
           echo "RELEASE_TAG=$RELEASE_TAG" >> "$GITHUB_ENV"
           mkdir -p release-standalone
-          find standalone-artifacts -type f ! -name 'SHA256SUMS.txt' -exec cp {} release-standalone/ \;
-          node -e "import { writeSha256Sums } from './scripts/build-standalone.mjs'; writeSha256Sums('release-standalone');"
-          cat release-standalone/SHA256SUMS.txt
+          find standalone-artifacts -type f ! -name 'SHA256SUMS*.txt' -exec cp {} release-standalone/ \;
+          node -e "import { writeSha256Sums } from './scripts/build-standalone.mjs'; writeSha256Sums('release-standalone', null, { filename: 'SHA256SUMS-standalone.txt' });"
+          cat release-standalone/SHA256SUMS-standalone.txt
           ls -lh release-standalone/
-      - uses: softprops/action-gh-release@v2
+      - uses: softprops/action-gh-release@v3
         with:
           tag_name: ${{ env.RELEASE_TAG }}
           files: |

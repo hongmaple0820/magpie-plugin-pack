@@ -127,7 +127,7 @@ export function validateDualDeployTexts({
 
   if (cfWorkflow) {
     includesAll(issues, "deploy-cloudflare-pages.yml", cfWorkflow, [
-      "wrangler-action@v3",
+      "wrangler-action@v4",
       "CLOUDFLARE_API_TOKEN",
       "CLOUDFLARE_ACCOUNT_ID",
       "::error::",
