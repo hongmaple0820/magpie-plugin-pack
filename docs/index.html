@@ -10,6 +10,7 @@
   <link rel="stylesheet" href="./site.css" />
   <link rel="stylesheet" href="./receipt.css" />
   <script defer src="https://events.vercount.one/js"></script>
+  <link rel="stylesheet" href="./assets/maple-portal-kit.css?v=20261225a" />
 </head>
 <body>
   <header class="site-header">
@@ -666,7 +667,7 @@
               <figure class="qr-card planet-qr-card">
                 <div class="qr-frame planet-qr-frame">
                   <img src="./assets/zsxq.jpg" alt="Knowledge Planet QR code — 枫琳agent社群" decoding="async" data-zoom-src="./assets/zsxq.jpg" data-zoom-title="Knowledge Planet"
-                       onerror="if(!this.dataset.fb){this.dataset.fb='1';this.src='https://raw.githubusercontent.com/hongmaple0820/magpie-plugin-pack/main/docs/assets/zsxq.jpg';}" />
+                       onerror="if(!this.dataset.fb){this.dataset.fb='1';this.src='https://raw.githubusercontent.com/hongmaple0820/magpie-plugin-pack/main/docs/assets/zsxq.jpg';}" data-mpk-qr="zsxq" data-mpk-fallback="./assets/knowledge-planet-poster.webp" />
                 </div>
                 <figcaption class="qr-sub" data-i18n="qrZoomHintZsxq">Scan to join · click to zoom</figcaption>
               </figure>
@@ -718,7 +719,9 @@
           </article>
         </div>
       </div>
-    </section>
+    
+    <div class="container" style="margin-top:18px;margin-bottom:8px;"><div id="mpk-community-qr-slot"></div></div>
+  </section>
   </main>
 
     <!-- ══════════════════════════ 10 / TUTORIAL ══════════════════════════ -->
@@ -882,6 +885,7 @@
       </div>
     </section>
 
+  <div id="mpk-works-slot"></div>
   <footer class="site-footer">
     <div class="container footer-inner">
       <div class="footer-brand">
@@ -994,5 +998,8 @@
   <script src="./markdown.js"></script>
   <script src="./site.js"></script>
   <script type="module" src="./receipt-demo.mjs"></script>
+  <script src="./assets/maple-portal-fallback.js?v=20261225a"></script>
+  <script src="./assets/maple-portal-kit.js?v=20261225a"></script>
+  <script>if(window.MaplePortalKit){window.MaplePortalKit.init({"siteId":"magpie-plugin-pack","siteName":"Magpie Plugin Pack","headerSelector":".site-header","enableRail":true,"isSponsorPage":false,"enableNotice":true,"enableWorks":true,"worksTarget":"#mpk-works-slot","qrTarget":"#mpk-community-qr-slot","localWechatQr":"./assets/wechat-group-qr.webp","localZsxqQr":"./assets/knowledge-planet-poster.webp","legacySelectorsToHide":["#sponsorRibbon"],"aboutGuide":{"href":"#community","name":"Magpie Plugin Pack · 社区与关于","nameEn":"Magpie Plugin Pack · Community","copy":"加入微信交流群、知识星球，了解 27 家 Web/IDE 通道插件与桌面 HUD","copyEn":"Join WeChat group, Knowledge Planet & explore Magpie plugins","cta":"关于与社区","ctaEn":"Community"},"sponsorGuide":{"href":"#sponsor","name":"赞助商与伙伴席位","nameEn":"Sponsor & Partner Slot","copy":"查看合作伙伴披露与合作方式 · 付费或分成合作，联系作者本人","copyEn":"Partner disclosure & paid/revenue-share sponsorship info","cta":"前往赞助区","ctaEn":"Sponsors"}});}</script>
 </body>
 </html>
