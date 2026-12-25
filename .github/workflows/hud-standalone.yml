@@ -30,11 +30,11 @@ jobs:
             extra_standalone_target: ""
             native_bin: magpie-hud-native.exe
             artifact: standalone-win32-x64
-          - os: macos-15
-            rust_target: aarch64-apple-darwin
-            extra_rust_target: x86_64-apple-darwin
-            standalone_target: darwin-arm64
-            extra_standalone_target: darwin-x64
+          - os: macos-15-intel
+            rust_target: x86_64-apple-darwin
+            extra_rust_target: aarch64-apple-darwin
+            standalone_target: darwin-x64
+            extra_standalone_target: darwin-arm64
             native_bin: magpie-hud-native
             artifact: standalone-darwin
           - os: ubuntu-24.04
