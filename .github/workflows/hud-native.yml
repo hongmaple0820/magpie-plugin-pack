@@ -33,12 +33,12 @@ jobs:
             extra_staged: ""
             run_tests: true
             artifact: hud-win32-x64
-          - os: macos-15
-            target: aarch64-apple-darwin
-            extra_target: x86_64-apple-darwin
+          - os: macos-15-intel
+            target: x86_64-apple-darwin
+            extra_target: aarch64-apple-darwin
             bin: magpie-hud-native
-            staged: magpie-hud-native-darwin-arm64
-            extra_staged: magpie-hud-native-darwin-x64
+            staged: magpie-hud-native-darwin-x64
+            extra_staged: magpie-hud-native-darwin-arm64
             run_tests: true
             artifact: hud-darwin
           - os: ubuntu-24.04
