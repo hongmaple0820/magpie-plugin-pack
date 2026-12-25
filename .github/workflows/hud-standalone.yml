@@ -74,6 +74,9 @@ jobs:
       - uses: dtolnay/rust-toolchain@stable
         with:
           targets: ${{ matrix.extra_rust_target != '' && format('{0},{1}', matrix.rust_target, matrix.extra_rust_target) || matrix.rust_target }}
+      - name: Use official crates.io on CI runners (bypass local China mirror)
+        shell: bash
+        run: rm -f plugins/magpie-hud/desktop-rust/.cargo/config.toml
       - name: Run Rust unit tests & build native desktop shell
         working-directory: plugins/magpie-hud/desktop-rust
         run: |
