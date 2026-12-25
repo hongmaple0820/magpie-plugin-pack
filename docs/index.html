@@ -261,6 +261,38 @@
       </div>
     </section>
 
+    <!-- 站点数据条：PV / UV 读 Vercount，在线 / 今日读自建 Worker，Star 读 GitHub 公开 API；任一路失败显示 —，绝不编造 -->
+    <section class="site-pulse" id="sitePulse" aria-label="Site statistics">
+      <div class="container">
+        <div class="site-pulse-bar">
+          <span class="site-pulse-tag mono" data-i18n="pulseTag">SITE PULSE</span>
+          <dl class="site-pulse-list">
+            <div class="site-pulse-cell">
+              <dt data-i18n="pulsePv">Total views</dt>
+              <dd class="mono" data-pulse="pv">—</dd>
+            </div>
+            <div class="site-pulse-cell">
+              <dt data-i18n="pulseUv">Visitors</dt>
+              <dd class="mono" data-pulse="uv">—</dd>
+            </div>
+            <div class="site-pulse-cell">
+              <dt data-i18n="pulseOnline">Online now</dt>
+              <dd class="mono" data-pulse="online">—</dd>
+            </div>
+            <div class="site-pulse-cell">
+              <dt data-i18n="pulseToday">Visited today</dt>
+              <dd class="mono" data-pulse="today">—</dd>
+            </div>
+            <div class="site-pulse-cell">
+              <dt data-i18n="pulseStars">GitHub stars</dt>
+              <dd class="mono" data-pulse="stars">—</dd>
+            </div>
+          </dl>
+          <span class="site-pulse-note mono" data-i18n="pulseNote">PV/UV · Vercount · Online/Today · self-hosted Worker · no cookies</span>
+        </div>
+      </div>
+    </section>
+
     <!-- ══════════════════════════ 02 / PACKAGES ══════════════════════════ -->
     <section class="section" id="plugins">
       <div class="container">

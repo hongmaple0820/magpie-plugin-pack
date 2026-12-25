@@ -5,9 +5,11 @@
  *   1. 官网顶栏 / 首屏主按钮 / 首屏求助条 / 社区章节 / 页脚都有直达 `.../stargazers` 的高对比 Star 入口；
  *   2. 真实 Star 数只读 GitHub 公开 API（无 Token、10 分钟本地缓存），失败隐藏数字，绝不编造；
  *   3. 样式覆盖按钮 / 求助条 / 社区面板 / 页脚，并在窄屏与打印时正确收纳；
- *   4. 四份 README 顶部徽章区与文末 Star History 都有醒目 Star 徽章与号召链接；
- *   5. 两个插件 README 顶部也有简短 Star 引导；
- *   6. 开源规范 §8 写明该要求（v2.14）。
+ *   4. 四份 README 顶部徽章区与文末 Star History 都有醒目 Star 徽章与号召链接，
+ *      并写明「为什么值得 Star」三条理由与「Star 之后顺手三件事」（Releases only / good first issue / 分享）；
+ *   5. 两个插件 README 顶部也有 Star 徽章、三条理由与三件事；
+ *   6. 双语展示文档（catalog/LISTING.md、LISTING.en.md）结尾同样带理由块与 Star 链接；
+ *   7. 开源规范 §8 写明该要求（v2.14）。
  *
  * 供 scripts/site-check.mjs 调用，并由 scripts/star-gate.test.mjs 做负向验证。
  */
@@ -24,6 +26,10 @@ export const REQUIRED_README_FILES = Object.freeze([
 export const REQUIRED_PLUGIN_READMES = Object.freeze([
   "plugins/magpie-hud/README.md",
   "plugins/magpie-nest/README.md",
+]);
+export const REQUIRED_LISTINGS = Object.freeze([
+  "catalog/LISTING.md",
+  "catalog/LISTING.en.md",
 ]);
 
 const REQUIRED_HTML_IDS = ["headerStar", "heroStar", "starCallout", "starCommunity"];
@@ -72,12 +78,12 @@ function tailOf(text, lines) {
 
 /**
  * 纯函数校验，便于负向测试任意删改片段。
- * @param {{ html:string, siteCss:string, siteJs:string, readmes:Record<string,string>, pluginReadmes:Record<string,string>, guidelines:string }} texts
+ * @param {{ html:string, siteCss:string, siteJs:string, readmes:Record<string,string>, pluginReadmes:Record<string,string>, listings?:Record<string,string>, guidelines:string }} texts
  * @returns {string[]} 问题列表（空数组表示通过）
  */
 export function validateStarTexts(texts) {
   const issues = [];
-  const { html = "", siteCss = "", siteJs = "", readmes = {}, pluginReadmes = {}, guidelines = "" } = texts;
+  const { html = "", siteCss = "", siteJs = "", readmes = {}, pluginReadmes = {}, listings = {}, guidelines = "" } = texts;
 
   // ── 官网：五处显眼入口，全部直达 stargazers ──
   for (const id of REQUIRED_HTML_IDS) {
@@ -151,9 +157,19 @@ export function validateStarTexts(texts) {
     if (!/Star us on GitHub|Star magpie-plugin-pack on GitHub/.test(head)) {
       issues.push(`${file} 顶部缺少醒目的 Star 号召文案`);
     }
+    if (!/为什么值得 Star|Why it's worth a Star/.test(head)) {
+      issues.push(`${file} 顶部缺少「为什么值得 Star」理由块`);
+    }
+    if (!/Star 之后顺手三件事|Three things to do after starring/.test(head)) {
+      issues.push(`${file} 顶部缺少「Star 之后顺手三件事」行动块`);
+    }
+    if (!head.includes("Releases only")) issues.push(`${file} 顶部三件事缺少订阅新版本（Watch → Custom → Releases only）`);
+    if (!head.includes("good first issue")) issues.push(`${file} 顶部三件事缺少 good first issue 入口`);
+    if (!/ROADMAP\.md|路线图|Roadmap/.test(head)) issues.push(`${file} 顶部理由块缺少路线图链接`);
+    if (!head.includes("CHANGELOG.md")) issues.push(`${file} 顶部三件事缺少 CHANGELOG.md 链接`);
   }
 
-  // ── 两个插件 README：顶部简短引导 ──
+  // ── 两个插件 README：顶部 Star 徽章 + 理由块与三件事 ──
   for (const file of REQUIRED_PLUGIN_READMES) {
     const body = String(pluginReadmes[file] || "");
     if (!body) {
@@ -162,6 +178,26 @@ export function validateStarTexts(texts) {
     }
     const head = headOf(body, 40);
     if (!head.includes("/stargazers")) issues.push(`${file} 顶部缺少去仓库点 Star 的引导链接`);
+    if (!head.includes("img.shields.io/github/stars/")) issues.push(`${file} 顶部缺少真实 Star 徽章（img.shields.io/github/stars）`);
+    if (!head.includes("为什么值得 Star")) issues.push(`${file} 顶部缺少「为什么值得 Star」理由块`);
+    if (!head.includes("Star 之后顺手三件事")) issues.push(`${file} 顶部缺少「Star 之后顺手三件事」行动块`);
+    if (!head.includes("Releases only")) issues.push(`${file} 顶部三件事缺少 Releases only 订阅指引`);
+    if (!head.includes("good first issue")) issues.push(`${file} 顶部三件事缺少 good first issue 入口`);
+  }
+
+  // ── 双语展示文档：结尾理由块与 Star 链接 ──
+  for (const file of REQUIRED_LISTINGS) {
+    const body = String(listings[file] || "");
+    if (!body) {
+      issues.push(`缺少 ${file}`);
+      continue;
+    }
+    const tail = tailOf(body, 30);
+    if (!tail.includes("/stargazers")) issues.push(`${file} 结尾缺少直达 stargazers 的 Star 链接`);
+    if (!/为什么值得 Star|Why it's worth a Star/.test(tail)) issues.push(`${file} 结尾缺少「为什么值得 Star」理由块`);
+    if (!/Star 之后顺手三件事|Three things to do after starring/.test(tail)) issues.push(`${file} 结尾缺少「Star 之后顺手三件事」行动块`);
+    if (!tail.includes("Releases only")) issues.push(`${file} 结尾三件事缺少 Releases only 订阅指引`);
+    if (!tail.includes("good first issue")) issues.push(`${file} 结尾三件事缺少 good first issue 入口`);
   }
 
   // ── 开源规范 §8 与版本 ──
@@ -183,12 +219,15 @@ export function checkStarSurface(root) {
   for (const file of REQUIRED_README_FILES) readmes[file] = read(file);
   const pluginReadmes = {};
   for (const file of REQUIRED_PLUGIN_READMES) pluginReadmes[file] = read(file);
+  const listings = {};
+  for (const file of REQUIRED_LISTINGS) listings[file] = read(file);
   return validateStarTexts({
     html: read("docs/index.html"),
     siteCss: read("docs/site.css"),
     siteJs: read("docs/site.js"),
     readmes,
     pluginReadmes,
+    listings,
     guidelines: read("docs/OPEN_SOURCE_GUIDELINES.md"),
   });
 }

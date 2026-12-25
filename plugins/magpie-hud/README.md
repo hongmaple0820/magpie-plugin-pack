@@ -2,7 +2,20 @@
 
 本机 AI coding agent 的桌面 HUD，一个插件两半：给人看的面板 + 给 agent 用的七个 MCP 工具。数据引擎（会话扫描 / journal / 额度读取）在本插件自己的 lib 里，两半共用；引擎加载失败（通常是 fzstd 依赖损坏）只降级面板（API 返回 requires），工具半照常返回。
 
+<p align="center">
+  <a href="https://github.com/hongmaple0820/magpie-plugin-pack/stargazers">
+    <img src="https://img.shields.io/github/stars/hongmaple0820/magpie-plugin-pack?style=for-the-badge&labelColor=9a4a12&color=d99a2b&logo=github&logoColor=white" alt="GitHub Stars"/>
+  </a>
+  <a href="https://github.com/hongmaple0820/magpie-plugin-pack/stargazers">
+    <img src="https://img.shields.io/badge/%E2%AD%90_Star-us_on_GitHub-f59e0b?style=for-the-badge&logo=github&logoColor=white" alt="Star us on GitHub"/>
+  </a>
+</p>
+
 > **⭐ 觉得鹊楼好用？欢迎去仓库点个 Star —— 每个 Star 都会让更多开发者看到它，也是作者持续更新的最大动力：[⭐ Star magpie-plugin-pack on GitHub →](https://github.com/hongmaple0820/magpie-plugin-pack/stargazers)**
+>
+> **为什么值得 Star：** ① **让更多开发者搜到它** —— GitHub 搜索与推荐看 Star 数，一次点击会让下一个需要它的人更容易发现；② **告诉作者值得继续做** —— Star 是最直接的「有用」信号，新功能围绕真实需求迭代（[路线图](../../ROADMAP.md) 公开）；③ **免费且不解锁任何功能** —— 点 Star 不花钱，也不解锁任何东西。
+>
+> **Star 之后顺手三件事：** 在仓库点 **Watch → Custom → Releases only** 订阅新版本（或收藏 [CHANGELOG.md](../../CHANGELOG.md)）· 到 [Issues](https://github.com/hongmaple0820/magpie-plugin-pack/issues?q=is%3Aissue+label%3A%22good+first+issue%22) 挑 `good first issue` 或[开一条 Issue](https://github.com/hongmaple0820/magpie-plugin-pack/issues/new) 说需求 · 把[在线文档](https://hongmaple0820.github.io/magpie-plugin-pack/)转给同事或群友。
 
 <p align="center">
   <img src="../../docs/magpie-hud-showcase.jpg" alt="鹊楼 (magpie-hud) 桌面悬浮 HUD、桌宠「小鹊」与总览面板（含 24h 用量趋势与 3D 热敏算力小票）" width="100%"/>

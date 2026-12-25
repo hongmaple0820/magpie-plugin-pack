@@ -33,7 +33,12 @@
 </p>
 
 > **⭐ If Magpie Nest or Magpie HUD saves you time, please Star the repo — every Star helps more developers discover it and is the author's biggest motivation to keep maintaining it.**
+>
 > **[⭐ Star magpie-plugin-pack on GitHub →](https://github.com/hongmaple0820/magpie-plugin-pack/stargazers)**
+>
+> **Why it's worth a Star:** ① **Help more developers find it** — GitHub search and recommendations weigh Stars, so one click makes it easier for the next developer facing the same problem to discover it; ② **Tell the author it's worth continuing** — a Star is the clearest signal that it's useful, and new work follows real demand (the [Roadmap](../ROADMAP.md) is public); ③ **Free, and it unlocks nothing** — starring costs nothing and unlocks nothing; it's simply a nod that the project is worth keeping alive.
+>
+> **Three things to do after starring:** choose **Watch → Custom → Releases only** on the repo to follow new releases (or bookmark [CHANGELOG.md](../CHANGELOG.md)) · pick a `good first issue` in [Issues](https://github.com/hongmaple0820/magpie-plugin-pack/issues?q=is%3Aissue+label%3A%22good+first+issue%22) or [open an issue](https://github.com/hongmaple0820/magpie-plugin-pack/issues/new) about what you need · pass the [docs site](https://hongmaple0820.github.io/magpie-plugin-pack/) on to a teammate or your group chat.
 
 This repository (`magpie-plugin-pack`) publishes **two independent plugins** under `plugins/`, both standard OpenCode v1 packages that you can install separately or together:
 

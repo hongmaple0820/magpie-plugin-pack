@@ -23,6 +23,10 @@ function baseTexts() {
       "plugins/magpie-hud/README.md": read("plugins/magpie-hud/README.md"),
       "plugins/magpie-nest/README.md": read("plugins/magpie-nest/README.md"),
     },
+    listings: {
+      "catalog/LISTING.md": read("catalog/LISTING.md"),
+      "catalog/LISTING.en.md": read("catalog/LISTING.en.md"),
+    },
     guidelines: read("docs/OPEN_SOURCE_GUIDELINES.md"),
   };
 }
@@ -76,6 +80,55 @@ test("star gate rejects a plugin README without Star guidance", () => {
     "plugins/magpie-hud/README.md": base.pluginReadmes["plugins/magpie-hud/README.md"].replaceAll("/stargazers", "/"),
   };
   assert.ok(has(validateStarTexts({ ...base, pluginReadmes }), "magpie-hud/README.md"), "插件 README 缺 Star 引导必须失败");
+});
+
+test("star gate rejects a README without the why-star reasons", () => {
+  const base = baseTexts();
+  const readmes = {
+    ...base.readmes,
+    "README.md": base.readmes["README.md"].replaceAll("为什么值得 Star", "点个星"),
+  };
+  assert.ok(has(validateStarTexts({ ...base, readmes }), "为什么值得 Star"), "删掉理由块必须失败");
+});
+
+test("star gate rejects a README whose follow-up actions lost Releases only", () => {
+  const base = baseTexts();
+  const readmes = {
+    ...base.readmes,
+    "README.en.md": base.readmes["README.en.md"].replaceAll("Releases only", "notifications"),
+  };
+  assert.ok(has(validateStarTexts({ ...base, readmes }), "Releases only"), "删掉 Releases only 指引必须失败");
+});
+
+test("star gate rejects a plugin README without the Star badge or reasons", () => {
+  const base = baseTexts();
+  const pluginReadmes = {
+    ...base.pluginReadmes,
+    "plugins/magpie-nest/README.md": base.pluginReadmes["plugins/magpie-nest/README.md"].replaceAll(
+      "img.shields.io/github/stars/",
+      "img.shields.io/github/forks/"
+    ),
+  };
+  assert.ok(has(validateStarTexts({ ...base, pluginReadmes }), "magpie-nest/README.md"), "插件 README 缺 Star 徽章必须失败");
+  const noReasons = {
+    ...base.pluginReadmes,
+    "plugins/magpie-hud/README.md": base.pluginReadmes["plugins/magpie-hud/README.md"].replaceAll("为什么值得 Star", "点个星"),
+  };
+  assert.ok(has(validateStarTexts({ ...base, pluginReadmes: noReasons }), "为什么值得 Star"), "插件 README 缺理由块必须失败");
+});
+
+test("star gate rejects a listing without the why-star block", () => {
+  const base = baseTexts();
+  const listings = {
+    ...base.listings,
+    "catalog/LISTING.en.md": base.listings["catalog/LISTING.en.md"].replaceAll("Why it's worth a Star", "Star it"),
+  };
+  assert.ok(has(validateStarTexts({ ...base, listings }), "LISTING.en.md"), "LISTING 缺理由块必须失败");
+  const zh = {
+    ...base.listings,
+    "catalog/LISTING.md": base.listings["catalog/LISTING.md"].replaceAll("good first issue", "first issue"),
+  };
+  assert.ok(has(validateStarTexts({ ...base, listings: zh }), "good first issue"), "LISTING 缺 good first issue 必须失败");
 });
 
 test("star gate rejects missing print/mobile CSS handling", () => {

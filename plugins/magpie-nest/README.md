@@ -4,7 +4,20 @@
 
 **27 家网页版 AI 渠道**合订为一个 magpie / OpenCode 插件包：一次安装，27 个 provider 各自独立——宿主把入口导出的每个插件函数当独立插件运行（qoder 同款模式），每个渠道有自己的登录、自己的并发限制、自己的故障隔离。喜鹊爱收集亮闪闪的东西回巢，这个包就是 magpie 的巢。
 
-> **⭐ 觉得鹊巢好用？欢迎去仓库点个 Star —— 每个 Star 都会让更多开发者看到它，也是作者持续维护的最大动力：[⭐ Star magpie-plugin-pack on GitHub →](https://github.com/hongmaple0820/magpie-plugin-pack/stargazers)**
+<p align="center">
+  <a href="https://github.com/hongmaple0820/magpie-plugin-pack/stargazers">
+    <img src="https://img.shields.io/github/stars/hongmaple0820/magpie-plugin-pack?style=for-the-badge&labelColor=9a4a12&color=d99a2b&logo=github&logoColor=white" alt="GitHub Stars"/>
+  </a>
+  <a href="https://github.com/hongmaple0820/magpie-plugin-pack/stargazers">
+    <img src="https://img.shields.io/badge/%E2%AD%90_Star-us_on_GitHub-f59e0b?style=for-the-badge&logo=github&logoColor=white" alt="Star us on GitHub"/>
+  </a>
+</p>
+
+> **⭐ 觉得鹊巢好用？欢迎去仓库点个 Star —— 每个 Star 都会让更多开发者看到它，也是作者持续更新的最大动力：[⭐ Star magpie-plugin-pack on GitHub →](https://github.com/hongmaple0820/magpie-plugin-pack/stargazers)**
+>
+> **为什么值得 Star：** ① **让更多开发者搜到它** —— GitHub 搜索与推荐看 Star 数，一次点击会让下一个需要它的人更容易发现；② **告诉作者值得继续做** —— Star 是最直接的「有用」信号，新功能围绕真实需求迭代（[路线图](../../ROADMAP.md) 公开）；③ **免费且不解锁任何功能** —— 点 Star 不花钱，也不解锁任何东西。
+>
+> **Star 之后顺手三件事：** 在仓库点 **Watch → Custom → Releases only** 订阅新版本（或收藏 [CHANGELOG.md](../../CHANGELOG.md)）· 到 [Issues](https://github.com/hongmaple0820/magpie-plugin-pack/issues?q=is%3Aissue+label%3A%22good+first+issue%22) 挑 `good first issue` 或[开一条 Issue](https://github.com/hongmaple0820/magpie-plugin-pack/issues/new) 说需求 · 把[在线文档](https://hongmaple0820.github.io/magpie-plugin-pack/)转给同事或群友。
 
 ```powershell
 # npm 方式安装（推荐）

@@ -554,7 +554,7 @@ check("官网提供快速上到顶 / 快速下到底按钮（固定悬浮、键�
   return "quickJump · jumpTop / jumpBottom · 固定悬浮 + 减动效兼容";
 });
 
-check("官网 #feedback 只保留留言板，站点统计迁到鹊楼 HUD（页面仅静默打点）", () => {
+check("官网 #feedback 只保留留言板，数据条 #sitePulse 展示 PV/UV（Vercount）+ 在线/今日（Worker）", () => {
   const html = read("docs/index.html");
   for (const id of ["feedback", "guestbookList", "guestbookWrite", "guestbookAll"]) {
     assert(html.includes(`id="${id}"`), `index.html 缺少 id="${id}"`);
@@ -595,7 +595,26 @@ check("官网 #feedback 只保留留言板，站点统计迁到鹊楼 HUD（页�
     assert(site.includes(token), `site.js 缺少第一方访问统计实现：${token}`);
   }
   assert(!site.includes("magpie-stats.hongmaple.top"), "site.js 仍引用上一轮自建端点（已改为复用共享计数 Worker）");
-  assert(!site.includes("vercount"), "site.js 只负责 Worker 打点，不重复接入 Vercount（Vercount 脚本在 index.html）");
+  // v2.17：官网数据条 #sitePulse 直接展示数字 —— PV/UV 读 Vercount，在线/今日读 Worker，Star 读 GitHub；
+  // 三路各自独立、各自缓存、各自超时，任一路失败保留 — 占位，绝不写死或编造。
+  for (const token of [
+    "const VERCOUNT_LOG_API = 'https://events.vercount.one/api/v2/log'",
+    "const PRIMARY_SITE_URL = 'https://magpie-plugin-pack.hongmaple.top/'",
+    "normalizeVercount",
+    "normalizePulseWorker",
+    "initSitePulse",
+    "data-pulse",
+  ]) {
+    assert(site.includes(token), `site.js 缺少官网数据条实现：${token}`);
+  }
+  for (const id of ["sitePulse", 'data-pulse="pv"', 'data-pulse="uv"', 'data-pulse="online"', 'data-pulse="today"', 'data-pulse="stars"']) {
+    assert(html.includes(id), `index.html 缺少官网数据条节点：${id}`);
+  }
+  assert(/id="sitePulse"[\s\S]*?—[\s\S]*?<\/section>/.test(html), "index.html 数据条未用 — 作为降级占位");
+  const pulseCss = read("docs/site.css");
+  assert(pulseCss.includes(".site-pulse") && pulseCss.includes(".site-pulse-cell"), "docs/site.css 缺少数据条样式 .site-pulse / .site-pulse-cell");
+  assert(site.includes("void initSitePulse()"), "site.js 未在 init() 中启动官网数据条");
+  assert(!/data-pulse="[a-z]+">0</.test(html), "index.html 数据条不得写死 0 占位（必须为 —）");
   assert(/renderAll\(\)[\s\S]{0,200}reportVisit\(\)/.test(site), "site.js 未在首屏渲染后调用 reportVisit");
   assert(!existsSync("workers/site-stats"), "workers/site-stats 应已退役（计数复用共享 Worker，不再另建一套）");
   // HUD 侧：Vercount 出 PV/UV，自建 Worker 出在线/今日，GitHub 出仓库热度，三路只读 + 校验
@@ -648,7 +667,7 @@ check("官网 #feedback 只保留留言板，站点统计迁到鹊楼 HUD（页�
   for (const gone of [".stats-grid", ".stat-cell", ".feedback-stats"]) {
     assert(!css.includes(gone), `docs/site.css 仍保留已移除的样式：${gone}`);
   }
-  return "留言板 4 节点 + 静默打点 /hit · 统计面板与快照已移除";
+  return "留言板 4 节点 + 静默打点 /hit + 数据条 #sitePulse（Vercount PV/UV · Worker 在线/今日）";
 });
 
 check("官网包含 #receipt 3D 热敏小票在线体验，直接复用主项目模块", () => {
@@ -747,6 +766,7 @@ check("开源规范包含 §9 / §10 / §11 / §12 / §13 / §14 与 CLI 入口�
   assert(doc.includes("v2.14") && doc.includes("求 Star 引导必须醒目") && doc.includes("scripts/star-gate.mjs"), "开源规范缺少 v2.14 醒目求 Star 引导的约定");
   assert(doc.includes("v2.15") && doc.includes("不再展示 npm 周下载"), "开源规范缺少 v2.15 移除 npm 周下载展示与部署前同步/门禁的约定");
   assert(doc.includes("v2.16") && doc.includes("events.vercount.one/js"), "开源规范缺少 v2.16 Vercount + Worker 分工的约定");
+  assert(doc.includes("v2.17") && doc.includes("#sitePulse"), "开源规范缺少 v2.17 官网数据条的约定");
   const s13 = doc.slice(doc.indexOf("## 13."), doc.indexOf("## 14."));
   assert(
     s13.includes("wrangler@4.160.0") && s13.includes("不依赖本机") && s13.includes("pages domain add"),
@@ -764,7 +784,7 @@ check("开源规范包含 §9 / §10 / §11 / §12 / §13 / §14 与 CLI 入口�
     assert(s12.includes(token), `§12 缺少第一方统计契约：${token}`);
   }
   assert(doc.includes("magpie-pack"), "§10 未约定统一 CLI");
-  return "v2.16";
+  return "v2.17";
 });
 
 // ── 平台说明文档（各大 Agent 市场清单 + 双语 LISTING）门禁 ──

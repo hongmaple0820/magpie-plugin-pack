@@ -33,7 +33,12 @@
 </p>
 
 > **⭐ 如果鹊巢鹊楼帮你省了事，请去仓库点个 Star —— 每个 Star 都会让更多开发者看见这个项目，也是作者持续维护的最大动力。**
+>
 > **[⭐ Star magpie-plugin-pack on GitHub →](https://github.com/hongmaple0820/magpie-plugin-pack/stargazers)**
+>
+> **为什么值得 Star：** ① **让更多开发者搜到它** —— GitHub 的搜索与推荐看 Star 数，你的一次点击会让下一个遇到同样问题的人更容易发现它；② **告诉作者值得继续做** —— Star 是最直接的「这东西有用」信号，新功能会围绕真实需求迭代（[路线图](../ROADMAP.md) 公开）；③ **免费且不解锁任何功能** —— 点 Star 不花钱，也不解锁任何东西，纯粹是一句「值得做下去」的认可。
+>
+> **Star 之后顺手三件事：** 在仓库点 **Watch → Custom → Releases only** 订阅新版本（或收藏 [CHANGELOG.md](../CHANGELOG.md)）· 到 [Issues](https://github.com/hongmaple0820/magpie-plugin-pack/issues?q=is%3Aissue+label%3A%22good+first+issue%22) 挑一个 `good first issue` 或[开一条 Issue](https://github.com/hongmaple0820/magpie-plugin-pack/issues/new) 说需求 · 把[在线文档](https://hongmaple0820.github.io/magpie-plugin-pack/)转给同事或群友。
 
 本仓库（`magpie-plugin-pack`）发布**两个互相独立的插件**，都在 `plugins/` 下、都是标准的 OpenCode v1 插件包，可以只装一个：
 

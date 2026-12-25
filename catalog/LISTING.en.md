@@ -329,4 +329,17 @@ Still stuck? Read the [FAQ](https://github.com/hongmaple0820/magpie-plugin-pack/
 
 > ⭐ **⭐ If Nest or HUD saved you time, please Star the repo — every Star helps more developers discover this project and is the author's biggest motivation to keep maintaining it.**
 
-[⭐ Star magpie-plugin-pack on GitHub](https://github.com/hongmaple0820/magpie-plugin-pack)
+[⭐ Star magpie-plugin-pack on GitHub](https://github.com/hongmaple0820/magpie-plugin-pack/stargazers)
+
+
+### Why it's worth a Star
+
+- **Help more developers find it** — GitHub search and recommendations weigh Stars, so one click makes it easier for the next developer who needs it to discover it
+- **Tell the author it's worth continuing** — a Star is the clearest signal that it's useful, and new work follows real demand (the [Roadmap](https://github.com/hongmaple0820/magpie-plugin-pack/blob/main/ROADMAP.md) is public)
+- **Free, and it unlocks nothing** — starring costs nothing and unlocks nothing
+
+### Three things to do after starring
+
+- **Follow new releases** — choose **Watch → Custom → Releases only** on the repo, or bookmark [CHANGELOG.md](https://github.com/hongmaple0820/magpie-plugin-pack/blob/main/CHANGELOG.md)
+- **Get involved** — filter [Issues](https://github.com/hongmaple0820/magpie-plugin-pack/issues?q=is%3Aissue+label%3A%22good+first+issue%22) for `good first issue`, or [open an issue](https://github.com/hongmaple0820/magpie-plugin-pack/issues/new) about what you need
+- **Pass it on** — send the [docs site](https://hongmaple0820.github.io/magpie-plugin-pack/#docs) to a teammate or your group chat

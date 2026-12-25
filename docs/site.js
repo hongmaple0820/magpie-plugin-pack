@@ -225,6 +225,14 @@
       starCommunityBack: 'Back to overview ↑',
       footerStarCta: 'Star on GitHub',
 
+      pulseTag: 'SITE PULSE',
+      pulsePv: 'Total views',
+      pulseUv: 'Visitors',
+      pulseOnline: 'Online now',
+      pulseToday: 'Visited today',
+      pulseStars: 'GitHub stars',
+      pulseNote: 'PV/UV · Vercount · Online/Today · self-hosted Worker · no cookies',
+
       specLabelChannels: 'Web / IDE channels',
       specLabelAgents: 'Host-aligned agents',
       specLabelScanners: 'Local session scanners',
@@ -522,6 +530,14 @@
       starCommunityCta: '去 GitHub 点 Star',
       starCommunityBack: '回到概览 ↑',
       footerStarCta: '去 GitHub 点 Star',
+
+      pulseTag: '站点数据',
+      pulsePv: '总浏览',
+      pulseUv: '独立访客',
+      pulseOnline: '当前在线',
+      pulseToday: '今日访问',
+      pulseStars: 'GitHub Star',
+      pulseNote: 'PV/UV · Vercount · 在线/今日 · 自建 Worker · 无 Cookie',
 
       specLabelChannels: '网页 / IDE 渠道',
       specLabelAgents: '宿主对齐 Agent',
@@ -1381,6 +1397,7 @@
     document.querySelectorAll('[data-star-count-wrap]').forEach((el) => {
       el.hidden = false
     })
+    setPulseCell('stars', value)
     return true
   }
 
@@ -1399,6 +1416,95 @@
     if (!Number.isFinite(stars) || stars < 0) return
     writeCache(STARS_CACHE_KEY, { stars })
     renderStarCount(stars)
+  }
+
+  // 站点数据条（#sitePulse）：PV / UV 读 Vercount 公开计数，在线 / 今日读自建计数 Worker，Star 读 GitHub 公开 API。
+  // 三路互相独立、各自缓存 10 分钟、各自超时；任一路失败只把对应格子留成 —，绝不写死或编造数字。
+  const PRIMARY_SITE_URL = 'https://magpie-plugin-pack.hongmaple.top/'
+  const VERCOUNT_LOG_API = 'https://events.vercount.one/api/v2/log'
+  const PULSE_VERCOUNT_CACHE_KEY = 'magpie.pack.site.cache.pulse.vercount'
+  const PULSE_WORKER_CACHE_KEY = 'magpie.pack.site.cache.pulse.worker'
+
+  function setPulseCell(name, value) {
+    const text = formatStarCount(value)
+    if (!text) return false
+    document.querySelectorAll('[data-pulse="' + name + '"]').forEach((el) => {
+      el.textContent = text
+    })
+    return true
+  }
+
+  function normalizeVercount(json) {
+    if (!json || json.status !== 'success' || !json.data) return null
+    const pv = Number(json.data.site_pv)
+    const uv = Number(json.data.site_uv)
+    if (!Number.isFinite(pv) || pv < 0 || !Number.isFinite(uv) || uv < 0) return null
+    return { pv, uv }
+  }
+
+  function normalizePulseWorker(json) {
+    if (!json || json.ok !== true) return null
+    if (json.site && json.site !== TELEMETRY_SITE) return null
+    const online = Number(json.online)
+    const today = Number(json.todayUv)
+    if (!Number.isFinite(online) || online < 0 || !Number.isFinite(today) || today < 0) return null
+    return { online, today }
+  }
+
+  async function initSitePulse() {
+    if (!document.getElementById('sitePulse')) return
+
+    const cachedV = readCache(PULSE_VERCOUNT_CACHE_KEY)
+    if (cachedV) {
+      setPulseCell('pv', cachedV.pv)
+      setPulseCell('uv', cachedV.uv)
+    } else {
+      const res = await fetchWithTimeout(
+        VERCOUNT_LOG_API + '?url=' + encodeURIComponent(PRIMARY_SITE_URL),
+        { mode: 'cors', headers: { Accept: 'application/json' } },
+        TELEMETRY_TIMEOUT_MS,
+      )
+      if (res && res.ok) {
+        let json = null
+        try {
+          json = await res.json()
+        } catch (_err) {
+          json = null
+        }
+        const data = normalizeVercount(json)
+        if (data) {
+          writeCache(PULSE_VERCOUNT_CACHE_KEY, data)
+          setPulseCell('pv', data.pv)
+          setPulseCell('uv', data.uv)
+        }
+      }
+    }
+
+    const cachedW = readCache(PULSE_WORKER_CACHE_KEY)
+    if (cachedW) {
+      setPulseCell('online', cachedW.online)
+      setPulseCell('today', cachedW.today)
+    } else {
+      const res = await fetchWithTimeout(
+        TELEMETRY_API + '/api/stats?site=' + encodeURIComponent(TELEMETRY_SITE),
+        { method: 'GET', mode: 'cors' },
+        TELEMETRY_TIMEOUT_MS,
+      )
+      if (res && res.ok) {
+        let json = null
+        try {
+          json = await res.json()
+        } catch (_err) {
+          json = null
+        }
+        const data = normalizePulseWorker(json)
+        if (data) {
+          writeCache(PULSE_WORKER_CACHE_KEY, data)
+          setPulseCell('online', data.online)
+          setPulseCell('today', data.today)
+        }
+      }
+    }
   }
 
   // 站点访问统计：统一走自建多站点共享计数 Worker（https://stats.hongmaple.top），不接第三方统计脚本。
@@ -2434,6 +2540,8 @@
     reportVisit()
     // Star 计数只读公开 API，缓存 10 分钟；失败隐藏数字，不影响页面
     void initStars()
+    // 站点数据条：PV/UV（Vercount）+ 在线/今日（Worker），失败留 — 占位
+    void initSitePulse()
 
     // 可分享的搜索深链：?search=安装 直接打开命令面板并填充关键词
     try {

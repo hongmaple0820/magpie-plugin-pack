@@ -329,4 +329,17 @@ Bug 与功能需求请发 GitHub Issues；商业授权、合作与私事请发�
 
 > ⭐ **⭐ 如果鹊巢鹊楼帮你省了事，请去仓库点个 Star —— 每个 Star 都会让更多开发者看到这个项目，也是作者持续维护与更新的最大动力。**
 
-[⭐ Star magpie-plugin-pack on GitHub](https://github.com/hongmaple0820/magpie-plugin-pack)
+[⭐ Star magpie-plugin-pack on GitHub](https://github.com/hongmaple0820/magpie-plugin-pack/stargazers)
+
+
+### 为什么值得 Star
+
+- **让更多开发者搜到它** —— GitHub 搜索与推荐看 Star 数，一次点击会让下一个需要它的人更容易发现
+- **告诉作者值得继续做** —— Star 是最直接的「有用」信号，新功能围绕真实需求迭代（[路线图](https://github.com/hongmaple0820/magpie-plugin-pack/blob/main/ROADMAP.md) 公开）
+- **免费且不解锁任何功能** —— 点 Star 不花钱，也不解锁任何东西
+
+### Star 之后顺手三件事
+
+- **订阅新版本** —— 在仓库点 **Watch → Custom → Releases only**，或收藏 [CHANGELOG.md](https://github.com/hongmaple0820/magpie-plugin-pack/blob/main/CHANGELOG.md)
+- **参与进来** —— 在 [Issues](https://github.com/hongmaple0820/magpie-plugin-pack/issues?q=is%3Aissue+label%3A%22good+first+issue%22) 里筛 `good first issue`，或[开一条 Issue](https://github.com/hongmaple0820/magpie-plugin-pack/issues/new) 说需求
+- **分享出去** —— 把[在线文档](https://hongmaple0820.github.io/magpie-plugin-pack/#docs)转给同事或群友

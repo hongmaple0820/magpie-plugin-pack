@@ -489,6 +489,14 @@ const LOCALE_TEXT = {
     badgePlugins: "插件",
     badgeChannels: "AI 渠道",
     badgeNode: "Node.js",
+    starWhyTitle: "为什么值得 Star",
+    starWhy1: "**让更多开发者搜到它** —— GitHub 搜索与推荐看 Star 数，一次点击会让下一个需要它的人更容易发现",
+    starWhy2: "**告诉作者值得继续做** —— Star 是最直接的「有用」信号，新功能围绕真实需求迭代（[路线图]({roadmap}) 公开）",
+    starWhy3: "**免费且不解锁任何功能** —— 点 Star 不花钱，也不解锁任何东西",
+    starNextTitle: "Star 之后顺手三件事",
+    starNextWatch: "**订阅新版本** —— 在仓库点 **Watch → Custom → Releases only**，或收藏 [CHANGELOG.md]({changelog})",
+    starNextIssue: "**参与进来** —— 在 [Issues]({issues}) 里筛 `good first issue`，或[开一条 Issue]({issuesNew}) 说需求",
+    starNextShare: "**分享出去** —— 把[在线文档]({docs})转给同事或群友",
     kv: "：",
     sp: " ",
     sep: " · ",
@@ -556,6 +564,14 @@ const LOCALE_TEXT = {
     badgePlugins: "Plugins",
     badgeChannels: "AI Channels",
     badgeNode: "Node.js",
+    starWhyTitle: "Why it's worth a Star",
+    starWhy1: "**Help more developers find it** — GitHub search and recommendations weigh Stars, so one click makes it easier for the next developer who needs it to discover it",
+    starWhy2: "**Tell the author it's worth continuing** — a Star is the clearest signal that it's useful, and new work follows real demand (the [Roadmap]({roadmap}) is public)",
+    starWhy3: "**Free, and it unlocks nothing** — starring costs nothing and unlocks nothing",
+    starNextTitle: "Three things to do after starring",
+    starNextWatch: "**Follow new releases** — choose **Watch → Custom → Releases only** on the repo, or bookmark [CHANGELOG.md]({changelog})",
+    starNextIssue: "**Get involved** — filter [Issues]({issues}) for `good first issue`, or [open an issue]({issuesNew}) about what you need",
+    starNextShare: "**Pass it on** — send the [docs site]({docs}) to a teammate or your group chat",
     kv: ":",
     sp: " ",
     sep: " · ",
@@ -719,7 +735,23 @@ function listingDoc(locale) {
   line(`- **${T.bilibiliLabel}${T.kv}**${T.sp}${P.author.bilibili} · **${T.xLabel}${T.kv}**${T.sp}${P.author.x}`);
   line(`- **${T.changelogLabel}${T.kv}**${T.sp}[CHANGELOG.md](${P.links.changelog}) · **${T.roadmapLabel}${T.kv}**${T.sp}[ROADMAP.md](${P.links.roadmap})`, "");
   line(`> ⭐ **${t(P.star.message)}**`, "");
-  line(`[⭐ Star ${P.id} on GitHub](${P.star.repo})`, "");
+  line(`[⭐ Star ${P.id} on GitHub](${P.star.repo}/stargazers)`, "");
+  line("");
+  const issuesGoodFirst = `${P.links.issues}?q=is%3Aissue+label%3A%22good+first+issue%22`;
+  const issuesNew = `${P.links.issues}/new`;
+  const fillLinks = (s) =>
+    s
+      .replaceAll("{roadmap}", P.links.roadmap)
+      .replaceAll("{changelog}", P.links.changelog)
+      .replaceAll("{issuesNew}", issuesNew)
+      .replaceAll("{issues}", issuesGoodFirst)
+      .replaceAll("{docs}", P.links.docs);
+  line(`### ${T.starWhyTitle}`, "");
+  for (const k of ["starWhy1", "starWhy2", "starWhy3"]) line(`- ${fillLinks(T[k])}`);
+  line("");
+  line(`### ${T.starNextTitle}`, "");
+  for (const k of ["starNextWatch", "starNextIssue", "starNextShare"]) line(`- ${fillLinks(T[k])}`);
+  line("");
 
   return out.join("\n");
 }
