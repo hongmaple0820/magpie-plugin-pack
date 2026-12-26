@@ -3366,8 +3366,16 @@ html[lang='zh-CN'] .hero-title-2 {
 
 /* ── 顶栏下方伙伴横幅（可轮播、可关闭、明确标注） ── */
 .sponsor-ribbon {
+  position: sticky;
+  top: 92px;
+  z-index: 44;
   border-bottom: 1px solid var(--rule);
   background: color-mix(in srgb, var(--accent-soft) 55%, var(--paper-2));
+}
+.sponsor-ribbon-tag.is-author {
+  background: var(--accent);
+  color: var(--paper);
+  border-color: var(--accent);
 }
 .sponsor-ribbon[hidden] {
   display: none;
@@ -3687,6 +3695,7 @@ body.is-search-open {
   .modal-backdrop,
   .qr-lightbox,
   .sponsor-ribbon,
+  .local-notice,
   .search-palette,
   .quick-jump {
     display: none;
@@ -3709,3 +3718,94 @@ body.is-search-open {
     color: #333;
   }
 }
+
+
+/* ── Local Non-Sticky Rotating Notice Bar (Magpie-local only) ── */
+.local-notice {
+  position: relative;
+  border-bottom: 1px dashed var(--rule);
+  background: var(--paper);
+  font-size: 12.5px;
+}
+.local-notice[hidden] { display: none; }
+.ln-inner { display: flex; align-items: center; gap: 10px; min-height: 36px; padding: 5px 0; }
+.ln-pill {
+  flex: none;
+  padding: 2px 7px;
+  border: 1px solid color-mix(in srgb, var(--warm) 55%, var(--rule));
+  background: var(--warm-soft);
+  color: var(--warm);
+  font-size: 10px;
+  font-weight: 600;
+}
+.ln-viewport { flex: 1 1 auto; min-width: 0; }
+.ln-slide { display: none; align-items: baseline; gap: 8px; color: var(--ink-2); }
+.ln-slide.is-active { display: flex; }
+.ln-slide:hover { color: var(--accent); }
+.ln-tag { flex: none; color: var(--accent); font-weight: 600; }
+.ln-text { flex: 1 1 auto; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.ln-ctrl {
+  flex: none;
+  width: 24px;
+  height: 24px;
+  border: 1px solid var(--rule);
+  background: var(--paper-2);
+  color: var(--ink-2);
+  cursor: pointer;
+  display: inline-grid;
+  place-items: center;
+  font-size: 13px;
+}
+.ln-ctrl:hover { border-color: var(--accent); color: var(--accent); }
+
+/* ── Native Engineering Manual Works Matrix, Friends & Dual QR ── */
+.mp-fed-tabs { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 18px; }
+.mp-fed-tab {
+  padding: 5px 11px;
+  border: 1px solid var(--rule);
+  background: var(--paper);
+  color: var(--ink-2);
+  cursor: pointer;
+}
+.mp-fed-tab.is-active { border-color: var(--accent); background: var(--accent); color: var(--paper); }
+.mp-fed-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 285px), 1fr));
+  gap: 16px;
+}
+.mp-fed-card { display: flex; flex-direction: column; gap: 10px; padding: 18px; }
+.mp-fed-card.is-current { border-color: var(--accent); }
+.mp-fed-shot {
+  aspect-ratio: 16 / 10;
+  margin: -18px -18px 4px;
+  border-bottom: 1px solid var(--rule);
+  overflow: hidden;
+  background: var(--paper-2);
+}
+.mp-fed-shot img { width: 100%; height: 100%; object-fit: cover; display: block; }
+.mp-fed-top { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.mp-fed-badge {
+  padding: 2px 7px;
+  border: 1px solid var(--rule);
+  background: var(--paper-2);
+  color: var(--ink-2);
+}
+.mp-fed-badge.is-accent { border-color: var(--accent); color: var(--accent); }
+.mp-fed-host { color: var(--ink-3); }
+.mp-fed-card h3 { margin: 0; font-family: var(--font-serif); font-size: 18px; color: var(--ink); }
+.mp-fed-card h3 a { color: inherit; }
+.mp-fed-card h3 a:hover { color: var(--accent); }
+.mp-fed-card p { margin: 0; font-size: 13px; color: var(--ink-2); line-height: 1.65; flex: 1; }
+.mp-fed-foot { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; padding-top: 10px; border-top: 1px dashed var(--rule); }
+.mp-qr-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(230px, 1fr)); gap: 14px; }
+.mp-qr-card {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  padding: 14px;
+  border: 1px solid var(--rule);
+  background: var(--paper);
+}
+.mp-qr-card img { width: 88px; height: 88px; object-fit: contain; background: #fff; padding: 4px; border: 1px solid var(--rule); flex: none; }
+.mp-qr-card strong { display: block; font-family: var(--font-serif); font-size: 15px; margin-bottom: 3px; }
+.mp-qr-card small { display: block; font-size: 12px; color: var(--ink-2); line-height: 1.5; }
