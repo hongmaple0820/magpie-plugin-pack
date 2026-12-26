@@ -51,6 +51,9 @@ jobs:
       - name: Sync site docs and release data
         run: npm run docs:sync
 
+      - name: Sync Master SSOT (Sponsors, Works, Friends & 3 QRs)
+        run: node scripts/sync-master-bundle.mjs --data-dir=./docs/assets --qr-dir=./docs/assets || echo "::warning::Master SSOT sync failed, continuing with bundled fallback"
+
       - name: Verify site gates
         run: npm run site:check
 

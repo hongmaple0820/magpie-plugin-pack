@@ -1,5 +1,6 @@
-/* Magpie Plugin Pack — Engineering Manual Native Portal Federation (v2 · Pure Data Layer)
- * - Consumes ONLY Master SCALE OS pure data (Sponsors, Works Matrix, Friends)
+/* Magpie Plugin Pack — Engineering Manual Native Portal Federation (v2.1 · Pure Data Layer)
+ * - Unified Carousel Standard: Left/Right Arrows + <=5 Sliding Window Dots + Centered Copy + Session Temp Dismiss
+ * - Consumes ONLY Master SCALE OS pure data (Sponsors, Works Matrix, Friends, 3 Community QRs)
  * - Announcements are 100% Magpie-local non-sticky rotating notices (from MAGPIE_RELEASES)
  */
 (function () {
@@ -8,6 +9,7 @@
   const MASTER_ORIGIN = 'https://scale-os.hongmaple.top'
   const NOTICE_INTERVAL_MS = 5500
   const RAIL_INTERVAL_MS = 4500
+  const MAX_DOTS = 5
   const RIBBON_STORAGE_KEY = 'magpie_sponsor_ribbon_dismissed_v1'
 
   function isZh() {
@@ -21,6 +23,18 @@
       .replace(/"/g, '&quot;').replace(/'/g, '&#39;')
   }
 
+  function computeDots(mdc, active, total) {
+    if (mdc && typeof mdc.computePaginationWindow === 'function') {
+      return mdc.computePaginationWindow(active, total, MAX_DOTS)
+    }
+    const count = Math.min(total, MAX_DOTS)
+    let start = Math.max(0, active - Math.floor(count / 2))
+    if (start + count > total) start = Math.max(0, total - count)
+    const indices = []
+    for (let i = 0; i < count; i++) indices.push(start + i)
+    return { indices, hasPrevWindow: start > 0, hasNextWindow: start + count < total }
+  }
+
   /* 1. Sync pinned #sponsorRibbon with Master /api/sponsors?surface=subsite
         (Slot 0 strictly locked to Master Official Site, sponsored:false, zero affiliate params) */
   function createRibbonController(mdc) {
@@ -28,12 +42,13 @@
     if (!ribbon) return null
     const viewport = ribbon.querySelector('.sponsor-ribbon-viewport')
     const tagEl = ribbon.querySelector('.sponsor-ribbon-tag')
+    const dotsEl = document.getElementById('sponsorDots')
     const prevBtn = document.getElementById('sponsorPrev')
     const nextBtn = document.getElementById('sponsorNext')
     if (!viewport) return null
 
     try {
-      if (window.localStorage && window.localStorage.getItem(RIBBON_STORAGE_KEY) === '1') {
+      if (window.sessionStorage && window.sessionStorage.getItem(RIBBON_STORAGE_KEY) === '1') {
         ribbon.hidden = true
         return null
       }
@@ -53,6 +68,24 @@
 
     const reduced = () => Boolean(window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches)
     const stop = () => { if (timer) { clearInterval(timer); timer = 0 } }
+    const paintDots = () => {
+      if (!dotsEl) return
+      if (slides.length < 2) { dotsEl.innerHTML = ''; return }
+      const win = computeDots(mdc, idx, slides.length)
+      dotsEl.innerHTML = win.indices.map((dotIdx, pos) => {
+        const isEdge = (pos === 0 && win.hasPrevWindow) || (pos === win.indices.length - 1 && win.hasNextWindow)
+        const label = slides[dotIdx]?.querySelector('strong')?.textContent || ('Slide ' + (dotIdx + 1))
+        return '<button type="button" class="sponsor-ribbon-dot' + (dotIdx === idx ? ' is-active' : '') + (isEdge ? ' is-edge' : '') +
+          '" data-ribbon-dot="' + dotIdx + '" role="tab" aria-selected="' + String(dotIdx === idx) + '" aria-label="' + esc(label) + '"></button>'
+      }).join('')
+      dotsEl.querySelectorAll('[data-ribbon-dot]').forEach((btn) => {
+        btn.addEventListener('click', () => {
+          const next = Number(btn.getAttribute('data-ribbon-dot'))
+          if (Number.isFinite(next)) { paint(next); start() }
+        })
+      })
+    }
+
     const paint = (nextIdx) => {
       if (!slides.length) return
       idx = ((nextIdx % slides.length) + slides.length) % slides.length
@@ -66,7 +99,9 @@
         if (badge) tagEl.textContent = badge
         tagEl.classList.toggle('is-author', slides[idx].getAttribute('data-kind') === 'author')
       }
+      paintDots()
     }
+
     const start = () => {
       stop()
       ribbon.classList.toggle('is-instant', reduced())
@@ -120,7 +155,6 @@
       start()
     }
 
-    // Override prev/next clicks cleanly on the synced slides
     if (prevBtn) {
       prevBtn.addEventListener('click', (e) => {
         if (!slides.length) return
@@ -137,6 +171,18 @@
         start()
       }, true)
     }
+    ribbon.addEventListener('keydown', (e) => {
+      if (e.key === 'ArrowLeft') { e.preventDefault(); paint(idx - 1); start() }
+      else if (e.key === 'ArrowRight') { e.preventDefault(); paint(idx + 1); start() }
+    })
+    let touchX = null
+    ribbon.addEventListener('touchstart', (e) => { touchX = e.touches && e.touches[0] ? e.touches[0].clientX : null }, { passive: true })
+    ribbon.addEventListener('touchend', (e) => {
+      if (touchX == null) return
+      const dx = (e.changedTouches && e.changedTouches[0] ? e.changedTouches[0].clientX : touchX) - touchX
+      touchX = null
+      if (Math.abs(dx) >= 36) { paint(idx + (dx < 0 ? 1 : -1)); start() }
+    }, { passive: true })
     ribbon.addEventListener('mouseenter', stop)
     ribbon.addEventListener('mouseleave', start)
     ribbon.addEventListener('focusin', stop)
@@ -147,81 +193,144 @@
   }
 
   /* 2. Local Non-Sticky Rotating Notice Bar (Magpie-local only, from MAGPIE_RELEASES) */
-  function mountLocalNotice() {
+  function mountLocalNotice(mdc) {
     const host = document.getElementById('magpieNoticeBar')
     if (!host) return null
     try { if (sessionStorage.getItem('magpie:notice:closed') === '1') { host.hidden = true; return null } } catch (_) {}
 
     let timer = 0
+    let idx = 0
+    let items = []
     const stop = () => { if (timer) { clearInterval(timer); timer = 0 } }
 
-    const render = () => {
-      stop()
+    const buildItems = () => {
       const zh = isZh()
       const rel = window.MAGPIE_RELEASES || {}
       const ver = rel.version || '0.5.1'
-      const nowBlock = Array.isArray(rel.roadmap) ? rel.roadmap[0] : null
-      const nextBlock = Array.isArray(rel.roadmap) ? rel.roadmap[1] : null
-      const nowText = nowBlock && nowBlock.items && nowBlock.items[0] ? (zh ? nowBlock.items[0].zh : nowBlock.items[0].en) : ''
-      const nextText = nextBlock && nextBlock.items && nextBlock.items[0] ? (zh ? nextBlock.items[0].zh : nextBlock.items[0].en) : ''
-
-      const items = [
-        {
+      const list = []
+      const roadmap = Array.isArray(rel.roadmap) ? rel.roadmap : []
+      for (let b = 0; b < roadmap.length && list.length < 5; b++) {
+        const block = roadmap[b]
+        const blockItems = block && Array.isArray(block.items) ? block.items : []
+        for (let j = 0; j < blockItems.length && list.length < 5; j++) {
+          const text = zh ? blockItems[j].zh : blockItems[j].en
+          if (text) {
+            list.push({
+              tag: list.length === 0 ? ('v' + ver) : (zh ? (block.titleZh || '路线图') : (block.titleEn || 'ROADMAP')),
+              text,
+              href: list.length === 0 ? '#changelog' : '#roadmap',
+            })
+          }
+        }
+      }
+      if (!list.length) {
+        list.push({
           tag: 'v' + ver,
-          text: nowText || (zh ? 'Magpie Plugin Pack v' + ver + ' 已发布：27 网页通道 + 桌面 HUD 与 10 项 MCP 工具。' : 'Magpie Plugin Pack v' + ver + ' shipped: 27 AI channels + Desktop HUD & 10 MCP tools.'),
+          text: zh ? ('Magpie Plugin Pack v' + ver + ' 已发布：27 网页通道 + 桌面 HUD 与 10 项 MCP 工具。') : ('Magpie Plugin Pack v' + ver + ' shipped: 27 AI channels + Desktop HUD & 10 MCP tools.'),
           href: '#changelog',
-        },
-        {
-          tag: zh ? '路线图' : 'ROADMAP',
-          text: nextText || (zh ? '27 家网页渠道离线 smoke 持续进 CI，支持 105+ AI 编码宿主。' : '27-channel offline smoke in CI, aligned with 105+ AI coding agent hosts.'),
-          href: '#roadmap',
-        },
-        {
-          tag: zh ? '双轨协议' : 'LICENSE',
-          text: zh
-            ? 'Community License v2.0：全部构建制品免费用于个人与企业商用，源码商用需单独授权。'
-            : 'Community License v2.0: artifacts free for any use; commercial source use requires a paid license.',
-          href: '#community',
-        },
-      ]
+        })
+      }
+      list.push({
+        tag: zh ? '双轨协议' : 'LICENSE',
+        text: zh
+          ? 'Community License v2.0：全部构建制品免费用于个人与企业商用，源码商用需单独授权。'
+          : 'Community License v2.0: artifacts free for any use; commercial source use requires a paid license.',
+        href: '#community',
+      })
+      return list
+    }
+
+    const paint = () => {
+      if (!items.length || host.hidden) return
+      if (idx < 0 || idx >= items.length) idx = 0
+      const zh = isZh()
+      const win = computeDots(mdc, idx, items.length)
+      const dotsHtml = items.length > 1
+        ? ('<div class="ln-dots" role="tablist">' +
+            win.indices.map((dotIdx, pos) => {
+              const isEdge = (pos === 0 && win.hasPrevWindow) || (pos === win.indices.length - 1 && win.hasNextWindow)
+              return '<button type="button" class="ln-dot' + (dotIdx === idx ? ' is-active' : '') + (isEdge ? ' is-edge' : '') +
+                '" data-ln-dot="' + dotIdx + '" role="tab" aria-selected="' + String(dotIdx === idx) + '" aria-label="' + esc(items[dotIdx].tag) + '"></button>'
+            }).join('') +
+          '</div>')
+        : ''
 
       host.innerHTML =
         '<div class="container ln-inner">' +
-          '<span class="ln-pill mono">' + (zh ? '站内公告' : 'NOTICE') + '</span>' +
+          '<div class="ln-side">' +
+            '<span class="ln-pill mono">' + (zh ? '站内公告' : 'NOTICE') + '</span>' +
+            (items.length > 1 ? '<button type="button" class="ln-ctrl" data-ln-prev aria-label="' + (zh ? '上一条公告' : 'Previous notice') + '">&#8249;</button>' : '') +
+          '</div>' +
           '<div class="ln-viewport" role="status" aria-live="polite">' +
             items.map((it, k) =>
-              '<a class="ln-slide' + (k === 0 ? ' is-active' : '') + '" href="' + esc(it.href) + '">' +
+              '<a class="ln-slide' + (k === idx ? ' is-active' : '') + '" href="' + esc(it.href) + '">' +
                 '<span class="ln-tag mono">[' + esc(it.tag) + ']</span>' +
                 '<span class="ln-text">' + esc(it.text) + '</span>' +
               '</a>'
             ).join('') +
           '</div>' +
-          '<button type="button" class="ln-ctrl" data-ln-prev aria-label="' + (zh ? '上一条公告' : 'Previous notice') + '">&#8249;</button>' +
-          '<button type="button" class="ln-ctrl" data-ln-next aria-label="' + (zh ? '下一条公告' : 'Next notice') + '">&#8250;</button>' +
-          '<button type="button" class="ln-ctrl" data-ln-close aria-label="' + (zh ? '收起公告' : 'Dismiss notice') + '">×</button>' +
+          '<div class="ln-side">' +
+            dotsHtml +
+            (items.length > 1 ? '<button type="button" class="ln-ctrl" data-ln-next aria-label="' + (zh ? '下一条公告' : 'Next notice') + '">&#8250;</button>' : '') +
+            '<button type="button" class="ln-ctrl" data-ln-close aria-label="' + (zh ? '收起公告' : 'Dismiss notice') + '">×</button>' +
+          '</div>' +
         '</div>'
 
-      const slides = Array.from(host.querySelectorAll('.ln-slide'))
-      let idx = 0
-      const paint = (n) => slides.forEach((s, k) => s.classList.toggle('is-active', k === n))
-      const start = () => {
-        stop()
-        if (slides.length > 1) {
-          timer = window.setInterval(() => { idx = (idx + 1) % slides.length; paint(idx) }, NOTICE_INTERVAL_MS)
-        }
-      }
-      const step = (d) => { idx = (idx + d + slides.length) % slides.length; paint(idx); start() }
-      host.querySelector('[data-ln-prev]').addEventListener('click', () => step(-1))
-      host.querySelector('[data-ln-next]').addEventListener('click', () => step(1))
-      host.querySelector('[data-ln-close]').addEventListener('click', () => {
+      const pBtn = host.querySelector('[data-ln-prev]')
+      const nBtn = host.querySelector('[data-ln-next]')
+      const cBtn = host.querySelector('[data-ln-close]')
+      if (pBtn) pBtn.addEventListener('click', () => step(-1))
+      if (nBtn) nBtn.addEventListener('click', () => step(1))
+      if (cBtn) cBtn.addEventListener('click', () => {
         stop()
         host.hidden = true
         try { sessionStorage.setItem('magpie:notice:closed', '1') } catch (_) {}
       })
-      host.onpointerenter = stop
-      host.onpointerleave = start
+      host.querySelectorAll('[data-ln-dot]').forEach((dot) => {
+        dot.addEventListener('click', () => {
+          const next = Number(dot.getAttribute('data-ln-dot'))
+          if (Number.isFinite(next)) { idx = next; paint(); start() }
+        })
+      })
+    }
+
+    const start = () => {
+      stop()
+      if (items.length > 1 && !host.hidden && !document.hidden) {
+        timer = window.setInterval(() => { idx = (idx + 1) % items.length; paint() }, NOTICE_INTERVAL_MS)
+      }
+    }
+    const step = (d) => {
+      if (items.length < 2) return
+      idx = (idx + d + items.length) % items.length
+      paint()
       start()
     }
+    const render = () => {
+      stop()
+      items = buildItems()
+      idx = 0
+      paint()
+      start()
+    }
+
+    host.addEventListener('pointerenter', stop)
+    host.addEventListener('pointerleave', start)
+    host.addEventListener('focusin', stop)
+    host.addEventListener('focusout', start)
+    host.addEventListener('keydown', (e) => {
+      if (e.key === 'ArrowLeft') { e.preventDefault(); step(-1) }
+      else if (e.key === 'ArrowRight') { e.preventDefault(); step(1) }
+    })
+    let touchX = null
+    host.addEventListener('touchstart', (e) => { touchX = e.touches && e.touches[0] ? e.touches[0].clientX : null }, { passive: true })
+    host.addEventListener('touchend', (e) => {
+      if (touchX == null) return
+      const dx = (e.changedTouches && e.changedTouches[0] ? e.changedTouches[0].clientX : touchX) - touchX
+      touchX = null
+      if (Math.abs(dx) >= 36) step(dx < 0 ? 1 : -1)
+    }, { passive: true })
+    document.addEventListener('visibilitychange', () => (document.hidden ? stop() : start()))
 
     render()
     return { rerender: render }
@@ -232,7 +341,6 @@
     const extraHost = document.getElementById('magpieExtraSponsors')
     if (!payload) return
     const list = mdc.getCommercialSponsors(payload)
-    // Update primary OpenDesign link if master updated it
     const primaryOpenDesign = list.find((s) => /opendesign/i.test(String(s.id || s.name || '')))
     if (primaryOpenDesign && primaryOpenDesign.url) {
       const staticLink = document.querySelector('#sponsor .sponsor-card a[rel*="sponsored"]')
@@ -258,15 +366,26 @@
     ).join('')
   }
 
-  /* 4. Resilient Dual QR Codes */
+  /* 4. Resilient 3 Community QRs (WeChat Group, Knowledge Planet, WeChat Official Account) */
   function renderCommunityQr(mdc, payload) {
     const qr = mdc.resolveCommunityQrUrls(payload, {
       localWechatQr: './assets/wechat-group-qr.webp',
       localZsxqQr: './assets/knowledge-planet-poster.webp',
+      localWechatPublicQr: './assets/wechat-public-qr.jpg',
     })
     document.querySelectorAll('img[data-mpk-qr="zsxq"]').forEach((img) => {
       mdc.bindResilientImg(img, qr.zsxq)
+      img.addEventListener('load', () => {
+        if (img.currentSrc || img.src) img.setAttribute('data-zoom-src', img.currentSrc || img.src)
+      })
     })
+    document.querySelectorAll('img[src*="wechat-mp.png"]').forEach((img) => {
+      mdc.bindResilientImg(img, qr.wechatPublic.concat(['./assets/wechat-mp.png']))
+      img.addEventListener('load', () => {
+        if (img.currentSrc || img.src) img.setAttribute('data-zoom-src', img.currentSrc || img.src)
+      })
+    })
+
     const host = document.getElementById('magpieCommunityQr')
     if (!host) return
     const zh = isZh()
@@ -280,9 +399,14 @@
           '<img id="magpieFedZsxqQr" alt="' + (zh ? '知识星球二维码' : 'Knowledge Planet QR') + '" width="88" height="88" decoding="async" />' +
           '<div><strong>' + (zh ? '知识星球 · 枫琳 Agent 社群' : 'Knowledge Planet · Fenglin') + '</strong><small>' + (zh ? '夏韵鸿峰 · 27 通道插件与桌面 HUD 实战交流' : '27-channel plugin & desktop HUD discussions') + '</small></div>' +
         '</div>' +
+        '<div class="mp-qr-card">' +
+          '<img id="magpieFedPubQr" alt="' + (zh ? '微信公众号二维码' : 'WeChat Official Account QR') + '" width="88" height="88" decoding="async" />' +
+          '<div><strong>' + (zh ? '微信公众号 · 鸿枫技术栈' : 'WeChat Official · Hongfeng') + '</strong><small>' + (zh ? '主站统一同步 · 通道协议更新与工程深度文章' : 'Synced live with master · channel updates & articles') + '</small></div>' +
+        '</div>' +
       '</div>'
     mdc.bindResilientImg(document.getElementById('magpieFedWxQr'), qr.wechat)
     mdc.bindResilientImg(document.getElementById('magpieFedZsxqQr'), qr.zsxq)
+    mdc.bindResilientImg(document.getElementById('magpieFedPubQr'), qr.wechatPublic)
   }
 
   /* 5. Native Engineering-Manual Works Matrix (Section 15) */
@@ -396,8 +520,8 @@
   }
 
   function boot() {
-    const noticeApi = mountLocalNotice()
     const mdc = window.MapleDataClient
+    const noticeApi = mountLocalNotice(mdc)
     if (!mdc) return
 
     const ribbonApi = createRibbonController(mdc)

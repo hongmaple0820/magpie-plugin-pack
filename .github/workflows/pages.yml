@@ -52,6 +52,9 @@ jobs:
       # 发版通常只改 package.json / CHANGELOG.md：部署前统一同步官网数据并跑门禁，线上版本与更新日志不会落后于仓库
       - name: Sync site docs and release data
         run: npm run docs:sync
+      - name: Sync Master SSOT (Sponsors, Works, Friends & 3 QRs)
+        continue-on-error: true
+        run: node scripts/sync-master-bundle.mjs --data-dir=./docs/assets --qr-dir=./docs/assets
       - name: Verify site gates
         run: npm run site:check
       - name: Setup Pages

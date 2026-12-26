@@ -2498,7 +2498,7 @@
       const dismissBtn = document.getElementById('sponsorDismiss')
       const STORAGE_KEY = 'magpie_sponsor_ribbon_dismissed_v1'
       try {
-        if (window.localStorage && window.localStorage.getItem(STORAGE_KEY) === '1') {
+        if (window.sessionStorage && window.sessionStorage.getItem(STORAGE_KEY) === '1') {
           ribbon.hidden = true
           return
         }
@@ -2538,7 +2538,7 @@
           stopAuto()
           ribbon.hidden = true
           try {
-            if (window.localStorage) window.localStorage.setItem(STORAGE_KEY, '1')
+            if (window.sessionStorage) window.sessionStorage.setItem(STORAGE_KEY, '1')
           } catch (_) {}
         })
       }

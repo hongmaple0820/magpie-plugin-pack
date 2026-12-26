@@ -133,7 +133,10 @@
   <!-- 顶栏下方的伙伴横幅：轮播、可关闭、明确标注，不遮挡导航与主操作 -->
   <aside class="sponsor-ribbon" id="sponsorRibbon" aria-label="Partner recommendation">
     <div class="container sponsor-ribbon-inner">
-      <span class="sponsor-ribbon-tag mono" data-i18n="sponsorRibbonTag">PARTNER</span>
+      <div class="sponsor-ribbon-side">
+        <span class="sponsor-ribbon-tag mono" data-i18n="sponsorRibbonTag">PARTNER</span>
+        <button type="button" class="sponsor-ribbon-btn" id="sponsorPrev"><span aria-hidden="true">‹</span><span class="sr-only" data-i18n="sponsorRibbonPrev">Previous sponsor message</span></button>
+      </div>
       <div class="sponsor-ribbon-viewport">
         <a class="sponsor-slide is-active" href="https://scale-os.hongmaple.top/" target="_blank" rel="noopener noreferrer" data-sponsor-slide data-kind="author">
           <strong data-i18n="sponsorRibbonMasterTitle">鸿枫 · 主站官网</strong>
@@ -152,7 +155,7 @@
         </a>
       </div>
       <div class="sponsor-ribbon-actions">
-        <button type="button" class="sponsor-ribbon-btn" id="sponsorPrev"><span aria-hidden="true">‹</span><span class="sr-only" data-i18n="sponsorRibbonPrev">Previous sponsor message</span></button>
+        <div class="sponsor-ribbon-dots" id="sponsorDots" role="tablist" aria-label="Switch sponsor slide"></div>
         <button type="button" class="sponsor-ribbon-btn" id="sponsorNext"><span aria-hidden="true">›</span><span class="sr-only" data-i18n="sponsorRibbonNext">Next sponsor message</span></button>
         <button type="button" class="sponsor-ribbon-btn" id="sponsorDismiss"><span aria-hidden="true">×</span><span class="sr-only" data-i18n="sponsorRibbonDismiss">Dismiss sponsor banner</span></button>
       </div>

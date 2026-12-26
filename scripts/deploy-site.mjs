@@ -303,6 +303,14 @@ export async function runDeploy(argv = process.argv.slice(2), { root = REPO_ROOT
 
   const plan = buildDeployPlan(opts, root);
   if (!opts.dryRun) {
+    const syncScript = path.join(root, "scripts", "sync-master-bundle.mjs");
+    if (fs.existsSync(syncScript)) {
+      try {
+        execFileSync(process.execPath, [syncScript, "--data-dir=./docs/assets", "--qr-dir=./docs/assets"], { cwd: root, stdio: "inherit", shell: false });
+      } catch (err) {
+        console.warn("[deploy-site] master sync failed; continuing with bundled fallback:", err?.message || err);
+      }
+    }
     runPreflight(root);
     if (plan.pagesDomain) fs.writeFileSync(path.join(opts.dir, "CNAME"), `${plan.pagesDomain}\n`, "utf8");
     for (const command of plan.commands) runCmd(command);

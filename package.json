@@ -47,6 +47,7 @@
     "deploy:dry": "node scripts/deploy-site.mjs --target both --dry-run --json",
     "secrets": "node scripts/setup-secrets.mjs",
     "secrets:dry": "node scripts/setup-secrets.mjs --dry-run --json",
-    "test:deploy": "node --test scripts/deploy-site.test.mjs scripts/setup-secrets.test.mjs scripts/dual-deploy-gate.test.mjs"
+    "test:deploy": "node --test scripts/deploy-site.test.mjs scripts/setup-secrets.test.mjs scripts/dual-deploy-gate.test.mjs",
+    "sync:master": "node scripts/sync-master-bundle.mjs --data-dir=./docs/assets --qr-dir=./docs/assets"
   }
 }
