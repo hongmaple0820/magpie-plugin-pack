@@ -17,6 +17,7 @@ import { renderUsageView } from "./view-usage.mjs";
 import { renderMessagesView } from "./view-messages.mjs";
 import { renderSettingsView } from "./view-settings.mjs";
 import { renderIntelView } from "./view-intel.mjs";
+import { renderRemoteView } from "./view-remote-card.mjs";
 
 const params = new URLSearchParams(location.search);
 if (params.get("anim") === "0") document.documentElement.classList.add("static");
@@ -77,14 +78,15 @@ function reportHeight() {
 }
 
 const NAV_ITEMS = [
-  { id: "overview", label: "总览", sub: "实时工作台与待批优先", icon: "overview" },
-  { id: "sessions", label: "会话", sub: "活跃会话检视与统一指令", icon: "sessions" },
-  { id: "collab", label: "协作室", sub: "多 Bot 群聊、单聊与工作区", icon: "collab" },
-  { id: "quotas", label: "额度", sub: "套餐窗口与备用切换", icon: "quotas" },
-  { id: "usage", label: "用量", sub: "Token 账单与缓存节省", icon: "usage" },
-  { id: "intel", label: "情报", sub: "8 家重置监控与免费算力", icon: "radar" },
-  { id: "messages", label: "消息", sub: "Agent 间消息链路", icon: "messages" },
-  { id: "settings", label: "设置", sub: "桌面 HUD、远控配对与偏好", icon: "settings" },
+  { id: "overview", group: "指挥工作台", label: "总览", sub: "实时工作台与待批优先", icon: "overview" },
+  { id: "sessions", group: "指挥工作台", label: "会话", sub: "活跃会话检视与统一指令", icon: "sessions" },
+  { id: "collab", group: "指挥工作台", label: "协作室", sub: "多 Bot 群聊、单聊与工作区", icon: "collab" },
+  { id: "quotas", group: "算力与情报", label: "额度", sub: "套餐窗口与备用切换", icon: "quotas" },
+  { id: "usage", group: "算力与情报", label: "用量", sub: "Token 账单与缓存节省", icon: "usage" },
+  { id: "intel", group: "算力与情报", label: "情报", sub: "8 家重置监控与免费算力", icon: "radar" },
+  { id: "messages", group: "算力与情报", label: "消息", sub: "Agent 间消息链路", icon: "messages" },
+  { id: "remote", group: "互联与系统", label: "移动互联", sub: "手机扫码绑定与自愈内网穿透", icon: "phone" },
+  { id: "settings", group: "互联与系统", label: "设置", sub: "桌面 HUD、小鹊桌宠与系统偏好", icon: "settings" },
 ];
 
 const initialView = (() => {
@@ -259,7 +261,12 @@ function renderSidebar() {
   }
 
   nav.replaceChildren();
+  let lastGroup = "";
   for (const item of NAV_ITEMS) {
+    if (item.group && item.group !== lastGroup) {
+      lastGroup = item.group;
+      nav.append(el("div", "nav-group-label", item.group));
+    }
     const btn = el("button", "nav-item" + (store.view === item.id ? " on" : ""));
     btn.type = "button";
     btn.append(uiIcon(item.icon, 15), el("span", "", item.label));
@@ -302,6 +309,7 @@ function renderActiveView() {
 
   const viewChanged = lastMountedView !== store.view;
   lastMountedView = store.view;
+  body.classList.toggle("is-split-view", store.view === "collab" || store.view === "sessions" || store.view === "settings");
   if (viewChanged) {
     body.replaceChildren();
     actEl.replaceChildren();
@@ -327,6 +335,7 @@ function renderActiveView() {
     usage: renderUsageView,
     intel: renderIntelView,
     messages: renderMessagesView,
+    remote: renderRemoteView,
     settings: renderSettingsView,
   };
   try {
@@ -647,13 +656,10 @@ function openCommandPalette() {
     })),
     {
       id: "act:pair",
-      label: "手机远控配对（生成二维码）",
-      hint: "Settings",
-      icon: "server",
-      run: () => {
-        actions.navigate("settings");
-        setTimeout(() => document.getElementById("sec-remote")?.scrollIntoView({ behavior: "smooth", block: "start" }), 80);
-      },
+      label: "手机远控配对（扫码与穿透自愈）",
+      hint: "Remote",
+      icon: "phone",
+      run: () => actions.navigate("remote"),
     },
     {
       id: "act:refresh",

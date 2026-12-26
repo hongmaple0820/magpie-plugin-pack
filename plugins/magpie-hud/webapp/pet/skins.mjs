@@ -401,6 +401,17 @@ function renderRealMagpie(svg, mood, pose) {
 
   bodyG.append(headG);
   svg.append(bodyG);
+
+  // 林间喜鹊自然啄米：地面轻谷粒与微尘反馈（仅 peck 姿态显现）
+  if (pose === "peck") {
+    const grains = svgEl("g", { class: "pet-peck-grains" });
+    grains.append(
+      svgEl("circle", { cx: 22, cy: 111, r: 2.1, fill: "#d9b372", class: "pet-grain g1" }),
+      svgEl("circle", { cx: 29, cy: 113, r: 1.7, fill: "#eab308", class: "pet-grain g2" }),
+      svgEl("circle", { cx: 16, cy: 112.5, r: 1.4, fill: "#94a3b8", class: "pet-grain g3" }),
+    );
+    svg.append(grains);
+  }
 }
 
 function renderCyber(svg, mood, pose = "perch") {

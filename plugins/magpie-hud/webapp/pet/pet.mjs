@@ -142,7 +142,50 @@ let voiceSpeaking = false;
 let voiceErrTimer = null;
 
 // ── 自由飞行、拟真姿态与深度互动状态 ──────────────────────────
-let petPose = "perch"; // perch | tilt | hop | fly | glide | preen | picked | sleep | celebrate
+let petPose = "perch"; // perch | tilt | peck | hop | fly | glide | preen | picked | sleep | celebrate
+let peckTimer = null;
+let peckResetTimer = null;
+let petHovered = false;
+
+function cancelPeck() {
+  if (peckResetTimer) {
+    clearTimeout(peckResetTimer);
+    peckResetTimer = null;
+  }
+  if (petPose === "peck") {
+    petPose = "perch";
+  }
+}
+
+function scheduleNextPeck() {
+  if (peckTimer) clearTimeout(peckTimer);
+  const delayMs = 7000 + Math.floor(Math.random() * 9000);
+  peckTimer = setTimeout(() => {
+    peckTimer = null;
+    tryRunAutonomousPeck();
+    scheduleNextPeck();
+  }, delayMs);
+}
+
+function tryRunAutonomousPeck() {
+  const petCfg = store.settings?.pet ?? {};
+  const skin = petCfg.skin || "real";
+  if (skin !== "real") return;
+  if (document.visibilityState === "hidden") return;
+  if (petCfg.sleep || focusState.active || cardOpen || menuOpen || flightAnim || petHovered) return;
+  if (petPose !== "perch") return;
+  if (store.asks?.length > 0) return;
+  petPose = "peck";
+  render(true);
+  if (peckResetTimer) clearTimeout(peckResetTimer);
+  peckResetTimer = setTimeout(() => {
+    peckResetTimer = null;
+    if (petPose === "peck" && !flightAnim) {
+      petPose = "perch";
+      render(true);
+    }
+  }, 1350);
+}
 let petFacing = "left"; // left | right
 let petTiltDeg = 0;
 let petEnv = {
@@ -497,10 +540,12 @@ function runAutoBehaviorTick() {
   }
 
   if (petCfg.freeFlight === false || petCfg.flightMode === "off") {
-    // 静止模式只做原地歪头或理羽微动作
-    petPose = Math.random() < 0.5 ? "tilt" : "preen";
+    // 静止模式做原地歪头、理羽或林间喜鹊自然啄米
+    const r = Math.random();
+    const isReal = (petCfg.skin || "real") === "real";
+    petPose = isReal && r < 0.45 ? "peck" : (r < 0.72 ? "tilt" : "preen");
     render(true);
-    setTimeout(() => { if (!flightAnim) { petPose = "perch"; render(true); } }, 2200);
+    setTimeout(() => { if (!flightAnim) { petPose = "perch"; render(true); } }, petPose === "peck" ? 1350 : 2200);
     return;
   }
 
@@ -510,11 +555,13 @@ function runAutoBehaviorTick() {
   const ph = petEnv.pet?.h || 132;
   const roll = Math.random();
 
-  if (roll < 0.22) {
-    // 原地歪头凝视或理羽抖毛
-    petPose = Math.random() < 0.55 ? "tilt" : "preen";
+  if (roll < 0.30) {
+    // 原地自然啄米、歪头凝视或理羽抖毛
+    const isReal = (petCfg.skin || "real") === "real";
+    const sub = Math.random();
+    petPose = isReal && sub < 0.5 ? "peck" : (sub < 0.78 ? "tilt" : "preen");
     render(true);
-    setTimeout(() => { if (!flightAnim) { petPose = "perch"; render(true); } }, 2400);
+    setTimeout(() => { if (!flightAnim) { petPose = "perch"; render(true); } }, petPose === "peck" ? 1350 : 2400);
   } else if (roll < 0.45 && petEnv.pet) {
     // 沿当前高度轻巧蹦跳一小段
     const stepX = (Math.random() < 0.5 ? -1 : 1) * (90 + Math.random() * 140);
@@ -1002,8 +1049,9 @@ function syncSize(wantW, wantH) {
   });
 }
 
-function openDashboard() {
-  const url = pageUrl("");
+function openDashboard(tab = "") {
+  const qs = tab ? `?tab=${encodeURIComponent(tab)}` : "";
+  const url = pageUrl(qs);
   if (bridge.ok) bridge.post({ cmd: "open", url });
   else window.open(url, "_blank", "noopener");
 }
@@ -1625,47 +1673,79 @@ function buildQuickCard({ settings, petCfg, skin, asks, engines, providers, toke
     el("span", "pet-affinity-tag", `Lv.${lv.lv}`),
   );
 
-  // 四标签切换：管家 / 聊天 / 待办 / 便签
+  // 四标签切换（纯图标分段控件，零折行）：管家 / 聊天 / 待办 / 便签
   const tabs = el("div", "pet-tabs");
   const openTodos = store.todos?.openCount ?? 0;
-  const opsTab = el("button", `pet-tab${activeTab === "ops" ? " on" : ""}`, "管家");
-  opsTab.type = "button";
-  opsTab.addEventListener("click", async (ev) => {
-    ev.stopPropagation();
-    await flushNoteDraft();
-    activeTab = "ops";
-    render(true);
+  const makeIconTab = ({ id, iconName, tip, badgeCount = 0, onSelect }) => {
+    const btn = el("button", `pet-tab${activeTab === id ? " on" : ""}`);
+    btn.type = "button";
+    btn.setAttribute("aria-label", tip);
+    btn.append(uiIcon(iconName, 14));
+    if (badgeCount > 0) {
+      btn.append(el("span", "pet-tab-badge tabular", badgeCount > 99 ? "99+" : String(badgeCount)));
+    }
+    attachTooltip(btn, tip);
+    btn.addEventListener("click", onSelect);
+    return btn;
+  };
+  const opsTab = makeIconTab({
+    id: "ops",
+    iconName: "overview",
+    tip: "小鹊管家",
+    onSelect: async (ev) => {
+      ev.stopPropagation();
+      await flushNoteDraft();
+      activeTab = "ops";
+      render(true);
+    },
   });
-  const chatTab = el("button", `pet-tab${activeTab === "chat" ? " on" : ""}`, "聊天");
-  chatTab.type = "button";
-  chatTab.addEventListener("click", async (ev) => {
-    ev.stopPropagation();
-    await flushNoteDraft();
-    activeTab = "chat";
-    ensureChatHistory();
-    render(true);
+  const chatTab = makeIconTab({
+    id: "chat",
+    iconName: "chat",
+    tip: "小鹊聊天",
+    onSelect: async (ev) => {
+      ev.stopPropagation();
+      await flushNoteDraft();
+      activeTab = "chat";
+      ensureChatHistory();
+      render(true);
+    },
   });
-  const todoTab = el("button", `pet-tab${activeTab === "todos" ? " on" : ""}`, openTodos > 0 ? `待办 ${openTodos}` : "待办");
-  todoTab.type = "button";
-  todoTab.addEventListener("click", async (ev) => {
-    ev.stopPropagation();
-    await flushNoteDraft();
-    activeTab = "todos";
-    render(true);
+  const todoTab = makeIconTab({
+    id: "todos",
+    iconName: "checklist",
+    tip: openTodos > 0 ? `待办清单（${openTodos} 项未完成）` : "待办清单",
+    badgeCount: openTodos,
+    onSelect: async (ev) => {
+      ev.stopPropagation();
+      await flushNoteDraft();
+      activeTab = "todos";
+      render(true);
+    },
   });
-  const noteTab = el("button", `pet-tab${activeTab === "notes" ? " on" : ""}`, "便签");
-  noteTab.type = "button";
-  noteTab.addEventListener("click", (ev) => {
-    ev.stopPropagation();
-    activeTab = "notes";
-    void ensureNotesLoaded();
-    render(true);
+  const noteTab = makeIconTab({
+    id: "notes",
+    iconName: "note",
+    tip: "随手便签",
+    onSelect: (ev) => {
+      ev.stopPropagation();
+      activeTab = "notes";
+      void ensureNotesLoaded();
+      render(true);
+    },
   });
   tabs.append(opsTab, chatTab, todoTab, noteTab);
-  titleWrap.append(tabs);
-  head.append(titleWrap);
+  head.append(titleWrap, tabs);
 
   const acts = el("div", "pet-bacts");
+  const remoteBtn = el("button", "bar-icon-btn");
+  remoteBtn.type = "button";
+  remoteBtn.append(uiIcon("phone", 13));
+  attachTooltip(remoteBtn, "绑定手机 / 移动远控");
+  remoteBtn.addEventListener("click", (ev) => {
+    ev.stopPropagation();
+    openDashboard("remote");
+  });
   const skinBtn = el("button", "bar-icon-btn");
   skinBtn.type = "button";
   skinBtn.append(uiIcon("sparkles", 13));
@@ -1698,7 +1778,7 @@ function buildQuickCard({ settings, petCfg, skin, asks, engines, providers, toke
     render(true);
   });
 
-  acts.append(skinBtn, panelBtn, closeBtn);
+  acts.append(remoteBtn, skinBtn, panelBtn, closeBtn);
   head.append(acts);
   card.append(head);
 
@@ -1868,8 +1948,15 @@ function buildQuickCard({ settings, petCfg, skin, asks, engines, providers, toke
     );
   }
 
-  statsRow.append(tokStat, qStat, rStat);
+  statsRow.append(tokStat, qStat);
   body.append(statsRow);
+
+  if (resetQueue.length > 0) {
+    rStat.className = "pet-notice-bar is-carousel";
+    body.append(rStat);
+  } else {
+    stopCarousel("pet-card-reset");
+  }
 
   // 4. 快捷操作底栏：切换 HUD 双形态（常规屏 / 刘海屏）/ 打盹 / 隐藏桌宠
   const foot = el("div", "pet-cfoot");
@@ -2351,7 +2438,15 @@ function render(forceDom = false) {
     dragStart = null;
     if (suppressClick) setTimeout(() => { suppressClick = false; }, 120);
   });
+  spriteBtn.addEventListener("mouseenter", () => {
+    petHovered = true;
+    if (petPose === "peck") {
+      cancelPeck();
+      render(true);
+    }
+  });
   spriteBtn.addEventListener("mouseleave", () => {
+    petHovered = false;
     clearTimeout(spriteHoldTimer);
     spriteHoldTimer = null;
     if (didHoldVoice) {
@@ -2975,6 +3070,7 @@ api.petPacks().then((res) => {
 }).catch(() => {});
 pollAll(true);
 scheduleAutoBehavior();
+scheduleNextPeck();
 api.subscribeEvents((type) => {
   if (type === "hello") {
     sseConnected = true;

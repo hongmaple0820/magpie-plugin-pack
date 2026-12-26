@@ -177,6 +177,32 @@ export function resolveHubdEntry(env = process.env) {
   return null;
 }
 
+export async function probeHubdIngress({ dir, timeoutMs = 15_000, fetchFn = fetch, env = process.env } = {}) {
+  const lock = readHubdLock(dir, env);
+  if (!lock || !isHubdPidAlive(lock.pid)) {
+    return { ok: false, error: "magpie-hubd 未运行" };
+  }
+  return fetchLocalJson(lock, "/local/ingress/probe", { method: "POST", timeoutMs, fetchFn });
+}
+
+export async function healHubdIngress({ dir, timeoutMs = 25_000, fetchFn = fetch, env = process.env } = {}) {
+  const lock = readHubdLock(dir, env);
+  if (!lock || !isHubdPidAlive(lock.pid)) {
+    const boot = startHubdDaemon({ dir, env });
+    if (!boot.ok) return boot;
+    const deadline = Date.now() + 9000;
+    while (Date.now() < deadline) {
+      const cur = readHubdLock(dir, env);
+      if (cur && isHubdPidAlive(cur.pid)) {
+        return fetchLocalJson(cur, "/local/ingress/heal", { method: "POST", timeoutMs, fetchFn });
+      }
+      await new Promise((r) => setTimeout(r, 250));
+    }
+    return { ok: false, error: "magpie-hubd 启动超时" };
+  }
+  return fetchLocalJson(lock, "/local/ingress/heal", { method: "POST", timeoutMs, fetchFn });
+}
+
 export function startHubdDaemon({ dir, env = process.env, spawnImpl = spawn } = {}) {
   const lock = readHubdLock(dir, env);
   if (lock && isHubdPidAlive(lock.pid)) {
@@ -197,7 +223,12 @@ export function startHubdDaemon({ dir, env = process.env, spawnImpl = spawn } = 
       stdio: "ignore",
       windowsHide: true,
       shell: false,
-      env: { ...env, ...(dir ? { MAGPIE_HUBD_DIR: resolve(dir) } : {}) },
+      env: {
+        ...env,
+        MAGPIE_HUBD_AUTO_TUNNEL: env.MAGPIE_HUBD_AUTO_TUNNEL ?? "1",
+        MAGPIE_HUBD_AUTO_HEAL: env.MAGPIE_HUBD_AUTO_HEAL ?? "1",
+        ...(dir ? { MAGPIE_HUBD_DIR: resolve(dir) } : {}),
+      },
     });
     child?.unref?.();
     return { ok: true, started: true, pid: child?.pid ?? null, entry };

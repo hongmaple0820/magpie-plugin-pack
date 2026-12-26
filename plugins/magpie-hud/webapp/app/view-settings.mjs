@@ -18,7 +18,8 @@ import { renderRemoteHubSection } from "./view-remote-card.mjs";
 
 const SETTINGS_TABS = [
   { id: "hud", label: "HUD 浮窗", desc: "形态、遥测密度与双屏停靠", secs: ["sec-hud"] },
-  { id: "agents", label: "Agent 与监控", desc: "引擎编排、通道、审批钩子与手机远控", secs: ["sec-engines", "sec-channels", "sec-remote"] },
+  { id: "remote", label: "移动互联", desc: "手机扫码配对、穿透诊断与自愈", secs: ["sec-remote"] },
+  { id: "agents", label: "Agent 与通道", desc: "引擎编排、审批钩子与多端发现", secs: ["sec-engines", "sec-channels"] },
   { id: "pet", label: "小鹊桌宠与语音", desc: "皮肤、自由飞、TTS 与聊天模型", secs: ["sec-pet"] },
   { id: "prefs", label: "通知与外观", desc: "提醒音效、主题货币与隐私", secs: ["sec-notify", "sec-appearance"] },
   { id: "system", label: "情报、网络与自愈", desc: "情报雷达、诊断自愈与卸载", secs: ["sec-intel", "sec-lifecycle"] },

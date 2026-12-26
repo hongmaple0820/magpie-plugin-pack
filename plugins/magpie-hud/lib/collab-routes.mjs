@@ -26,6 +26,8 @@ import {
   updateGroup,
 } from "./collab-hub.mjs";
 import {
+  healHubdIngress,
+  probeHubdIngress,
   probeHubdStatus,
   requestHubdPairOffer,
   revokeHubdDevice,
@@ -47,6 +49,8 @@ export const COLLAB_POST_PATHS = Object.freeze([
   "/api/remote-hub/revoke",
   "/api/remote-hub/start",
   "/api/remote-hub/stop",
+  "/api/remote-hub/probe",
+  "/api/remote-hub/heal",
 ]);
 
 function runJson(send, fn, { failStatus = 400, onOk = null } = {}) {
@@ -178,6 +182,14 @@ export function handleCollabAndRemoteRoute({ req, path, query, send, readBody, b
   }
   if (path === "/api/remote-hub/stop" && req.method === "POST") {
     runJson(send, () => stopHubdDaemon());
+    return true;
+  }
+  if (path === "/api/remote-hub/probe" && req.method === "POST") {
+    runJson(send, () => probeHubdIngress());
+    return true;
+  }
+  if (path === "/api/remote-hub/heal" && req.method === "POST") {
+    runJson(send, () => healHubdIngress());
     return true;
   }
   return false;

@@ -2279,3 +2279,190 @@ html.embedded body { max-height: var(--panel-max, 680px); overflow-y: auto; }
 .cmdk-item-left { display: inline-flex; align-items: center; gap: 10px; min-width: 0; }
 .cmdk-item-hint { font-size: 12px; color: var(--muted); font-family: var(--mono); }
 .cmdk-empty { padding: 20px; text-align: center; color: var(--muted); font-size: 13px; }
+
+/* ── 三栏独立滚动工作台、分组侧栏与移动互联中心（桌面端锁定视口零联动溢出） ── */
+.nav-group-label {
+  font-size: 12px;
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  color: var(--muted);
+  padding: 10px 10px 4px;
+  user-select: none;
+}
+.nav-group-label:first-child { padding-top: 2px; }
+
+html:not(.embedded),
+html:not(.embedded) body:not(.slot-mode) {
+  height: 100%;
+  overflow: hidden;
+}
+html:not(.embedded) body:not(.slot-mode) .shell {
+  height: 100dvh;
+  min-height: 0;
+  overflow: hidden;
+}
+html:not(.embedded) body:not(.slot-mode) .sidebar {
+  position: relative;
+  height: 100%;
+  min-height: 0;
+  overflow: hidden;
+}
+html:not(.embedded) body:not(.slot-mode) .sb-nav {
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  padding-right: 2px;
+}
+html:not(.embedded) body:not(.slot-mode) .main {
+  height: 100%;
+  min-height: 0;
+  overflow: hidden;
+}
+html:not(.embedded) body:not(.slot-mode) .topbar,
+html:not(.embedded) body:not(.slot-mode) .banner {
+  flex: none;
+}
+html:not(.embedded) body:not(.slot-mode) .view-body {
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+html:not(.embedded) body:not(.slot-mode) .view-body.is-split-view {
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  padding-bottom: 16px;
+}
+html:not(.embedded) body:not(.slot-mode) .view-body.is-split-view > .sessions-split,
+html:not(.embedded) body:not(.slot-mode) .view-body.is-split-view > .collab-grid,
+html:not(.embedded) body:not(.slot-mode) .view-body.is-split-view > .settings-shell {
+  flex: 1 1 auto;
+  min-height: 0;
+  height: 100%;
+  align-items: stretch;
+}
+html:not(.embedded) body:not(.slot-mode) .view-body.is-split-view .s-pane,
+html:not(.embedded) body:not(.slot-mode) .view-body.is-split-view .collab-rail,
+html:not(.embedded) body:not(.slot-mode) .view-body.is-split-view .collab-stage,
+html:not(.embedded) body:not(.slot-mode) .view-body.is-split-view .collab-drawer,
+html:not(.embedded) body:not(.slot-mode) .view-body.is-split-view .settings-nav,
+html:not(.embedded) body:not(.slot-mode) .view-body.is-split-view .settings-stack {
+  min-height: 0;
+  height: 100%;
+}
+html:not(.embedded) body:not(.slot-mode) .view-body.is-split-view .s-list,
+html:not(.embedded) body:not(.slot-mode) .view-body.is-split-view .inspector,
+html:not(.embedded) body:not(.slot-mode) .view-body.is-split-view .collab-rail,
+html:not(.embedded) body:not(.slot-mode) .view-body.is-split-view .collab-timeline,
+html:not(.embedded) body:not(.slot-mode) .view-body.is-split-view .collab-drawer,
+html:not(.embedded) body:not(.slot-mode) .view-body.is-split-view .settings-nav,
+html:not(.embedded) body:not(.slot-mode) .view-body.is-split-view .settings-stack {
+  flex: 1 1 auto;
+  min-height: 0;
+  max-height: none;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+html:not(.embedded) body:not(.slot-mode) .view-body.is-split-view .settings-nav {
+  position: static;
+  align-content: start;
+}
+html:not(.embedded) body:not(.slot-mode) .view-body.is-split-view .collab-stage {
+  overflow: hidden;
+}
+html:not(.embedded) body:not(.slot-mode) .view-body.is-split-view .collab-list {
+  max-height: none;
+  overflow-y: visible;
+}
+
+/* ── 移动互联与自愈穿透中心 (view-remote-card.mjs) ─────────── */
+.rh-page { display: grid; gap: 14px; }
+.rh-shell-card { display: grid; gap: 14px; padding: 16px; }
+.rh-act-bar { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.rh-diag-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 10px;
+}
+.rh-diag-card {
+  display: grid;
+  gap: 6px;
+  padding: 12px 13px;
+  border-radius: var(--r-md);
+  background: var(--card-2);
+  border: 1px solid var(--line);
+  border-left: 3px solid var(--line-strong);
+  min-width: 0;
+}
+.rh-diag-card.st-ok { border-left-color: var(--ok); }
+.rh-diag-card.st-warn { border-left-color: var(--warn); }
+.rh-diag-card.st-live { border-left-color: var(--primary); }
+.rh-diag-top { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.rh-diag-title { font-size: 13px; font-weight: 650; color: var(--fg); }
+.rh-diag-detail { font-size: 12px; color: var(--muted); line-height: 1.45; word-break: break-word; }
+.rh-status-line { font-size: 12.5px; }
+.rh-pair-grid {
+  display: grid;
+  grid-template-columns: minmax(250px, 320px) minmax(0, 1fr);
+  gap: 14px;
+  align-items: start;
+}
+.rh-qr-pane {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 12px;
+  padding: 14px;
+  border-radius: var(--r-md);
+  background: var(--card-2);
+  border: 1px solid var(--line);
+}
+.rh-qr-meta { display: grid; gap: 6px; width: 100%; }
+.rh-otp-code { font-size: 16px; font-family: var(--mono); color: var(--primary); letter-spacing: 0.04em; }
+.rh-side-pane { display: grid; gap: 14px; min-width: 0; }
+.rh-sub-title { font-size: 12.5px; font-weight: 650; color: var(--fg-2); margin-bottom: 4px; }
+.rh-cand-list { display: grid; gap: 6px; }
+.rh-cand-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 7px 10px;
+  border-radius: var(--r-sm);
+  background: var(--card-2);
+  border: 1px solid var(--line);
+  min-width: 0;
+}
+.rh-cand-url {
+  flex: 1 1 auto;
+  min-width: 0;
+  font: 12px/1.4 var(--mono);
+  color: var(--fg-2);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.rh-empty-note { font-size: 12.5px; padding: 6px 2px; }
+
+@media (max-width: 1060px) {
+  html:not(.embedded),
+  html:not(.embedded) body:not(.slot-mode) {
+    height: auto;
+    overflow: auto;
+  }
+  html:not(.embedded) body:not(.slot-mode) .shell,
+  html:not(.embedded) body:not(.slot-mode) .main,
+  html:not(.embedded) body:not(.slot-mode) .view-body,
+  html:not(.embedded) body:not(.slot-mode) .view-body.is-split-view {
+    height: auto;
+    overflow: visible;
+  }
+  html:not(.embedded) body:not(.slot-mode) .sidebar {
+    height: auto;
+    overflow: visible;
+  }
+  .sessions-split { grid-template-columns: minmax(0, 1fr); }
+  .rh-diag-grid { grid-template-columns: minmax(0, 1fr); }
+  .rh-pair-grid { grid-template-columns: minmax(0, 1fr); }
+}

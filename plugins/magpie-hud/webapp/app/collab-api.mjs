@@ -4,6 +4,8 @@ import { getJSON, postJSON } from "../shared/api.mjs";
 export const collabApi = {
   remoteHubStart: () => postJSON("/api/remote-hub/start", {}),
   remoteHubStop: () => postJSON("/api/remote-hub/stop", {}),
+  remoteHubProbe: () => postJSON("/api/remote-hub/probe", {}),
+  remoteHubHeal: () => postJSON("/api/remote-hub/heal", {}),
   collabState: () => getJSON("/api/collab/state").catch(() => null),
   collabBot: (payload) => postJSON("/api/collab/bots", payload),
   collabGroup: (payload) => postJSON("/api/collab/groups", payload),
