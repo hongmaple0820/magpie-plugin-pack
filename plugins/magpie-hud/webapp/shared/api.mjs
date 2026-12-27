@@ -182,6 +182,10 @@ export const api = {
   deleteNote: (id) => postJSON("/api/notes", { action: "delete", id }),
   petChatHistory: () => getJSON("/api/pet/chat").catch(() => ({ ok: false, messages: [] })),
   petPacks: () => getJSON("/api/pet/packs").catch(() => ({ ok: false, packs: [], rejected: [] })),
+  exportMigration: ({ includeSecrets = false } = {}) =>
+    getJSON(`/api/migration/export${includeSecrets ? "?includeSecrets=1" : ""}`),
+  inspectMigration: (bundle) => postJSON("/api/migration/inspect", { bundle }),
+  importMigration: (bundle, opts = {}) => postJSON("/api/migration/import", { bundle, ...opts }),
   petChatSend: (text) => postJSON("/api/pet/chat", { text }),
   petChatClear: () => postJSON("/api/pet/chat", { action: "clear" }),
   petSpeak: (text, opts = {}) => postJSON("/api/pet/speak", { text, ...opts }),

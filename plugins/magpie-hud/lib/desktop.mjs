@@ -12,6 +12,11 @@ import { homedir, tmpdir } from "node:os";
 import { basename, dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { resolvePluginAssetRoot } from "./asset-root.mjs";
+import {
+  RELEASE_MANIFEST_FILENAME,
+  resolvePinnedReleasePublicKeys,
+  verifyManifestSignature,
+} from "./updater-verify.mjs";
 
 const HERE = dirname(fileURLToPath(import.meta.url)); // lib/
 const DEFAULT_PLUGIN_ROOT = resolvePluginAssetRoot(resolve(HERE, ".."));
@@ -459,8 +464,16 @@ export async function ensureDesktopBinary({
   fetchFn = fetch,
   force = false,
   pluginDir = DEFAULT_PLUGIN_ROOT,
+  pinnedPublicKeys = null,
+  requireSignedManifest = false,
 } = {}) {
-  const isDefaultCall = fetchFn === fetch && !force && version == null && env === process.env;
+  const isDefaultCall =
+    fetchFn === fetch &&
+    !force &&
+    version == null &&
+    env === process.env &&
+    pinnedPublicKeys == null &&
+    !requireSignedManifest;
   if (isDefaultCall && inflightDownload) return inflightDownload;
 
   const run = async () => {
@@ -486,6 +499,11 @@ export async function ensureDesktopBinary({
 
     const exactTag = `hud-v${ver}`;
     let tag = exactTag;
+    const activePubKeys = resolvePinnedReleasePublicKeys(
+      env,
+      Array.isArray(pinnedPublicKeys) ? pinnedPublicKeys : (pinnedPublicKeys ? [pinnedPublicKeys] : []),
+    );
+    const enforceSignature = Boolean(requireSignedManifest || activePubKeys.length > 0);
     downloadState = { state: "downloading", asset: spec.binName, tag, bytes: 0, error: null, at: Date.now() };
 
     try {
@@ -538,6 +556,43 @@ export async function ensureDesktopBinary({
         sums = parseSha256Sums(await sumResp.res.text());
       }
 
+      // 1.5) 拉取并按需执行 Ed25519 清单验签（配置固定公钥或强制验签时 fail-closed 拒绝未签名/被篡改清单）
+      let signatureVerified = false;
+      const manifestUrl = releaseAssetUrl(tag, RELEASE_MANIFEST_FILENAME);
+      const manifestResp = await fetchWithCandidates(mirrorCandidates(manifestUrl, env), fetchFn, 10_000);
+      if (manifestResp.ok) {
+        let parsedManifest = null;
+        try {
+          parsedManifest = JSON.parse(await manifestResp.res.text());
+        } catch {
+          if (enforceSignature) {
+            throw new Error(`Ed25519 清单解析失败: ${RELEASE_MANIFEST_FILENAME} 不是合法 JSON`);
+          }
+        }
+        if (parsedManifest) {
+          if (enforceSignature) {
+            const sigRes = verifyManifestSignature(parsedManifest, activePubKeys);
+            if (!sigRes.ok) {
+              throw new Error(`Ed25519 清单验签失败 (${sigRes.reason})`);
+            }
+            signatureVerified = true;
+            // 强制验签模式下，以经 Ed25519 签名的清单哈希为唯一权威来源
+            sums = new Map();
+          }
+          if (Array.isArray(parsedManifest.files)) {
+            for (const item of parsedManifest.files) {
+              const fname = basename(String(item?.name || "").trim());
+              const hash = String(item?.sha256 || "").trim().toLowerCase();
+              if (fname && /^[a-f0-9]{64}$/.test(hash) && (enforceSignature || !sums.has(fname))) {
+                sums.set(fname, hash);
+              }
+            }
+          }
+        }
+      } else if (enforceSignature) {
+        throw new Error(`缺少必需的签名清单 ${RELEASE_MANIFEST_FILENAME} (${manifestResp.error})`);
+      }
+
       // 2) 下载主二进制与平台附带文件（如 Windows WebView2Loader.dll）
       const cacheDir = desktopCacheDir(ver, env);
       mkdirSync(cacheDir, { recursive: true });
@@ -545,6 +600,9 @@ export async function ensureDesktopBinary({
       let mainBytes = 0;
 
       for (const fname of files) {
+        if (enforceSignature && !sums.has(fname)) {
+          throw new Error(`签名清单缺少目标资产哈希记录: ${fname}`);
+        }
         const assetUrl = releaseAssetUrl(tag, fname);
         const dl = await fetchWithCandidates(mirrorCandidates(assetUrl, env), fetchFn, 45_000);
         if (!dl.ok) {
@@ -572,8 +630,25 @@ export async function ensureDesktopBinary({
       }
 
       const binPath = join(cacheDir, spec.binName);
-      downloadState = { state: "ready", asset: spec.binName, tag, bytes: mainBytes, error: null, at: Date.now() };
-      return { ok: true, bin: binPath, downloaded: true, tag, bytes: mainBytes, verified: sums.has(spec.binName), source: "cache" };
+      downloadState = {
+        state: "ready",
+        asset: spec.binName,
+        tag,
+        bytes: mainBytes,
+        signatureVerified,
+        error: null,
+        at: Date.now(),
+      };
+      return {
+        ok: true,
+        bin: binPath,
+        downloaded: true,
+        tag,
+        bytes: mainBytes,
+        verified: sums.has(spec.binName),
+        signatureVerified,
+        source: "cache",
+      };
     } catch (error) {
       const msg = String(error?.message ?? error);
       downloadState = { state: "error", asset: spec.binName, tag, bytes: 0, error: msg, at: Date.now() };

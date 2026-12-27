@@ -25,6 +25,8 @@ const rootChecks = [
   { label: "header nav collapse (≤5 直链 · 「更多」下拉 · 窄屏抽屉 · 禁止横向滚动藏菜单)", cmd: "node --test --test-reporter=spec scripts/nav-gate.test.mjs" },
   { label: "magpie-pack CLI (品牌横幅 · 非 TTY JSON · 卸载确认 · §10)", cmd: "node --test scripts/magpie-pack.test.mjs" },
   { label: "standalone PC installer builder (Windows/macOS/Linux)", cmd: "node --test scripts/build-standalone.test.mjs" },
+  { label: "Ed25519 manifest signing & offline/release verification", cmd: "node --test scripts/sign-manifest.test.mjs" },
+  { label: "community scaffolding & safety checklist (pet-pack · channel · hud-panel)", cmd: "node --test scripts/scaffold.test.mjs" },
 ];
 for (const item of rootChecks) {
   console.log(`\n==> ${item.label}`);

@@ -177,6 +177,7 @@ pub struct HudShared {
     pub current_mode: Rc<RefCell<String>>,
     pub current_position: Rc<RefCell<String>>,
     pub drag_request: Rc<Cell<Option<Instant>>>,
+    pub hide_request: Rc<Cell<bool>>,
     pub ready: Rc<Cell<bool>>,
     pub renderer_error: Rc<RefCell<Option<(Option<u32>, String)>>>,
 }
@@ -302,7 +303,7 @@ pub fn build_hud_webview(
                 Ipc::OpenSession(id) => open_url::session(port, &id),
                 Ipc::OpenPanel => open_url::panel(port),
                 Ipc::Notify { title, body } => spawn_native_notify(port, title, body),
-                Ipc::Hide => hide(&win),
+                Ipc::Hide => st.hide_request.set(true),
                 Ipc::Log(text) => eprintln!("HUD 页面：{text}"),
                 Ipc::DragPet
                 | Ipc::ResizePet { .. }
@@ -499,8 +500,8 @@ pub fn monitor_id(m: &tao::monitor::MonitorHandle) -> String {
     format!("{}_{}x{}", m.position().x, m.size().width, m.size().height)
 }
 
-/// 把显示器清单与原生热键能力自报 POST 给插件服务（页面据此渲染显示器选择器与跨端热键状态）。
-pub fn report_displays(port: u16, window: &Window) {
+/// 把显示器清单、原生热键能力与跨平台能力矩阵 POST 给插件服务。
+pub fn report_displays(port: u16, window: &Window, has_tray: bool) {
     let primary = window.primary_monitor().map(|m| monitor_id(&m));
     let mut screens = Vec::new();
     for m in window.available_monitors() {
@@ -514,9 +515,11 @@ pub fn report_displays(port: u16, window: &Window) {
         }));
     }
     let hk_cap = hotkey::capability();
+    let plat_cap = platform::capabilities(has_tray, hk_cap.supported);
     let body = serde_json::json!({
         "screens": screens,
         "hotkeyCapability": hk_cap.to_json(),
+        "platformCapabilities": plat_cap.to_json(),
     })
     .to_string();
     let _ = http::post(port, "/api/display", &body);

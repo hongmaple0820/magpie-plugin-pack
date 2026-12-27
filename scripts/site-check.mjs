@@ -198,14 +198,23 @@ check("路线图结构（Now / Next / Later，中英双语）", () => {
 check("路线图已完成项已回写，Now 只保留进行中项", () => {
   const md = read("ROADMAP.md");
   const nowZh = (md.match(/## 正在进行 \/ Now([\s\S]*?)## 下一步 \/ Next/) || [])[1] || "";
-  assert(nowZh.includes("跨平台原生体验与签名离线分发"), "ROADMAP Now 缺少当前主线进行中项");
-  for (const done of ["交互式安装 / 更新 / 卸载 2.0", "官网路线图与更新日志", "使用教程与常见问题", "鹊楼桌面 HUD v8"]) {
+  assert(nowZh.includes("更多 Agent 宿主与多端协作回执"), "ROADMAP Now 缺少当前主线进行中项");
+  for (const done of [
+    "交互式安装 / 更新 / 卸载 2.0",
+    "官网路线图与更新日志",
+    "使用教程与常见问题",
+    "鹊楼桌面 HUD v8",
+    "跨平台原生体验与签名离线分发",
+    "渠道协议回归常态化",
+    "HUD 设置跨设备迁移",
+    "社区皮肤包与插件模板",
+  ]) {
     assert(!nowZh.includes(done), `ROADMAP Now 仍包含已完成项：${done}`);
   }
   const nowPhase = (releases.roadmap || []).find((p) => p.status === "now");
   assert(nowPhase && Array.isArray(nowPhase.items) && nowPhase.items.length === 1, `docs/releases.js 的 Now 应只保留 1 条进行中项，当前 ${nowPhase?.items?.length}`);
-  assert(nowPhase.items[0].zh.includes("跨平台原生体验与签名离线分发"), "docs/releases.js 的 Now 首条与 ROADMAP 不一致");
-  return "Now = 跨平台与签名离线分发 · 已完成项在 CHANGELOG";
+  assert(nowPhase.items[0].zh.includes("更多 Agent 宿主与多端协作回执"), "docs/releases.js 的 Now 首条与 ROADMAP 不一致");
+  return "Now = 更多宿主与多端协作回执 · 已完成项在 CHANGELOG";
 });
 
 check("官网提供全站检索（命令面板 + 首屏双入口，纯前端无外域依赖）", () => {

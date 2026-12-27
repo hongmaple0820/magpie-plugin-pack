@@ -18,6 +18,11 @@ import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node
 import { homedir } from "node:os";
 import { basename, dirname, join, resolve } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
+import {
+  RELEASE_MANIFEST_FILENAME,
+  resolvePinnedReleasePublicKeys,
+  verifyManifestSignature,
+} from "../plugins/magpie-hud/lib/updater-verify.mjs";
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 export const REPO_ROOT = resolve(HERE, "..");
@@ -322,9 +327,24 @@ async function publishTarball(pkgName, version, tgzPath, opts) {
 
 export async function verifyGithubReleaseAssets(
   tag,
-  { fetchFn = fetch, requiredAssets = REQUIRED_RELEASE_ASSETS, retries = 1, retryDelayMs = 0 } = {},
+  {
+    fetchFn = fetch,
+    requiredAssets = REQUIRED_RELEASE_ASSETS,
+    retries = 1,
+    retryDelayMs = 0,
+    pinnedPublicKeys = null,
+    requireSignedManifest = false,
+    env = process.env,
+  } = {},
 ) {
-  const sumUrl = `https://github.com/${GITHUB_REPO}/releases/download/${encodeURIComponent(tag)}/SHA256SUMS.txt`;
+  const releaseBase = ["https:/", "github.com", GITHUB_REPO, "releases", "download", encodeURIComponent(tag)].join("/");
+  const sumUrl = `${releaseBase}/SHA256SUMS.txt`;
+  const manifestUrl = `${releaseBase}/${RELEASE_MANIFEST_FILENAME}`;
+  const activePubKeys = resolvePinnedReleasePublicKeys(
+    env,
+    Array.isArray(pinnedPublicKeys) ? pinnedPublicKeys : (pinnedPublicKeys ? [pinnedPublicKeys] : []),
+  );
+  const enforceSignature = Boolean(requireSignedManifest || activePubKeys.length > 0);
   const attempts = Math.max(1, retries);
   let lastError = "fetch failed";
 
@@ -345,10 +365,62 @@ export async function verifyGithubReleaseAssets(
           foundSet.add(basename(m[1].trim()));
         }
         const missing = requiredAssets.filter((name) => !foundSet.has(name));
+        let signatureChecked = false;
+        let signatureOk = false;
+
+        if (missing.length === 0 && enforceSignature) {
+          signatureChecked = true;
+          const mRes = await fetchFn(manifestUrl, {
+            headers: { "user-agent": "magpie-release-verifier/1.0" },
+            redirect: "follow",
+          });
+          if (!mRes.ok) {
+            return {
+              ok: false,
+              missing: [],
+              found: [...foundSet],
+              signatureChecked: true,
+              signatureOk: false,
+              error: `Release ${tag} 缺少 ${RELEASE_MANIFEST_FILENAME} (HTTP ${mRes.status})`,
+            };
+          }
+          const manifest = JSON.parse(await mRes.text());
+          const sigRes = verifyManifestSignature(manifest, activePubKeys);
+          if (!sigRes.ok) {
+            return {
+              ok: false,
+              missing: [],
+              found: [...foundSet],
+              signatureChecked: true,
+              signatureOk: false,
+              error: `Release ${tag} Ed25519 清单验签失败 (${sigRes.reason})`,
+            };
+          }
+          const manifestNames = new Set(
+            (Array.isArray(manifest.files) ? manifest.files : [])
+              .filter((f) => /^[a-f0-9]{64}$/i.test(String(f?.sha256 || "")))
+              .map((f) => basename(String(f?.name || ""))),
+          );
+          const manifestMissing = requiredAssets.filter((name) => !manifestNames.has(name));
+          if (manifestMissing.length > 0) {
+            return {
+              ok: false,
+              missing: manifestMissing,
+              found: [...foundSet],
+              signatureChecked: true,
+              signatureOk: true,
+              error: `Release ${tag} 签名清单缺少必需资产: ${manifestMissing.join(", ")}`,
+            };
+          }
+          signatureOk = true;
+        }
+
         return {
           ok: missing.length === 0,
           missing,
           found: [...foundSet],
+          signatureChecked,
+          signatureOk,
           ...(missing.length ? { error: `Release ${tag} 缺少必需资产: ${missing.join(", ")}` } : {}),
         };
       }
@@ -361,7 +433,7 @@ export async function verifyGithubReleaseAssets(
     }
   }
 
-  return { ok: false, missing: [...requiredAssets], found: [], error: lastError };
+  return { ok: false, missing: [...requiredAssets], found: [], signatureChecked: enforceSignature, signatureOk: false, error: lastError };
 }
 
 async function triggerGithubRustBuild(tag, { waitCi, verifyRelease, dryRun, mode }, root = REPO_ROOT) {

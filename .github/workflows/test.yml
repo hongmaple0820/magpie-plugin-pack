@@ -22,6 +22,8 @@ jobs:
         run: npm ci
       - name: Run all plugin tests
         run: npm test
+      - name: Run magpie-nest 27-channel offline smoke
+        run: npm run smoke:nest
       # 契约检查：测试跑夹具，这两条跑「真实的会话目录」与「真实的发布包」。
       # 前者证不了「用户机器上不会冒出无来源状态」，后者证不了「装完能不能跑」。
       - name: HUD contract checks

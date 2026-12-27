@@ -36,18 +36,34 @@ test("v9 Phase 3: /api/display persists and returns hotkeyCapability honestly", 
           backend: "none",
           reason: "Wayland restricts global key polling",
         },
+        platformCapabilities: {
+          platform: "linux",
+          displayServer: "wayland",
+          tray: false,
+          clickThrough: false,
+          globalHotkeys: false,
+          workArea: false,
+          focusExisting: false,
+          cursorTracking: false,
+          hideDegradesToExit: true,
+          notes: "Wayland safe fallback",
+        },
       }),
     });
     assert.equal(postRes.status, 200);
     const posted = await postRes.json();
     assert.equal(posted.hotkeyCapability.supported, false);
     assert.equal(posted.hotkeyCapability.platform, "linux");
+    assert.equal(posted.platformCapabilities.displayServer, "wayland");
+    assert.equal(posted.platformCapabilities.hideDegradesToExit, true);
 
     const getRes = await fetch(`${base}/api/display`);
     assert.equal(getRes.status, 200);
     const got = await getRes.json();
     assert.equal(got.hotkeyCapability.supported, false);
     assert.equal(got.hotkeyCapability.reason, "Wayland restricts global key polling");
+    assert.equal(got.platformCapabilities.platform, "linux");
+    assert.equal(got.platformCapabilities.hideDegradesToExit, true);
     assert.equal(got.screens.length, 1);
   } finally {
     await svc.stop();

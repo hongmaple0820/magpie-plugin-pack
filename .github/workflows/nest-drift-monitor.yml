@@ -1,0 +1,30 @@
+name: nest-drift-monitor
+
+on:
+  schedule:
+    # 每周一 03:30 UTC 自动巡检 27 渠道离线契约与协议漂移回归套件
+    - cron: "30 3 * * 1"
+  workflow_dispatch:
+
+jobs:
+  drift-regression:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+      - name: Install dependencies
+        run: npm ci
+      - name: Run 27-channel contract smoke & emit report
+        run: node plugins/magpie-nest/tools/smoke-channels.mjs --report=nest-drift-report.md
+      - name: Run protocol drift regression suite
+        run: node --test plugins/magpie-nest/test/protocol-drift-regression.test.mjs plugins/magpie-nest/test/smoke-channels.test.mjs
+      - name: Upload drift smoke report
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: nest-drift-report
+          path: nest-drift-report.md
+          retention-days: 7
+          if-no-files-found: warn

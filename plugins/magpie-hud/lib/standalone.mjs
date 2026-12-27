@@ -36,6 +36,7 @@ import { channelRoot } from "./channel.mjs";
 import { autoConnectAll, channelsOverview, uninstallAllHooks } from "./channel-auto.mjs";
 import { healSystem, runDoctor } from "./lifecycle.mjs";
 import { runStdioMcpServer } from "./mcp-stdio.mjs";
+import { exportMigrationBundle, importMigrationBundle } from "./migration.mjs";
 
 export const STANDALONE_COMMANDS = new Set([
   "start",
@@ -44,6 +45,8 @@ export const STANDALONE_COMMANDS = new Set([
   "stop",
   "doctor",
   "hooks",
+  "export",
+  "import",
   "help",
   "version",
 ]);
@@ -60,6 +63,11 @@ export function parseStandaloneArgs(argv = []) {
   let heal = false;
   let json = false;
   let all = false;
+  let outFile = "";
+  let inFile = "";
+  let mode = "merge";
+  let includeSecrets = false;
+  let dryRun = false;
   const errors = [];
 
   for (let i = 0; i < args.length; i++) {
@@ -96,6 +104,32 @@ export function parseStandaloneArgs(argv = []) {
       all = true;
       continue;
     }
+    if (tok === "--include-secrets") {
+      includeSecrets = true;
+      continue;
+    }
+    if (tok === "--dry-run") {
+      dryRun = true;
+      continue;
+    }
+    if (tok === "-o" || tok === "--out" || tok.startsWith("--out=")) {
+      const raw = tok.startsWith("--out=") ? tok.slice(6) : args[++i];
+      if (!raw) errors.push("缺少 --out 输出文件路径");
+      else outFile = raw;
+      continue;
+    }
+    if (tok === "-f" || tok === "--file" || tok.startsWith("--file=")) {
+      const raw = tok.startsWith("--file=") ? tok.slice(7) : args[++i];
+      if (!raw) errors.push("缺少 --file 输入文件路径");
+      else inFile = raw;
+      continue;
+    }
+    if (tok === "--mode" || tok.startsWith("--mode=")) {
+      const raw = tok.startsWith("--mode=") ? tok.slice(7) : args[++i];
+      if (raw !== "merge" && raw !== "replace") errors.push(`--mode 仅支持 merge 或 replace，收到：${raw ?? "(缺失)"}`);
+      else mode = raw;
+      continue;
+    }
     if (tok === "-p" || tok === "--port" || tok.startsWith("--port=")) {
       const raw = tok.startsWith("--port=") ? tok.slice("--port=".length) : args[++i];
       if (raw === undefined || !/^\d+$/.test(String(raw).trim())) {
@@ -119,7 +153,7 @@ export function parseStandaloneArgs(argv = []) {
       if (STANDALONE_COMMANDS.has(tok)) {
         command = tok;
       } else {
-        errors.push(`未知子命令：${tok}（支持：start, mcp, status, stop, doctor, hooks, version, help）`);
+        errors.push(`未知子命令：${tok}（支持：start, mcp, status, stop, doctor, hooks, export, import, version, help）`);
       }
       continue;
     }
@@ -129,6 +163,14 @@ export function parseStandaloneArgs(argv = []) {
       } else {
         errors.push(`hooks 子命令仅支持 status / install / uninstall，收到：${tok}`);
       }
+      continue;
+    }
+    if (command === "export" && !outFile) {
+      outFile = tok;
+      continue;
+    }
+    if (command === "import" && !inFile) {
+      inFile = tok;
       continue;
     }
     errors.push(`多余的位置参数：${tok}`);
@@ -145,6 +187,11 @@ export function parseStandaloneArgs(argv = []) {
     heal,
     json,
     all,
+    outFile,
+    inFile,
+    mode,
+    includeSecrets,
+    dryRun,
     errors,
   };
 }
@@ -231,6 +278,9 @@ export function formatStandaloneHelp(version = pluginVersion()) {
     "  doctor [--heal]          运行 13 项体检（加 --heal 自动修复）",
     "  hooks [status|install|uninstall]",
     "                           查看、自动安装或卸载 Claude Code / DSH / OpenCode 钩子",
+    "  export [--out <file>]    导出跨机迁移包（配置 + 便签 + 待办 + 自定义皮肤包）",
+    "  import --file <file> [--mode merge|replace] [--dry-run]",
+    "                           校验版本兼容性并导入跨机迁移包（自动备份）",
     "  version / -v             查看当前版本号",
     "  help / -h                显示本帮助",
     "",
@@ -408,6 +458,62 @@ export async function runStandaloneCli(
       writeOut(stdout, `鹊楼实时钩子 [${parsed.hooksAction}]：${JSON.stringify(out.summary ?? out.channels ?? out)}`);
     }
     return { exitCode: out?.ok === false ? 1 : 0, result: out };
+  }
+
+  if (parsed.command === "export") {
+    const bundle = exportMigrationBundle({ includeSecrets: parsed.includeSecrets, env });
+    if (parsed.outFile) {
+      mkdirSync(dirname(parsed.outFile), { recursive: true });
+      writeFileSync(parsed.outFile, JSON.stringify(bundle, null, 2) + "\n", "utf8");
+      const summary = {
+        ok: true,
+        file: parsed.outFile,
+        appVersion: bundle.appVersion,
+        counts: bundle.counts,
+        redactedFields: bundle.redactedFields,
+        checksum: bundle.checksum,
+      };
+      if (parsed.json) writeOut(stdout, JSON.stringify(summary, null, 2));
+      else writeOut(stdout, `✓ 已导出跨机迁移包至 ${parsed.outFile}（便签 ${bundle.counts.notes} · 待办 ${bundle.counts.todos} · 皮肤包 ${bundle.counts.petPacks}）`);
+      return { exitCode: 0, bundle, summary };
+    }
+    writeOut(stdout, JSON.stringify(bundle, null, 2));
+    return { exitCode: 0, bundle };
+  }
+
+  if (parsed.command === "import") {
+    if (!parsed.inFile || !existsSync(parsed.inFile)) {
+      const msg = `找不到迁移包文件：${parsed.inFile || "(未指定 --file)"}`;
+      if (parsed.json) writeOut(stderr, JSON.stringify({ ok: false, error: msg }, null, 2));
+      else writeOut(stderr, `错误：${msg}`);
+      return { exitCode: 1, error: msg };
+    }
+    let parsedBundle;
+    try {
+      parsedBundle = JSON.parse(readFileSync(parsed.inFile, "utf8"));
+    } catch (err) {
+      const msg = `迁移包 JSON 解析失败：${err?.message ?? err}`;
+      if (parsed.json) writeOut(stderr, JSON.stringify({ ok: false, error: msg }, null, 2));
+      else writeOut(stderr, `错误：${msg}`);
+      return { exitCode: 1, error: msg };
+    }
+    const res = importMigrationBundle(parsedBundle, {
+      mode: parsed.mode,
+      dryRun: parsed.dryRun,
+      env,
+    });
+    if (parsed.json) {
+      writeOut(res.ok ? stdout : stderr, JSON.stringify(res, null, 2));
+    } else if (!res.ok) {
+      writeOut(stderr, `导入失败：${res.error || (res.errors || []).join("；")}`);
+    } else if (res.dryRun) {
+      writeOut(stdout, `[dry-run] 兼容性：${res.compatibility?.message}`);
+      writeOut(stdout, `[dry-run] 预计导入：便签 ${res.counts?.notes || 0} · 待办 ${res.counts?.todos || 0} · 有效皮肤包 ${res.packAudit?.valid || 0}`);
+    } else {
+      writeOut(stdout, `✓ 跨机迁移导入完成（模式=${res.mode}，兼容状态=${res.compatibility?.status}）`);
+      if (res.backupPath) writeOut(stdout, `  导入前自动备份：${res.backupPath}`);
+    }
+    return { exitCode: res.ok ? 0 : 1, result: res };
   }
 
   // ── start：独立拉起鹊楼本地服务 + 桌面 HUD ──

@@ -79,7 +79,7 @@ fn main() {
 
     let event_loop = EventLoop::new();
     if !platform::claim_single_instance(port) {
-        let raised = platform::focus_existing_hud();
+        let raised = platform::focus_existing_hud_for_port(port);
         println!("已有 HUD 在运行（port={port}），本实例退出；前置已有窗口={raised}");
         std::process::exit(0);
     }
@@ -104,6 +104,7 @@ fn main() {
         current_mode: Rc::new(RefCell::new(cfg.effective_mode().to_string())),
         current_position: Rc::new(RefCell::new(cfg.position.clone())),
         drag_request: Rc::new(Cell::new(None)),
+        hide_request: Rc::new(Cell::new(false)),
         ready: Rc::new(Cell::new(false)),
         renderer_error: Rc::new(RefCell::new(None)),
     };
@@ -123,7 +124,9 @@ fn main() {
         .as_ref()
         .and_then(|pw| build_pet_webview(pw, &pet_st, &pet_url, port).ok());
 
-    report_displays(port, &window);
+    let tray = tray::build();
+    let has_tray = tray.is_some();
+    report_displays(port, &window, has_tray);
     apply_geometry(&window, &cfg, hud_st.dyn_width.get(), hud_st.height.get());
     if let Some(pw) = &pet_window {
         let (pw_w, pw_h) = pet_st.size.get();
@@ -131,7 +134,6 @@ fn main() {
     }
 
     let (polled_settings, service_gone) = spawn_settings_poller(port, POLL, MAX_MISSED_POLLS);
-    let tray = tray::build();
 
     let started_at = Instant::now();
     let mut last_poll = started_at;
@@ -319,7 +321,14 @@ fn main() {
                     }
                 }
 
-                // 5. 首帧就绪后显隐同步
+                // 5. 首帧就绪后显隐同步（无托盘且无全局热键时，按 Esc 隐藏退化为安全退出避免锁死）
+                if hud_st.hide_request.take() {
+                    if !has_tray && !hotkeys.capability().supported {
+                        *control_flow = ControlFlow::Exit;
+                        return;
+                    }
+                    user_hidden = true;
+                }
                 let hud_vis = (hud_st.ready.get() || started_at.elapsed() >= Duration::from_millis(3500))
                     && !(user_hidden || auto_hidden);
                 if hud_vis != last_visible {

@@ -128,10 +128,12 @@ jobs:
         uses: actions/download-artifact@v8
         with:
           path: artifacts
-      - name: Assemble binaries, offline bundles & generate SHA256SUMS.txt
+      - name: Assemble binaries, offline bundles, Ed25519 manifest & SHA256SUMS.txt
         env:
           INPUT_TAG: ${{ inputs.release_tag }}
           REF_NAME: ${{ github.ref_name }}
+          MAGPIE_RELEASE_ED25519_PRIVATE_KEY: ${{ secrets.MAGPIE_RELEASE_ED25519_PRIVATE_KEY }}
+          MAGPIE_RELEASE_ED25519_PUBLIC_KEY: ${{ vars.MAGPIE_RELEASE_ED25519_PUBLIC_KEY }}
         run: |
           RELEASE_TAG="${INPUT_TAG:-$REF_NAME}"
           if [[ "$RELEASE_TAG" != hud-v* ]]; then
@@ -151,6 +153,11 @@ jobs:
 
           TAG_VER="${RELEASE_TAG#hud-v}"
           node scripts/pack-offline.mjs --version "$TAG_VER" --binaries-dir release-assets --out-dir release-assets
+          if [ -n "${MAGPIE_RELEASE_ED25519_PUBLIC_KEY:-}" ]; then
+            node scripts/sign-manifest.mjs verify --manifest release-assets/release-manifest.json --dir release-assets --pubkey-env MAGPIE_RELEASE_ED25519_PUBLIC_KEY --require-signature
+          else
+            node scripts/sign-manifest.mjs verify --manifest release-assets/release-manifest.json --dir release-assets
+          fi
           cat release-assets/SHA256SUMS.txt
           ls -lh release-assets/
       - uses: softprops/action-gh-release@v3

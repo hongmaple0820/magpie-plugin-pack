@@ -72,6 +72,7 @@ import { createSiteStats, statsEndpoint } from "./site-stats.mjs";
 import { launchOrFocusAgent, sendNativeNotification, speakNativeText, stopNativeSpeech } from "./launcher.mjs";
 import { clearPetChatHistory, getPetChatHistory, handlePetChat } from "./pet-chat.mjs";
 import { listPetPacks } from "./pet-packs.mjs";
+import { exportMigrationBundle, importMigrationBundle, inspectMigrationBundle } from "./migration.mjs";
 import { COLLAB_POST_PATHS, handleCollabAndRemoteRoute } from "./collab-routes.mjs";
 import { resolvePluginAssetRoot } from "./asset-root.mjs";
 import { voiceService } from "./voice/index.mjs";
@@ -498,6 +499,8 @@ export function createPageService({ port = 0, engine = null, deckBridge = null, 
       "/api/lifecycle/uninstall",
       "/api/lifecycle/reset-settings",
       "/api/lifecycle/import-settings",
+      "/api/migration/inspect",
+      "/api/migration/import",
       ...COLLAB_POST_PATHS,
     ]);
     if (req.method !== "GET" && req.method !== "HEAD" && !(req.method === "POST" && postPaths.has((req.url || "").split("?")[0]))) {
@@ -636,6 +639,10 @@ export function createPageService({ port = 0, engine = null, deckBridge = null, 
                 body.hotkeyCapability && typeof body.hotkeyCapability === "object"
                   ? body.hotkeyCapability
                   : display?.hotkeyCapability ?? null,
+              platformCapabilities:
+                body.platformCapabilities && typeof body.platformCapabilities === "object"
+                  ? body.platformCapabilities
+                  : display?.platformCapabilities ?? null,
               at: Date.now(),
             };
             send(200, "application/json; charset=utf-8", JSON.stringify(display));
@@ -1578,6 +1585,80 @@ export function createPageService({ port = 0, engine = null, deckBridge = null, 
       } catch (error) {
         send(500, "application/json; charset=utf-8", JSON.stringify({ ok: false, error: String(error?.message ?? error) }));
       }
+      return;
+    }
+    // 跨机迁移包导出（设置 + Markdown 便签 + 待办 + 自定义皮肤包，默认脱敏）
+    if (path === "/api/migration/export") {
+      try {
+        const includeParam = query.get("include");
+        const set = includeParam ? new Set(includeParam.split(",").map((s) => s.trim())) : null;
+        const bundle = exportMigrationBundle({
+          includeSettings: !set || set.has("settings"),
+          includeNotes: !set || set.has("notes"),
+          includeTodos: !set || set.has("todos"),
+          includePetPacks: !set || set.has("petPacks"),
+          includeSecrets: query.get("includeSecrets") === "1",
+        });
+        send(200, "application/json; charset=utf-8", JSON.stringify(bundle));
+      } catch (error) {
+        send(500, "application/json; charset=utf-8", JSON.stringify({ ok: false, error: String(error?.message ?? error) }));
+      }
+      return;
+    }
+    // 跨机迁移包导入前兼容性与安全预检
+    if (path === "/api/migration/inspect") {
+      (async () => {
+        const body = await readBody(req, 4 * 1024 * 1024);
+        if (body.error) {
+          send(body.code, "application/json; charset=utf-8", JSON.stringify({ ok: false, error: body.error }));
+          return;
+        }
+        try {
+          const candidate = body.value?.bundle ?? body.value;
+          const out = inspectMigrationBundle(candidate);
+          send(out.ok ? 200 : 400, "application/json; charset=utf-8", JSON.stringify(out));
+        } catch (error) {
+          send(500, "application/json; charset=utf-8", JSON.stringify({ ok: false, error: String(error?.message ?? error) }));
+        }
+      })();
+      return;
+    }
+    // 跨机迁移包执行导入（自动快照备份 + 合并/覆盖 + SVG 净化）
+    if (path === "/api/migration/import") {
+      (async () => {
+        const body = await readBody(req, 4 * 1024 * 1024);
+        if (body.error) {
+          send(body.code, "application/json; charset=utf-8", JSON.stringify({ ok: false, error: body.error }));
+          return;
+        }
+        try {
+          const v = body.value ?? {};
+          const bundle = v.bundle ?? v;
+          const out = importMigrationBundle(bundle, {
+            mode: v.mode === "replace" ? "replace" : "merge",
+            includeSettings: v.includeSettings !== false,
+            includeNotes: v.includeNotes !== false,
+            includeTodos: v.includeTodos !== false,
+            includePetPacks: v.includePetPacks !== false,
+            dryRun: Boolean(v.dryRun),
+          });
+          if (out.ok && !out.dryRun) {
+            if (out.summary?.settingsApplied) {
+              invalidateSnapshots();
+              broadcastEvent("settings", { action: "migration-import" });
+            }
+            if ((out.summary?.notesAdded || 0) + (out.summary?.notesUpdated || 0) > 0) {
+              broadcastEvent("notes", { action: "migration-import" });
+            }
+            if ((out.summary?.todosAdded || 0) + (out.summary?.todosUpdated || 0) > 0) {
+              broadcastEvent("todos", { action: "migration-import" });
+            }
+          }
+          send(out.ok ? 200 : 400, "application/json; charset=utf-8", JSON.stringify(out));
+        } catch (error) {
+          send(500, "application/json; charset=utf-8", JSON.stringify({ ok: false, error: String(error?.message ?? error) }));
+        }
+      })();
       return;
     }
     // 互动桌宠原生本机语音朗读兜底（Windows SAPI / macOS say）

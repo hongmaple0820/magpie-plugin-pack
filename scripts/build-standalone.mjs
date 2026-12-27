@@ -33,6 +33,11 @@ import {
 } from "node:fs";
 import { basename, dirname, join, resolve } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
+import {
+  STANDALONE_MANIFEST_FILENAME,
+  buildReleaseManifest,
+  signManifest,
+} from "../plugins/magpie-hud/lib/updater-verify.mjs";
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 export const REPO_ROOT = resolve(HERE, "..");
@@ -513,7 +518,10 @@ export function assemblePortableDir({
 }
 
 export function writeSha256Sums(outDir, filePaths = null, { filename = "SHA256SUMS.txt" } = {}) {
-  const isSumFile = (p) => /^SHA256SUMS(?:-[A-Za-z0-9._-]+)?\.txt$/.test(basename(p)) || basename(p) === filename;
+  const isSumFile = (p) =>
+    /^SHA256SUMS(?:-[A-Za-z0-9._-]+)?\.txt$/.test(basename(p)) ||
+    /^release-manifest(?:-[A-Za-z0-9._-]+)?\.json$/.test(basename(p)) ||
+    basename(p) === filename;
   const entries = (filePaths ?? readdirSync(outDir).map((name) => join(outDir, name)))
     .filter((p) => existsSync(p) && statSync(p).isFile() && !isSumFile(p))
     .sort((a, b) => basename(a).localeCompare(basename(b)));
@@ -525,6 +533,38 @@ export function writeSha256Sums(outDir, filePaths = null, { filename = "SHA256SU
   const sumsPath = join(outDir, filename);
   writeFileSync(sumsPath, lines.join("\n") + (lines.length ? "\n" : ""), "utf8");
   return { sumsPath, count: lines.length };
+}
+
+export function writeSignedReleaseManifest(
+  outDir,
+  filePaths = null,
+  {
+    filename = STANDALONE_MANIFEST_FILENAME,
+    version = readHudVersion(),
+    base = "",
+    notes = "",
+    privateKey = "",
+    env = process.env,
+  } = {},
+) {
+  const absOut = resolve(outDir);
+  const rawKey = String(privateKey || env?.MAGPIE_RELEASE_ED25519_PRIVATE_KEY || "").trim();
+  const baseManifest = buildReleaseManifest({
+    dir: absOut,
+    filePaths,
+    version,
+    base,
+    notes: notes || `magpie-hud standalone v${version}`,
+  });
+  const finalManifest = rawKey ? signManifest(baseManifest, rawKey) : baseManifest;
+  const manifestPath = join(absOut, filename);
+  writeFileSync(manifestPath, JSON.stringify(finalManifest, null, 2) + "\n", "utf8");
+  return {
+    manifestPath,
+    signed: Boolean(rawKey),
+    count: finalManifest.files.length,
+    keyFingerprint: finalManifest.keyFingerprint ?? null,
+  };
 }
 
 function compileServerSidecar(target, outFile, { pluginDir = HUD_PLUGIN_DIR } = {}) {
@@ -694,7 +734,18 @@ export function buildStandaloneArtifacts(opts = {}) {
 
   rmSync(stageRoot, { recursive: true, force: true });
   const sums = writeSha256Sums(plan.outDir, outputs);
-  return { dryRun: false, plan, outputs, skipped, sha256Sums: sums.sumsPath };
+  const manifest = outputs.length
+    ? writeSignedReleaseManifest(plan.outDir, outputs, { version: plan.version })
+    : null;
+  return {
+    dryRun: false,
+    plan,
+    outputs,
+    skipped,
+    sha256Sums: sums.sumsPath,
+    manifestPath: manifest?.manifestPath ?? null,
+    manifestSigned: manifest?.signed ?? false,
+  };
 }
 
 if (process.argv[1] && basename(process.argv[1]) === "build-standalone.mjs" && import.meta.url === pathToFileURL(process.argv[1]).href) {

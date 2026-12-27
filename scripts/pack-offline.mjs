@@ -27,6 +27,11 @@ import { createRequire } from "node:module";
 import { tmpdir } from "node:os";
 import { basename, dirname, join, resolve } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
+import {
+  RELEASE_MANIFEST_FILENAME,
+  buildReleaseManifest,
+  signManifest,
+} from "../plugins/magpie-hud/lib/updater-verify.mjs";
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 export const REPO_ROOT = resolve(HERE, "..");
@@ -81,6 +86,10 @@ export function parseOfflineArgs(argv = []) {
     outDir: "",
     platforms: Object.keys(OFFLINE_PLATFORMS),
     skipTarballs: false,
+    signingKeyFile: "",
+    signingKeyEnv: "MAGPIE_RELEASE_ED25519_PRIVATE_KEY",
+    manifestName: RELEASE_MANIFEST_FILENAME,
+    baseUrl: "",
     help: false,
   };
 
@@ -99,6 +108,14 @@ export function parseOfflineArgs(argv = []) {
     else if (a.startsWith("--out-dir=")) opts.outDir = a.slice(10);
     else if (a === "--platforms") opts.platforms = nextVal().split(",").map((s) => s.trim()).filter(Boolean);
     else if (a.startsWith("--platforms=")) opts.platforms = a.slice(12).split(",").map((s) => s.trim()).filter(Boolean);
+    else if (a === "--signing-key-file") opts.signingKeyFile = nextVal();
+    else if (a.startsWith("--signing-key-file=")) opts.signingKeyFile = a.slice(19);
+    else if (a === "--signing-key-env") opts.signingKeyEnv = nextVal();
+    else if (a.startsWith("--signing-key-env=")) opts.signingKeyEnv = a.slice(18);
+    else if (a === "--manifest-name") opts.manifestName = nextVal();
+    else if (a.startsWith("--manifest-name=")) opts.manifestName = a.slice(16);
+    else if (a === "--base-url") opts.baseUrl = nextVal();
+    else if (a.startsWith("--base-url=")) opts.baseUrl = a.slice(11);
     else if (a === "--skip-tarballs") opts.skipTarballs = true;
     else throw new Error(`未知参数: ${a}`);
   }
@@ -308,6 +325,19 @@ export function writeSha256Sums(outDir, { exclude = ["SHA256SUMS.txt"] } = {}) {
   return { path: sumsPath, entries: lines };
 }
 
+const GITHUB_ORIGIN = ["https:/", "github.com", "hongmaple0820", "magpie-plugin-pack"].join("/");
+
+function resolveSigningKey({ signingKey = "", signingKeyFile = "", signingKeyEnv = "MAGPIE_RELEASE_ED25519_PRIVATE_KEY", env = process.env } = {}) {
+  if (signingKey && String(signingKey).trim()) return String(signingKey).trim();
+  if (signingKeyFile && existsSync(resolve(signingKeyFile))) {
+    return readFileSync(resolve(signingKeyFile), "utf8").trim();
+  }
+  if (signingKeyEnv && env?.[signingKeyEnv] && String(env[signingKeyEnv]).trim()) {
+    return String(env[signingKeyEnv]).trim();
+  }
+  return "";
+}
+
 export async function packOfflineBundles({
   root = REPO_ROOT,
   version,
@@ -315,11 +345,19 @@ export async function packOfflineBundles({
   outDir,
   platforms = Object.keys(OFFLINE_PLATFORMS),
   keepTarballs = true,
+  signingKey = "",
+  signingKeyFile = "",
+  signingKeyEnv = "MAGPIE_RELEASE_ED25519_PRIVATE_KEY",
+  manifestName = RELEASE_MANIFEST_FILENAME,
+  baseUrl = "",
+  env = process.env,
 } = {}) {
   const pkgRoot = JSON.parse(readFileSync(join(root, "package.json"), "utf8"));
   const resolvedVer = String(version || pkgRoot.version || "0.3.1").replace(/^v/i, "");
   const resolvedBinDir = resolve(binariesDir || join(root, "plugins/magpie-hud/desktop-rust"));
   const resolvedOutDir = resolve(outDir || join(root, "dist/offline"));
+  const resolvedPrivKey = resolveSigningKey({ signingKey, signingKeyFile, signingKeyEnv, env });
+  const resolvedBase = baseUrl || `${GITHUB_ORIGIN}/releases/download/hud-v${resolvedVer}`;
   mkdirSync(resolvedOutDir, { recursive: true });
 
   const specs = platforms.map((id) => {
@@ -402,6 +440,30 @@ export async function packOfflineBundles({
         }
       }
 
+      // 在离线整包内部写入关键资产清单（含可选 Ed25519 签名），便于离线侧独立核验二进制与入口完整性
+      const bundleCoreFiles = [
+        join(stageDir, "package.json"),
+        join(stageDir, "scripts", "magpie-pack.mjs"),
+        join(hudTarget, "package.json"),
+        join(nestTarget, "package.json"),
+        ...[spec.binName, ...spec.extras].map((f) => join(rustDstDir, f)),
+      ].filter((p) => existsSync(p));
+      let bundleManifest = buildReleaseManifest({
+        version: resolvedVer,
+        base: resolvedBase,
+        notes: `magpie-plugin-pack offline bundle (${spec.id})`,
+        dir: stageDir,
+        filePaths: bundleCoreFiles,
+      });
+      if (resolvedPrivKey) {
+        bundleManifest = signManifest(bundleManifest, resolvedPrivKey);
+      }
+      writeFileSync(
+        join(stageDir, "OFFLINE-MANIFEST.json"),
+        JSON.stringify(bundleManifest, null, 2) + "\n",
+        "utf8",
+      );
+
       if (!verifiedFirst) {
         verifyBundledOfflineInstall(stageDir, spec);
         verifiedFirst = true;
@@ -419,7 +481,22 @@ export async function packOfflineBundles({
       });
     }
 
-    const sums = writeSha256Sums(resolvedOutDir);
+    // 生成并（在提供私钥时）用 Ed25519 签名顶层 release-manifest.json
+    let releaseManifest = buildReleaseManifest({
+      version: resolvedVer,
+      base: resolvedBase,
+      notes: `magpie-plugin-pack v${resolvedVer} release assets`,
+      dir: resolvedOutDir,
+    });
+    let manifestSigned = false;
+    if (resolvedPrivKey) {
+      releaseManifest = signManifest(releaseManifest, resolvedPrivKey);
+      manifestSigned = true;
+    }
+    const manifestPath = join(resolvedOutDir, manifestName);
+    writeFileSync(manifestPath, JSON.stringify(releaseManifest, null, 2) + "\n", "utf8");
+
+    const sums = writeSha256Sums(resolvedOutDir, { exclude: ["SHA256SUMS.txt"] });
     return {
       ok: true,
       version: resolvedVer,
@@ -427,6 +504,12 @@ export async function packOfflineBundles({
       tarballs: keepTarballs ? [nestTgz, hudTgz] : [],
       bundles,
       sums,
+      manifest: {
+        path: manifestPath,
+        signed: manifestSigned,
+        fileCount: releaseManifest.files.length,
+        keyFingerprint: releaseManifest.keyFingerprint ?? null,
+      },
     };
   } finally {
     rmSync(workTmp, { recursive: true, force: true });
@@ -438,11 +521,15 @@ function main() {
   if (opts.help) {
     console.log(`
 用法: node scripts/pack-offline.mjs [选项]
-  --version <ver>        发行版本号 (默认读取根 package.json)
-  --binaries-dir <dir>   5 平台 Rust 原生产物所在目录
-  --out-dir <dir>        离线整包、.tgz 与 SHA256SUMS.txt 输出目录
-  --platforms <csv>      目标平台子集 (默认全部: ${Object.keys(OFFLINE_PLATFORMS).join(",")})
-  --skip-tarballs        不在输出目录保留单独 .tgz 包
+  --version <ver>           发行版本号 (默认读取根 package.json)
+  --binaries-dir <dir>      5 平台 Rust 原生产物所在目录
+  --out-dir <dir>           离线整包、.tgz、release-manifest.json 与 SHA256SUMS.txt 输出目录
+  --platforms <csv>         目标平台子集 (默认全部: ${Object.keys(OFFLINE_PLATFORMS).join(",")})
+  --signing-key-file <file> Ed25519 PKCS8 私钥文件路径（可选）
+  --signing-key-env <ENV>   Ed25519 私钥环境变量名（默认 MAGPIE_RELEASE_ED25519_PRIVATE_KEY）
+  --manifest-name <name>    清单文件名（默认 release-manifest.json）
+  --base-url <url>          发行资产下载根 URL（默认 GitHub Release hud-v<ver>）
+  --skip-tarballs           不在输出目录保留单独 .tgz 包
 `.trim());
     return;
   }
@@ -452,10 +539,15 @@ function main() {
     outDir: opts.outDir || undefined,
     platforms: opts.platforms,
     keepTarballs: !opts.skipTarballs,
+    signingKeyFile: opts.signingKeyFile || undefined,
+    signingKeyEnv: opts.signingKeyEnv,
+    manifestName: opts.manifestName,
+    baseUrl: opts.baseUrl || undefined,
   }).then((res) => {
     for (const b of res.bundles) {
       console.log(`✓ [Offline] ${b.file} (${Math.round(b.size / 1024)} KB)`);
     }
+    console.log(`✓ [Manifest] ${res.manifest.path} (${res.manifest.fileCount} 条记录, signed=${res.manifest.signed})`);
     console.log(`✓ [SHA256SUMS] ${res.sums.path} (${res.sums.entries.length} 条校验记录)`);
   }).catch((err) => {
     console.error("✗ 离线打包失败:", err?.message || err);

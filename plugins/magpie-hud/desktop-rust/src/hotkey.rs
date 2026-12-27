@@ -60,13 +60,33 @@ pub fn capability() -> HotkeyCapability {
             reason: "已启用 CoreGraphics 基础修饰键/功能键轮询（如未生效请在系统设置授予输入监控权限）",
         }
     }
-    #[cfg(not(any(windows, target_os = "macos")))]
+    #[cfg(target_os = "linux")]
+    {
+        if crate::platform::display_server() == crate::platform::DisplayServer::LinuxX11
+            && crate::platform::linux_x11::is_available()
+        {
+            HotkeyCapability {
+                supported: true,
+                platform: "linux",
+                backend: "libX11::XQueryKeymap",
+                reason: "已启用 Linux X11 动态 libX11 全局按键轮询（支持修饰键、功能键与 Esc×2 急停）",
+            }
+        } else {
+            HotkeyCapability {
+                supported: false,
+                platform: "linux",
+                backend: "none",
+                reason: "当前 Linux Wayland 桌面环境限制后台读取全局键盘状态，全局热键已自动降级为仅聚焦可用",
+            }
+        }
+    }
+    #[cfg(not(any(windows, target_os = "macos", target_os = "linux")))]
     {
         HotkeyCapability {
             supported: false,
             platform: std::env::consts::OS,
             backend: "none",
-            reason: "当前桌面环境（如 Linux Wayland）限制后台读取全局键盘状态，全局热键已自动降级为仅聚焦可用",
+            reason: "当前桌面环境限制后台读取全局键盘状态，全局热键已自动降级为仅聚焦可用",
         }
     }
 }
@@ -543,7 +563,97 @@ fn os_key_down(vk: i32) -> bool {
     unsafe { codes.iter().any(|&code| CGEventSourceKeyState(1, code)) }
 }
 
-#[cfg(not(any(windows, target_os = "macos")))]
+/// 将 Windows VK 虚拟键码映射为 X11 KeySym，供 Linux X11 动态 libX11 轮询复用。
+#[allow(dead_code)]
+pub fn vk_to_x11_keysyms(vk: i32) -> &'static [u64] {
+    match vk {
+        0x10 => &[0xFFE1, 0xFFE2], // Shift_L / Shift_R
+        0xA0 => &[0xFFE1],
+        0xA1 => &[0xFFE2],
+        0x11 => &[0xFFE3, 0xFFE4], // Control_L / Control_R
+        0xA2 => &[0xFFE3],
+        0xA3 => &[0xFFE4],
+        0x12 => &[0xFFE9, 0xFFEA], // Alt_L / Alt_R
+        0xA4 => &[0xFFE9],
+        0xA5 => &[0xFFEA],
+        0x5B => &[0xFFEB],         // Super_L
+        0x5C => &[0xFFEC],         // Super_R
+        0x1B => &[0xFF1B],         // Escape
+        0x20 => &[0x0020],         // space
+        0x09 => &[0xFF09],         // Tab
+        0x0D => &[0xFF0D],         // Return
+        0x14 => &[0xFFE5],         // Caps_Lock
+        0xC0 => &[0x0060],         // grave (`)
+        0x2D => &[0xFF63],         // Insert
+        0x2E => &[0xFFFF],         // Delete
+        0x24 => &[0xFF50],         // Home
+        0x23 => &[0xFF57],         // End
+        0x21 => &[0xFF55],         // Page_Up
+        0x22 => &[0xFF56],         // Page_Down
+        0x13 => &[0xFF13],         // Pause
+        0x91 => &[0xFF14],         // Scroll_Lock
+        0x41 => &[0x0061],
+        0x42 => &[0x0062],
+        0x43 => &[0x0063],
+        0x44 => &[0x0064],
+        0x45 => &[0x0065],
+        0x46 => &[0x0066],
+        0x47 => &[0x0067],
+        0x48 => &[0x0068],
+        0x49 => &[0x0069],
+        0x4A => &[0x006A],
+        0x4B => &[0x006B],
+        0x4C => &[0x006C],
+        0x4D => &[0x006D],
+        0x4E => &[0x006E],
+        0x4F => &[0x006F],
+        0x50 => &[0x0070],
+        0x51 => &[0x0071],
+        0x52 => &[0x0072],
+        0x53 => &[0x0073],
+        0x54 => &[0x0074],
+        0x55 => &[0x0075],
+        0x56 => &[0x0076],
+        0x57 => &[0x0077],
+        0x58 => &[0x0078],
+        0x59 => &[0x0079],
+        0x5A => &[0x007A],
+        0x30 => &[0x0030],
+        0x31 => &[0x0031],
+        0x32 => &[0x0032],
+        0x33 => &[0x0033],
+        0x34 => &[0x0034],
+        0x35 => &[0x0035],
+        0x36 => &[0x0036],
+        0x37 => &[0x0037],
+        0x38 => &[0x0038],
+        0x39 => &[0x0039],
+        0x70 => &[0xFFBE],
+        0x71 => &[0xFFBF],
+        0x72 => &[0xFFC0],
+        0x73 => &[0xFFC1],
+        0x74 => &[0xFFC2],
+        0x75 => &[0xFFC3],
+        0x76 => &[0xFFC4],
+        0x77 => &[0xFFC5],
+        0x78 => &[0xFFC6],
+        0x79 => &[0xFFC7],
+        0x7A => &[0xFFC8],
+        0x7B => &[0xFFC9],
+        _ => &[],
+    }
+}
+
+#[cfg(target_os = "linux")]
+fn os_key_down(vk: i32) -> bool {
+    let syms = vk_to_x11_keysyms(vk);
+    if syms.is_empty() {
+        return false;
+    }
+    crate::platform::linux_x11::is_any_keysym_down(syms)
+}
+
+#[cfg(not(any(windows, target_os = "macos", target_os = "linux")))]
 fn os_key_down(_vk: i32) -> bool {
     false
 }
@@ -769,6 +879,17 @@ mod tests {
         assert_eq!(vk_to_cg_keycodes(0x50), &[35]);
         assert_eq!(vk_to_cg_keycodes(0x77), &[100]);
         assert!(vk_to_cg_keycodes(0x05).is_empty());
+    }
+
+    #[test]
+    fn linux_x11_keysym_mapping_covers_modifiers_letters_fn_and_esc() {
+        assert_eq!(vk_to_x11_keysyms(VK_ESCAPE), &[0xFF1B]);
+        assert_eq!(vk_to_x11_keysyms(0x20), &[0x0020]);
+        assert_eq!(vk_to_x11_keysyms(0xA5), &[0xFFEA]);
+        assert_eq!(vk_to_x11_keysyms(0x12), &[0xFFE9, 0xFFEA]);
+        assert_eq!(vk_to_x11_keysyms(0x50), &[0x0070]);
+        assert_eq!(vk_to_x11_keysyms(0x77), &[0xFFC5]);
+        assert!(vk_to_x11_keysyms(0x05).is_empty());
     }
 
     #[test]

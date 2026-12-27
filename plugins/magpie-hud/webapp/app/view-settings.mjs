@@ -1135,6 +1135,7 @@ export function renderSettingsView(body, actEl, ctx) {
 
   const hkCfg = s.hotkeys ?? { enabled: true, voice: "RightAlt", toggleHud: "Alt+Space", summonPet: "Alt+Shift+P" };
   const hkCap = store.displays?.hotkeyCapability ?? null;
+  const platCap = store.displays?.platformCapabilities ?? null;
   const hkUnsupported = hkCap && hkCap.supported === false;
   const hkDesc = hkUnsupported
     ? `当前环境不支持全局热键：${hkCap.reason || "受限桌面环境，已自动降级为仅聚焦可用"}`
@@ -1149,6 +1150,21 @@ export function renderSettingsView(body, actEl, ctx) {
     hkDesc,
     hkToggle,
   ));
+  if (platCap) {
+    const capFlags = [
+      `显示服务: ${platCap.displayServer || "unknown"}`,
+      platCap.tray ? "托盘: 可用" : "托盘: 无",
+      platCap.clickThrough ? "点击穿透: 可用" : "点击穿透: 降级",
+      platCap.globalHotkeys ? "全局热键: 可用" : "全局热键: 仅聚焦",
+    ];
+    if (platCap.hideDegradesToExit) capFlags.push("隐藏退化为安全退出");
+    const capBadge = el("span", "pill", `${platCap.platform || "os"} · ${platCap.displayServer || "unknown"}`);
+    g3.append(makeRow(
+      "原生壳平台能力矩阵",
+      `${capFlags.join(" · ")}${platCap.notes ? ` — ${platCap.notes}` : ""}`,
+      capBadge,
+    ));
+  }
 
   const hkVoiceInp = document.createElement("input");
   hkVoiceInp.type = "text";
@@ -1833,6 +1849,108 @@ export function renderSettingsView(body, actEl, ctx) {
       },
     });
   });
+
+  const exportBundleBtn = el("button", "mh-btn xs", "导出跨机迁移包");
+  exportBundleBtn.type = "button";
+  exportBundleBtn.addEventListener("click", async () => {
+    try {
+      const bundle = await api.exportMigration({ includeSecrets: false });
+      const blob = new Blob([JSON.stringify(bundle, null, 2)], { type: "application/json" });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement("a");
+      a.href = url;
+      a.download = `magpie-hud-migration-v${bundle.appVersion || "0.5.1"}.json`;
+      a.click();
+      setTimeout(() => URL.revokeObjectURL(url), 1000);
+      const c = bundle.counts || {};
+      actions.toast?.({
+        title: "跨机迁移包已导出（已自动脱敏）",
+        detail: `含配置、${c.notes || 0} 篇便签、${c.todos || 0} 条待办、${c.petPacks || 0} 个自定义皮肤包`,
+        kind: "ok",
+      });
+    } catch (error) {
+      actions.toast?.({ title: "导出迁移包失败", detail: String(error?.message ?? error), kind: "bad" });
+    }
+  });
+
+  const importBundleInput = document.createElement("input");
+  importBundleInput.type = "file";
+  importBundleInput.accept = ".json,application/json";
+  importBundleInput.hidden = true;
+  importBundleInput.addEventListener("change", async () => {
+    const file = importBundleInput.files?.[0];
+    importBundleInput.value = "";
+    if (!file) return;
+    try {
+      const parsed = JSON.parse(await file.text());
+      const preview = await api.inspectMigration(parsed);
+      if (!preview?.ok) {
+        actions.toast?.({
+          title: "迁移包校验未通过",
+          detail: (preview?.errors || []).join("；") || preview?.error || "格式或校验和异常",
+          kind: "bad",
+        });
+        return;
+      }
+      const c = preview.counts || {};
+      const items = [
+        {
+          label: "版本兼容性",
+          detail: preview.compatibility?.message || "兼容",
+          badge: `v${preview.compatibility?.sourceVersion || "?"} → v${preview.compatibility?.targetVersion || "?"}`,
+          tone: preview.compatibility?.status === "compatible" ? "ok" : "warn",
+        },
+        {
+          label: "迁移内容清单",
+          detail: `设置 ${c.settings || 0} 份 · 便签 ${c.notes || 0} 篇 · 待办 ${c.todos || 0} 条 · 皮肤包 ${preview.packAudit?.valid || 0} 个有效${preview.packAudit?.rejected?.length ? `（${preview.packAudit.rejected.length} 个未通过安全校验已拦截）` : ""}`,
+          badge: "已校验 SHA-256",
+          tone: "live",
+        },
+      ];
+      for (const w of (preview.warnings || []).slice(0, 3)) {
+        items.push({ label: "兼容提示", detail: w, badge: "提示", tone: "warn" });
+      }
+      openConfirmDialog({
+        title: "导入跨机迁移包",
+        subtitle: `将从 ${file.name} 恢复配置、Markdown 便签、待办与自定义皮肤包，导入前会自动创建本机快照备份。`,
+        items,
+        checkboxes: [
+          {
+            id: "replaceMode",
+            label: "覆盖模式（清空本机旧便签/待办并完全替换为迁移包）",
+            desc: "默认不勾选：按 ID 智能合并，保留本机敏感密钥与较新便签",
+            checked: false,
+          },
+        ],
+        confirmLabel: "确认导入迁移包",
+        onConfirm: async (checked, ui) => {
+          ui.setBusy("正在备份当前状态并导入迁移包…");
+          const res = await api.importMigration(parsed, { mode: checked.replaceMode ? "replace" : "merge" });
+          await actions.refreshAll();
+          if (res?.ok) {
+            const sm = res.summary || {};
+            ui.setDone(`迁移完成：便签 +${sm.notesAdded || 0}/更新 ${sm.notesUpdated || 0}，待办 +${sm.todosAdded || 0}，皮肤包 +${sm.packsInstalled || 0}。`);
+            actions.toast?.({ title: "跨机迁移导入成功", kind: "ok" });
+          } else {
+            ui.setError(res?.error || "迁移包导入失败");
+          }
+        },
+      });
+    } catch (error) {
+      actions.toast?.({ title: "解析迁移包失败", detail: String(error?.message ?? error), kind: "bad" });
+    }
+  });
+  const importBundleBtn = el("button", "mh-btn ghost xs", "导入跨机迁移包");
+  importBundleBtn.type = "button";
+  importBundleBtn.addEventListener("click", () => importBundleInput.click());
+
+  g8.append(makeRow(
+    "跨设备一键迁移（设置 + 便签 + 待办 + 皮肤包）",
+    "导出默认脱敏 API 密钥并带 SHA-256 校验；导入前自动备份本机数据、提示版本兼容性并对皮肤包 SVG 二次安全净化",
+    exportBundleBtn,
+    importBundleBtn,
+    importBundleInput,
+  ));
 
   g8.append(makeRow(
     "配置备份、迁移与重置",
