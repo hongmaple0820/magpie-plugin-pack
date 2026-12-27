@@ -5,7 +5,9 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { ensureDesktopBinary } from "../lib/desktop.mjs";
 import {
+  DEFAULT_RELEASE_PUBLIC_KEYS,
   generateEd25519KeyPair,
+  publicKeyFingerprint,
   sha256Buffer,
   signManifest,
 } from "../lib/updater-verify.mjs";
@@ -135,6 +137,54 @@ test("ensureDesktopBinary verifies Ed25519 signed release-manifest.json and fail
     });
     assert.equal(evilRes.ok, false);
     assert.match(evilRes.error, /SHA-256 校验失败/);
+  } finally {
+    rmSync(work, { recursive: true, force: true });
+  }
+});
+
+test("DEFAULT_RELEASE_PUBLIC_KEYS pins the official Ed25519 key and rejects forged manifests without env overrides", async () => {
+  assert.ok(DEFAULT_RELEASE_PUBLIC_KEYS.length >= 1, "DEFAULT_RELEASE_PUBLIC_KEYS must pin at least one official key");
+  assert.equal(publicKeyFingerprint(DEFAULT_RELEASE_PUBLIC_KEYS[0]), "ff9f67051563a01f");
+
+  const work = mkdtempSync(join(tmpdir(), "mh-ed25519-default-"));
+  const emptyPluginDir = join(work, "plugin");
+  const rogueKp = generateEd25519KeyPair();
+  const binBytes = Buffer.from("\x7fELF-magpie-hud-rogue-binary-payload-0123456789");
+  const binHash = sha256Buffer(binBytes);
+  const forgedManifest = signManifest(
+    {
+      schemaVersion: 1,
+      version: "0.9.9",
+      base: "https://example.invalid/hud-v0.9.9",
+      publishedAt: "2026-12-27T00:00:00Z",
+      notes: "forged with rogue key",
+      minSupported: "0.4.0",
+      files: [{ name: "magpie-hud-native-linux-x64", size: binBytes.length, sha256: binHash }],
+    },
+    rogueKp.privateKeyPem,
+  );
+
+  try {
+    const res = await ensureDesktopBinary({
+      version: "0.9.9",
+      platform: "linux",
+      arch: "x64",
+      env: { MAGPIE_AGENTS_HOME: work },
+      pluginDir: emptyPluginDir,
+      force: true,
+      fetchFn: async (url) => {
+        const u = String(url);
+        if (u.endsWith("SHA256SUMS.txt")) {
+          return { ok: true, status: 200, text: async () => `${binHash}  magpie-hud-native-linux-x64\n` };
+        }
+        if (u.endsWith("release-manifest.json")) {
+          return { ok: true, status: 200, text: async () => JSON.stringify(forgedManifest) };
+        }
+        return { ok: true, status: 200, arrayBuffer: async () => binBytes };
+      },
+    });
+    assert.equal(res.ok, false);
+    assert.match(res.error, /Ed25519 清单验签失败/);
   } finally {
     rmSync(work, { recursive: true, force: true });
   }

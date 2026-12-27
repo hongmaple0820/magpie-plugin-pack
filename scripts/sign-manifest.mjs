@@ -172,7 +172,11 @@ export function verifyManifestCommand({
   if (pubkeyEnv && env?.[pubkeyEnv]) {
     extraKeys.push(env[pubkeyEnv]);
   }
-  const pinnedKeys = resolvePinnedReleasePublicKeys(env, extraKeys);
+  const hasExplicitKey = Boolean(extraKeys.length > 0 || env?.MAGPIE_HUD_RELEASE_PUBKEYS || env?.MAGPIE_HUD_RELEASE_PUBKEY_FILE);
+  const hasManifestSig = typeof parsed?.signature === "string" && parsed.signature.trim().length > 0;
+  const pinnedKeys = (requireSignature || hasExplicitKey || hasManifestSig)
+    ? resolvePinnedReleasePublicKeys(env, extraKeys)
+    : [];
   const res = verifyReleaseManifestFiles({
     manifest: parsed,
     dir: dir ? resolve(dir) : dirname(absManifest),

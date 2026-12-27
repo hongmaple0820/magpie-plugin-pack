@@ -499,11 +499,15 @@ export async function ensureDesktopBinary({
 
     const exactTag = `hud-v${ver}`;
     let tag = exactTag;
-    const activePubKeys = resolvePinnedReleasePublicKeys(
-      env,
-      Array.isArray(pinnedPublicKeys) ? pinnedPublicKeys : (pinnedPublicKeys ? [pinnedPublicKeys] : []),
+    const extraKeys = Array.isArray(pinnedPublicKeys) ? pinnedPublicKeys : (pinnedPublicKeys ? [pinnedPublicKeys] : []);
+    const hasExplicitKeys = Boolean(
+      extraKeys.length > 0 ||
+        (env?.MAGPIE_HUD_RELEASE_PUBKEYS && String(env.MAGPIE_HUD_RELEASE_PUBKEYS).trim()) ||
+        (env?.MAGPIE_HUD_RELEASE_PUBKEY_FILE && String(env.MAGPIE_HUD_RELEASE_PUBKEY_FILE).trim()),
     );
-    const enforceSignature = Boolean(requireSignedManifest || activePubKeys.length > 0);
+    const activePubKeys = resolvePinnedReleasePublicKeys(env, extraKeys);
+    const hasVerifyKeys = activePubKeys.length > 0;
+    const strictRequireManifest = Boolean(requireSignedManifest || hasExplicitKeys);
     downloadState = { state: "downloading", asset: spec.binName, tag, bytes: 0, error: null, at: Date.now() };
 
     try {
@@ -556,7 +560,9 @@ export async function ensureDesktopBinary({
         sums = parseSha256Sums(await sumResp.res.text());
       }
 
-      // 1.5) 拉取并按需执行 Ed25519 清单验签（配置固定公钥或强制验签时 fail-closed 拒绝未签名/被篡改清单）
+      // 1.5) 拉取并执行 Ed25519 清单验签：
+      //   - 远端提供 release-manifest.json 且存在固定公钥（含内置官方公钥）时一律 fail-closed 强验签；
+      //   - 远端缺少清单（如历史 <= v0.5.1 旧 Release）时，仅在显式要求/显式传公钥时 fail-closed 拒绝，否则兼容走 SHA256SUMS.txt。
       let signatureVerified = false;
       const manifestUrl = releaseAssetUrl(tag, RELEASE_MANIFEST_FILENAME);
       const manifestResp = await fetchWithCandidates(mirrorCandidates(manifestUrl, env), fetchFn, 10_000);
@@ -565,31 +571,31 @@ export async function ensureDesktopBinary({
         try {
           parsedManifest = JSON.parse(await manifestResp.res.text());
         } catch {
-          if (enforceSignature) {
+          if (hasVerifyKeys || strictRequireManifest) {
             throw new Error(`Ed25519 清单解析失败: ${RELEASE_MANIFEST_FILENAME} 不是合法 JSON`);
           }
         }
         if (parsedManifest) {
-          if (enforceSignature) {
+          if (hasVerifyKeys || strictRequireManifest) {
             const sigRes = verifyManifestSignature(parsedManifest, activePubKeys);
             if (!sigRes.ok) {
               throw new Error(`Ed25519 清单验签失败 (${sigRes.reason})`);
             }
             signatureVerified = true;
-            // 强制验签模式下，以经 Ed25519 签名的清单哈希为唯一权威来源
+            // 验签通过后，以经 Ed25519 签名的清单哈希为唯一权威来源（免疫被伪造的 SHA256SUMS.txt）
             sums = new Map();
           }
           if (Array.isArray(parsedManifest.files)) {
             for (const item of parsedManifest.files) {
               const fname = basename(String(item?.name || "").trim());
               const hash = String(item?.sha256 || "").trim().toLowerCase();
-              if (fname && /^[a-f0-9]{64}$/.test(hash) && (enforceSignature || !sums.has(fname))) {
+              if (fname && /^[a-f0-9]{64}$/.test(hash) && (signatureVerified || !sums.has(fname))) {
                 sums.set(fname, hash);
               }
             }
           }
         }
-      } else if (enforceSignature) {
+      } else if (strictRequireManifest) {
         throw new Error(`缺少必需的签名清单 ${RELEASE_MANIFEST_FILENAME} (${manifestResp.error})`);
       }
 
@@ -600,7 +606,7 @@ export async function ensureDesktopBinary({
       let mainBytes = 0;
 
       for (const fname of files) {
-        if (enforceSignature && !sums.has(fname)) {
+        if ((signatureVerified || strictRequireManifest) && !sums.has(fname)) {
           throw new Error(`签名清单缺少目标资产哈希记录: ${fname}`);
         }
         const assetUrl = releaseAssetUrl(tag, fname);

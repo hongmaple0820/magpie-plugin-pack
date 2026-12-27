@@ -19,6 +19,7 @@ import { homedir, tmpdir } from "node:os";
 import { basename, dirname, join, resolve } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import {
+  DEFAULT_RELEASE_PUBLIC_KEYS,
   RELEASE_MANIFEST_FILENAME,
   resolvePinnedReleasePublicKeys,
   verifyManifestSignature,
@@ -340,11 +341,14 @@ export async function verifyGithubReleaseAssets(
   const releaseBase = ["https:/", "github.com", GITHUB_REPO, "releases", "download", encodeURIComponent(tag)].join("/");
   const sumUrl = `${releaseBase}/SHA256SUMS.txt`;
   const manifestUrl = `${releaseBase}/${RELEASE_MANIFEST_FILENAME}`;
-  const activePubKeys = resolvePinnedReleasePublicKeys(
-    env,
-    Array.isArray(pinnedPublicKeys) ? pinnedPublicKeys : (pinnedPublicKeys ? [pinnedPublicKeys] : []),
+  const extraKeys = Array.isArray(pinnedPublicKeys) ? pinnedPublicKeys : (pinnedPublicKeys ? [pinnedPublicKeys] : []);
+  const hasExplicitKeys = Boolean(
+    extraKeys.length > 0 ||
+      (env?.MAGPIE_HUD_RELEASE_PUBKEYS && String(env.MAGPIE_HUD_RELEASE_PUBKEYS).trim()) ||
+      (env?.MAGPIE_HUD_RELEASE_PUBKEY_FILE && String(env.MAGPIE_HUD_RELEASE_PUBKEY_FILE).trim()),
   );
-  const enforceSignature = Boolean(requireSignedManifest || activePubKeys.length > 0);
+  const activePubKeys = resolvePinnedReleasePublicKeys(env, extraKeys);
+  const enforceSignature = Boolean(requireSignedManifest || hasExplicitKeys);
   const attempts = Math.max(1, retries);
   let lastError = "fetch failed";
 
@@ -497,12 +501,18 @@ async function triggerGithubRustBuild(tag, { waitCi, verifyRelease, dryRun, mode
   runCmd("gh", ["run", "watch", String(match.databaseId), "--exit-status"]);
 
   if (verifyRelease) {
-    console.log(`==> [Verify] 核验 GitHub Release ${tag} 的 SHA256SUMS.txt 与 5 平台资产...`);
-    const check = await verifyGithubReleaseAssets(tag, { retries: 3, retryDelayMs: 3000 });
+    console.log(`==> [Verify] 核验 GitHub Release ${tag} 的 SHA256SUMS.txt、Ed25519 签名清单与 5 平台资产...`);
+    const check = await verifyGithubReleaseAssets(tag, {
+      retries: 3,
+      retryDelayMs: 3000,
+      requireSignedManifest: DEFAULT_RELEASE_PUBLIC_KEYS.length > 0,
+    });
     if (!check.ok) {
       throw new Error(`Release ${tag} 资产核验未通过：${check.error || check.missing.join(", ")}（已阻止发布 npm）`);
     }
-    console.log(`✓ Release ${tag} 资产校验通过（${REQUIRED_RELEASE_ASSETS.length} 项核心二进制均在 SHA256SUMS.txt 中）`);
+    console.log(
+      `✓ Release ${tag} 资产校验通过（${REQUIRED_RELEASE_ASSETS.length} 项核心二进制齐全${check.signatureOk ? "，Ed25519 签名验证通过" : ""}）`,
+    );
   }
 }
 

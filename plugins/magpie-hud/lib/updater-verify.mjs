@@ -42,7 +42,10 @@ export const MANIFEST_SIGNED_FIELDS = Object.freeze([
  * 官方固定发布公钥列表（SPKI base64 或 PEM，支持多把公钥平滑轮换）。
  * 亦可通过环境变量 MAGPIE_HUD_RELEASE_PUBKEYS / MAGPIE_HUD_RELEASE_PUBKEY_FILE 追加或覆写。
  */
-export const DEFAULT_RELEASE_PUBLIC_KEYS = Object.freeze([]);
+export const DEFAULT_RELEASE_PUBLIC_KEYS = Object.freeze([
+  // Official Magpie release Ed25519 SPKI public key #1 (fp=ff9f67051563a01f, 2026-12-27)
+  "MCowBQYDK2VwAyEABHQbbUY/RO2lKWfaoIFVUGxGIAmT7MGqd0xUNCADrIA=",
+]);
 
 /**
  * 确定性键名升序 JSON 序列化（支持嵌套对象与数组，跳过 undefined 对象字段）。

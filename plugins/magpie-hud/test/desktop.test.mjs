@@ -211,6 +211,9 @@ test("ensureDesktopBinary downloads, verifies SHA-256, falls back on 404, and re
           if (String(url).includes("SHA256SUMS.txt")) {
             return { ok: true, status: 200, text: async () => `${"0".repeat(64)}  magpie-hud-native-linux-x64\n` };
           }
+          if (String(url).includes("release-manifest.json")) {
+            return { ok: false, status: 404, text: async () => "" };
+          }
           return { ok: true, status: 200, arrayBuffer: async () => Buffer.from("tampered-linux-elf-payload") };
         },
       });
