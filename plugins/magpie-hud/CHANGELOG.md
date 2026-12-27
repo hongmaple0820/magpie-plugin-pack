@@ -1,5 +1,13 @@
 # 变更记录 · 鹊楼 (magpie-hud)
 
+## 0.5.2 — 2026-12-27
+
+### 跨平台原生壳收敛、Ed25519 签验、一键跨机迁移与桌宠交互增强
+- **macOS / Linux 原生壳收敛（`desktop-rust/src/{platform,hotkey,hud_window,main}.rs`、`lib/pageservice.mjs`、`webapp/app/view-settings.mjs`）**：macOS 补齐全空间置顶、非抢焦显隐与 CoreGraphics 光标/按键轮询；Linux 区分 X11/Wayland 并动态加载 `libX11.so.6` 提供光标、热键与 `_NET_WORKAREA` 工作区，无托盘无热键时隐藏安全退化为退出；统一上报 `platformCapabilities` 矩阵至设置页（Rust 单测 61/61）。
+- **Ed25519 清单验签接入运行时下载与发版（`lib/{updater-verify,desktop}.mjs`）**：新增密钥生成、签名、目录验签能力；`ensureDesktopBinary()` 在配置固定公钥或强制验签时 fail-closed 校验证书并拦截篡改或伪造 `SHA256SUMS.txt`。
+- **一键跨机迁移（`lib/{migration,pageservice,standalone}.mjs`、`webapp/{shared/api,app/view-settings}.mjs`）**：支持设置、Markdown 便签、待办与自定义皮肤包一键导出/导入（默认脱敏 API Key 并清零硬件 `screen`、SHA-256 校验、版本兼容提示、导入前自动备份与 SVG 白名单二次净化），打通 HTTP API、独立 CLI `export/import` 与设置页入口。
+- **桌宠与远程自愈体验增强**：新增图标化桌宠标签页、小鹊啄食动作、三栏滚动布局与远程 Hub 自愈联动。
+
 ## 0.5.1 — 2026-12-24
 
 ### 站点数据双源分工、Release 校验隔离与 CI 工作流升级
