@@ -313,8 +313,12 @@ function createArchive(stageParentDir, bundleFolderName, outFilePath, format) {
 
 export function writeSha256Sums(outDir, { exclude = ["SHA256SUMS.txt"] } = {}) {
   const skip = new Set(exclude);
+  const isMetaFile = (name) =>
+    skip.has(name) ||
+    /^SHA256SUMS(?:-[A-Za-z0-9._-]+)?\.txt$/.test(name) ||
+    /^release-manifest(?:-[A-Za-z0-9._-]+)?\.json$/.test(name);
   const files = readdirSync(outDir)
-    .filter((name) => !skip.has(name) && statSync(join(outDir, name)).isFile())
+    .filter((name) => !isMetaFile(name) && statSync(join(outDir, name)).isFile())
     .sort((a, b) => a.localeCompare(b));
   const lines = files.map((name) => {
     const hash = createHash("sha256").update(readFileSync(join(outDir, name))).digest("hex").toLowerCase();

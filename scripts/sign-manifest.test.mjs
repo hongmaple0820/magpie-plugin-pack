@@ -131,6 +131,9 @@ test("packOfflineBundles embeds signed OFFLINE-MANIFEST.json and emits signed re
     assert.equal(check.signatureOk, true);
     assert.ok(check.checkedFiles >= 3, "manifest should cover bundle + nest/hud tarballs");
 
+    const sumsText = readFileSync(res.sums.path, "utf8");
+    assert.ok(!sumsText.includes("release-manifest.json"), "SHA256SUMS.txt should exclude release-manifest*.json");
+
     // 验证离线包内嵌 OFFLINE-MANIFEST.json 且签名合法
     const tgzPath = res.bundles[0].path;
     const extractDir = join(work, "extracted");

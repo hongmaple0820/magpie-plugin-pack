@@ -179,6 +179,7 @@ jobs:
 
             ### 3. 在线按需拉取单平台二进制（由轻量 npm 版 `magpie-hud` 自动下载并校验）
             - `magpie-hud-native.exe` + `WebView2Loader.dll` / `magpie-hud-native-darwin-*` / `magpie-hud-native-linux-*`
-            - 校验文件：`SHA256SUMS.txt`
+            - 校验文件：`SHA256SUMS.txt`（独立安装包校验见 `SHA256SUMS-standalone.txt`）
+            - Ed25519 签名清单：`release-manifest.json` / `release-manifest-standalone.json`（官方公钥指纹 `ff9f67051563a01f`）
           files: |
             release-assets/*

@@ -60,6 +60,18 @@ jobs:
       - uses: oven-sh/setup-bun@v2
         with:
           bun-version: latest
+      - name: Ensure Windows NSIS (makensis) is on PATH
+        if: startsWith(matrix.os, 'windows')
+        shell: bash
+        run: |
+          for dir in "/c/Program Files (x86)/NSIS" "/c/Program Files/NSIS"; do
+            if [ -x "$dir/makensis.exe" ]; then
+              echo "$dir" >> "$GITHUB_PATH"
+              echo "Found NSIS at $dir"
+              "$dir/makensis.exe" -VERSION || true
+              break
+            fi
+          done
       - name: Install Linux GTK / WebKitGTK & packaging dependencies
         if: startsWith(matrix.os, 'ubuntu')
         run: |
@@ -139,10 +151,11 @@ jobs:
           echo "RELEASE_TAG=$RELEASE_TAG" >> "$GITHUB_ENV"
           TAG_VER="${RELEASE_TAG#hud-standalone-v}"
           TAG_VER="${TAG_VER#hud-v}"
-          export TAG_VER
+          RELEASE_BASE="${{ github.server_url }}/${{ github.repository }}/releases/download/${RELEASE_TAG}"
+          export TAG_VER RELEASE_BASE
           mkdir -p release-standalone
           find standalone-artifacts -type f ! -name 'SHA256SUMS*.txt' ! -name 'release-manifest*.json' -exec cp {} release-standalone/ \;
-          node -e "import { writeSha256Sums, writeSignedReleaseManifest } from './scripts/build-standalone.mjs'; writeSignedReleaseManifest('release-standalone', null, { filename: 'release-manifest-standalone.json', version: process.env.TAG_VER }); writeSha256Sums('release-standalone', null, { filename: 'SHA256SUMS-standalone.txt' });"
+          node -e "import { writeSha256Sums, writeSignedReleaseManifest } from './scripts/build-standalone.mjs'; writeSignedReleaseManifest('release-standalone', null, { filename: 'release-manifest-standalone.json', version: process.env.TAG_VER, base: process.env.RELEASE_BASE }); writeSha256Sums('release-standalone', null, { filename: 'SHA256SUMS-standalone.txt' });"
           if [ -n "${MAGPIE_RELEASE_ED25519_PUBLIC_KEY:-}" ]; then
             node scripts/sign-manifest.mjs verify --manifest release-standalone/release-manifest-standalone.json --dir release-standalone --pubkey-env MAGPIE_RELEASE_ED25519_PUBLIC_KEY --require-signature
           else
@@ -150,8 +163,23 @@ jobs:
           fi
           cat release-standalone/SHA256SUMS-standalone.txt
           ls -lh release-standalone/
+      - name: Avoid concurrent Release creation race with hud-native
+        if: startsWith(env.RELEASE_TAG, 'hud-v')
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          for i in 1 2 3 4 5; do
+            if gh release view "$RELEASE_TAG" >/dev/null 2>&1; then
+              echo "Release $RELEASE_TAG already exists, proceeding to attach standalone assets."
+              exit 0
+            fi
+            echo "Waiting for hud-native to create Release $RELEASE_TAG ($i/5)..."
+            sleep 5
+          done
+          echo "Proceeding to attach/create Release $RELEASE_TAG."
       - uses: softprops/action-gh-release@v3
         with:
           tag_name: ${{ env.RELEASE_TAG }}
+          make_latest: false
           files: |
             release-standalone/*
