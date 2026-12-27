@@ -64,14 +64,30 @@ jobs:
         if: startsWith(matrix.os, 'windows')
         shell: bash
         run: |
+          NSIS_DIR=""
           for dir in "/c/Program Files (x86)/NSIS" "/c/Program Files/NSIS"; do
             if [ -x "$dir/makensis.exe" ]; then
-              echo "$dir" >> "$GITHUB_PATH"
-              echo "Found NSIS at $dir"
-              "$dir/makensis.exe" -VERSION || true
+              NSIS_DIR="$dir"
               break
             fi
           done
+          if [ -z "$NSIS_DIR" ]; then
+            echo "NSIS not preinstalled, installing via Chocolatey..."
+            choco install nsis -y --no-progress || winget install --id NSIS.NSIS --exact --silent --accept-package-agreements --accept-source-agreements
+            for dir in "/c/Program Files (x86)/NSIS" "/c/Program Files/NSIS"; do
+              if [ -x "$dir/makensis.exe" ]; then
+                NSIS_DIR="$dir"
+                break
+              fi
+            done
+          fi
+          if [ -n "$NSIS_DIR" ]; then
+            echo "$NSIS_DIR" >> "$GITHUB_PATH"
+            echo "Found NSIS at $NSIS_DIR"
+            "$NSIS_DIR/makensis.exe" -VERSION || true
+          else
+            echo "::warning::makensis not available after fallback install"
+          fi
       - name: Install Linux GTK / WebKitGTK & packaging dependencies
         if: startsWith(matrix.os, 'ubuntu')
         run: |
