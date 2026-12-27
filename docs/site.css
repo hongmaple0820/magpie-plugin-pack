@@ -3566,11 +3566,38 @@ html[lang='zh-CN'] .hero-title-2 {
 
 @media (max-width: 640px) {
   .sponsor-ribbon-inner {
-    flex-wrap: wrap;
-    gap: 8px;
+    gap: 6px;
+    min-height: 36px;
+    padding-top: 5px;
+    padding-bottom: 5px;
+  }
+  .sponsor-ribbon-tag {
+    display: none;
+  }
+  .sponsor-slide {
+    flex-wrap: nowrap;
+    align-items: center;
+    gap: 6px;
+    font-size: 12px;
+    line-height: 1.25;
+    white-space: nowrap;
+    overflow: hidden;
+  }
+  .sponsor-slide strong {
+    flex: 0 1 auto;
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+  .sponsor-slide-text {
+    display: none;
+  }
+  .sponsor-slide-cta {
+    flex: none;
+    font-size: 11px;
   }
   .sponsor-ribbon-actions {
-    margin-left: auto;
+    gap: 3px;
   }
   .sponsor-card,
   .sponsor-side {
