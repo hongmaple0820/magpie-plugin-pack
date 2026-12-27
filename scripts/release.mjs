@@ -14,8 +14,8 @@
  *   pack       仅校验、测试并打包到 dist/，不推 Git、不发 npm
  */
 import { execFileSync, spawnSync } from "node:child_process";
-import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
-import { homedir } from "node:os";
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { homedir, tmpdir } from "node:os";
 import { basename, dirname, join, resolve } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import {
@@ -528,7 +528,7 @@ function printHelp() {
   --wait-ci               等待 GitHub Actions 完成（split / github 模式默认开启）
   --no-wait-ci            不等待 CI 直接继续（不推荐；可能出现 npm 领先于 Release 的 404 窗口）
   --skip-release-verify   跳过下载 SHA256SUMS.txt 核验 5 平台资产
-  --dry-run               完整演练（不执行 git push / git tag / npm publish）
+  --dry-run               完整演练（零工作区磁盘副作用：不改写版本文件、不留 dist/、不推 Git / 不发 npm）
   --skip-tests            跳过单元测试与打包检查
   --skip-git              split 模式下跳过 git push / 打标签
   --allow-dirty           允许有未提交改动
@@ -547,9 +547,17 @@ export async function runRelease(argv = process.argv.slice(2), root = REPO_ROOT)
 
   let versions = readRepoVersions(root);
   if (opts.version) {
-    console.log(`==> [Version] 同步版本至 ${opts.version}...`);
-    versions = syncRepoVersions(opts.version, root);
-    if (!opts.dryRun) {
+    if (opts.dryRun) {
+      console.log(`[dry-run] 将同步版本至 ${opts.version}（package.json / plugins/*/package.json / Cargo.toml / package-lock.json，dry-run 零磁盘写入）`);
+      versions = {
+        root: opts.version,
+        hud: opts.version,
+        nest: opts.version,
+        rust: versions.rust ? opts.version : null,
+      };
+    } else {
+      console.log(`==> [Version] 同步版本至 ${opts.version}...`);
+      versions = syncRepoVersions(opts.version, root);
       npmCmd(["install", "--package-lock-only", "--no-audit", "--no-fund"], { cwd: root });
     }
   }
@@ -581,7 +589,11 @@ export async function runRelease(argv = process.argv.slice(2), root = REPO_ROOT)
 
   // 可选：显式传 --build-rust 时才在本地编 Windows Rust；默认直接交由 GitHub Actions 云端编 4 平台
   if (opts.buildRust && !opts.skipRust && (opts.target === "all" || opts.target === "hud")) {
-    buildLocalRustOptional(root);
+    if (opts.dryRun) {
+      console.log("[dry-run] 将在本机运行 cargo test / cargo build --release 与 --selftest-chrome");
+    } else {
+      buildLocalRustOptional(root);
+    }
   }
 
   // 运行全部测试与轻量打包契约检查
@@ -589,52 +601,58 @@ export async function runRelease(argv = process.argv.slice(2), root = REPO_ROOT)
     runTestSuites(root, opts.target);
   }
 
-  const distDir = join(root, "dist");
+  const distDir = opts.dryRun ? mkdtempSync(join(tmpdir(), "magpie-release-dry-")) : join(root, "dist");
   const tarballs = {};
 
-  // 先在本地打轻量包并校验包体（先失败早退出，尚未碰远端 Git 与 npm）
-  if (opts.mode !== "github") {
-    mkdirSync(distDir, { recursive: true });
-    if (opts.target === "all" || opts.target === "nest") {
-      tarballs.nest = packWorkspace(join(root, "plugins/magpie-nest"), distDir);
-      console.log(`✓ 已打包 magpie-nest -> ${tarballs.nest.path} (${Math.round(tarballs.nest.size / 1024)} KB)`);
-    }
-    if (opts.target === "all" || opts.target === "hud") {
-      tarballs.hud = packWorkspace(join(root, "plugins/magpie-hud"), distDir);
-      const check = inspectLightweightHudTarball(listTarEntries(tarballs.hud.path), tarballs.hud.size);
-      console.log(`✓ 已打包轻量 magpie-hud -> ${tarballs.hud.path} (${Math.round(tarballs.hud.size / 1024)} KB)`);
-      if (!check.ok) {
-        throw new Error(`轻量包校验失败：heavy=${check.heavy.join(",") || "none"}, hasEntry=${check.hasEntry}, sizeOk=${check.sizeOk}`);
+  try {
+    // 先在本地打轻量包并校验包体（先失败早退出，尚未碰远端 Git 与 npm）
+    if (opts.mode !== "github") {
+      mkdirSync(distDir, { recursive: true });
+      if (opts.target === "all" || opts.target === "nest") {
+        tarballs.nest = packWorkspace(join(root, "plugins/magpie-nest"), distDir);
+        console.log(`✓ 已打包 magpie-nest -> ${tarballs.nest.path} (${Math.round(tarballs.nest.size / 1024)} KB)`);
+      }
+      if (opts.target === "all" || opts.target === "hud") {
+        tarballs.hud = packWorkspace(join(root, "plugins/magpie-hud"), distDir);
+        const check = inspectLightweightHudTarball(listTarEntries(tarballs.hud.path), tarballs.hud.size);
+        console.log(`✓ 已打包轻量 magpie-hud -> ${tarballs.hud.path} (${Math.round(tarballs.hud.size / 1024)} KB)`);
+        if (!check.ok) {
+          throw new Error(`轻量包校验失败：heavy=${check.heavy.join(",") || "none"}, hasEntry=${check.hasEntry}, sizeOk=${check.sizeOk}`);
+        }
       }
     }
-  }
 
-  // 第一步（先 GitHub Release）：推送 main + hud-v<ver> 并等待云端 5 平台资产全部就绪
-  if ((opts.mode === "split" || opts.mode === "github") && !opts.skipGit && (opts.target === "all" || opts.target === "hud")) {
-    await triggerGithubRustBuild(
-      `hud-v${version}`,
-      { waitCi: opts.waitCi, verifyRelease: opts.verifyRelease, dryRun: opts.dryRun, mode: opts.mode },
-      root,
-    );
-  } else if ((opts.mode === "split" || opts.mode === "github") && opts.target === "nest" && !opts.skipGit && !opts.dryRun) {
-    runCmd("git", ["push", "origin", "main"], { cwd: root });
-  }
+    // 第一步（先 GitHub Release）：推送 main + hud-v<ver> 并等待云端 5 平台资产全部就绪
+    if ((opts.mode === "split" || opts.mode === "github") && !opts.skipGit && (opts.target === "all" || opts.target === "hud")) {
+      await triggerGithubRustBuild(
+        `hud-v${version}`,
+        { waitCi: opts.waitCi, verifyRelease: opts.verifyRelease, dryRun: opts.dryRun, mode: opts.mode },
+        root,
+      );
+    } else if ((opts.mode === "split" || opts.mode === "github") && opts.target === "nest" && !opts.skipGit && !opts.dryRun) {
+      runCmd("git", ["push", "origin", "main"], { cwd: root });
+    }
 
-  // 第二步（再发 npm）：确认 GitHub Release 二进制与 SHA256SUMS.txt 就绪后再公布 npm 版本，彻底杜绝 404 窗口
-  if (opts.mode !== "github" && opts.mode !== "pack") {
-    if (!opts.dryRun) ensureNpmAuth(opts.registry);
-    else console.log(`\n[dry-run] 发布时将强制使用 ${opts.registry} 并校验 npm 登录授权`);
+    // 第二步（再发 npm）：确认 GitHub Release 二进制与 SHA256SUMS.txt 就绪后再公布 npm 版本，彻底杜绝 404 窗口
+    if (opts.mode !== "github" && opts.mode !== "pack") {
+      if (!opts.dryRun) ensureNpmAuth(opts.registry);
+      else console.log(`\n[dry-run] 发布时将强制使用 ${opts.registry} 并校验 npm 登录授权`);
 
-    if (tarballs.nest) await publishTarball("magpie-nest", versions.nest, tarballs.nest.path, opts);
-    if (tarballs.hud) await publishTarball("magpie-hud", versions.hud, tarballs.hud.path, opts);
-    if (!opts.keepDist) {
-      // 演练同样清理临时 dist/，避免把演练产物留在工作区造成脏工作区误判
+      if (tarballs.nest) await publishTarball("magpie-nest", versions.nest, tarballs.nest.path, opts);
+      if (tarballs.hud) await publishTarball("magpie-hud", versions.hud, tarballs.hud.path, opts);
+      if (!opts.dryRun && !opts.keepDist) {
+        rmSync(distDir, { recursive: true, force: true });
+      }
+    }
+  } finally {
+    // dry-run 始终彻底清理系统临时目录，保证工作区与临时目录均零残留
+    if (opts.dryRun) {
       rmSync(distDir, { recursive: true, force: true });
     }
   }
 
   console.log("\n=== 发版流程完成 ===");
-  return { ok: true, mode: opts.mode, target: opts.target, version, tarballs };
+  return { ok: true, dryRun: opts.dryRun, mode: opts.mode, target: opts.target, version, tarballs };
 }
 
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {

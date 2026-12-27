@@ -2,7 +2,7 @@ import { execFileSync } from "node:child_process";
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { basename, dirname, join } from "node:path";
 import {
@@ -11,6 +11,7 @@ import {
   inspectLightweightHudTarball,
   parseArgs,
   readRepoVersions,
+  runRelease,
   syncRepoVersions,
   validateVersionSync,
   verifyGithubReleaseAssets,
@@ -183,4 +184,71 @@ test("inspectLightweightHudTarball enforces small npm package without prebuilt b
   );
   assert.equal(heavyPosix.ok, false);
   assert.equal(heavyPosix.heavy.length, 2);
+});
+
+function snapshotTree(rootDir, rel = "") {
+  const out = {};
+  const base = rel ? join(rootDir, rel) : rootDir;
+  for (const ent of readdirSync(base, { withFileTypes: true }).sort((a, b) => a.name.localeCompare(b.name))) {
+    const nextRel = rel ? `${rel}/${ent.name}` : ent.name;
+    if (ent.isDirectory()) {
+      Object.assign(out, snapshotTree(rootDir, nextRel));
+    } else {
+      out[nextRel] = readFileSync(join(rootDir, nextRel), "utf8");
+    }
+  }
+  return out;
+}
+
+test("runRelease --dry-run --version produces zero workspace disk side effects", async () => {
+  const dir = mkdtempSync(join(tmpdir(), "magpie-rel-dry-"));
+  const offlineRegistry = ["http:", "", "127.0.0.1:1", ""].join("/");
+  try {
+    mkdirSync(join(dir, "plugins", "magpie-hud", "desktop-rust"), { recursive: true });
+    mkdirSync(join(dir, "plugins", "magpie-hud", "lib"), { recursive: true });
+    mkdirSync(join(dir, "plugins", "magpie-nest"), { recursive: true });
+
+    writeFileSync(join(dir, "package.json"), JSON.stringify({ name: "magpie-plugin-pack", version: "0.5.1" }, null, 2) + "\n");
+    writeFileSync(
+      join(dir, "plugins", "magpie-hud", "package.json"),
+      JSON.stringify({ name: "magpie-hud", version: "0.5.1", files: ["index.mjs", "lib"] }, null, 2) + "\n",
+    );
+    writeFileSync(join(dir, "plugins", "magpie-hud", "index.mjs"), "export function MagpieHudPlugin() {}\n");
+    writeFileSync(join(dir, "plugins", "magpie-hud", "lib", "desktop.mjs"), "export const ok = true;\n");
+    writeFileSync(
+      join(dir, "plugins", "magpie-hud", "desktop-rust", "Cargo.toml"),
+      '[package]\nname = "magpie-hud-native"\nversion = "0.5.1"\n',
+    );
+    writeFileSync(
+      join(dir, "plugins", "magpie-nest", "package.json"),
+      JSON.stringify({ name: "magpie-nest", version: "0.5.1", files: ["index.mjs"] }, null, 2) + "\n",
+    );
+    writeFileSync(join(dir, "plugins", "magpie-nest", "index.mjs"), "export function MockChannel() {}\n");
+
+    const before = snapshotTree(dir);
+
+    // 1. split 模式 + --dry-run + --version + --build-rust：不应修改版本文件、不创建 dist/、不写 lockfile
+    const splitRes = await runRelease(
+      ["--dry-run", "--version", "0.5.2", "--skip-tests", "--build-rust", "--registry", offlineRegistry],
+      dir,
+    );
+    assert.equal(splitRes.ok, true);
+    assert.equal(splitRes.dryRun, true);
+    assert.equal(splitRes.version, "0.5.2");
+    assert.deepEqual(snapshotTree(dir), before, "split --dry-run --version 必须对工作区零磁盘写入");
+    assert.equal(existsSync(join(dir, "dist")), false, "dry-run 不得在工作区创建 dist/");
+
+    // 2. pack 模式 + --dry-run + --version：同样零磁盘写入
+    const packRes = await runRelease(
+      ["--mode", "pack", "--dry-run", "--version", "0.5.3", "--skip-tests"],
+      dir,
+    );
+    assert.equal(packRes.ok, true);
+    assert.equal(packRes.dryRun, true);
+    assert.equal(packRes.version, "0.5.3");
+    assert.deepEqual(snapshotTree(dir), before, "pack --dry-run --version 必须对工作区零磁盘写入");
+    assert.equal(existsSync(join(dir, "dist")), false);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
 });
