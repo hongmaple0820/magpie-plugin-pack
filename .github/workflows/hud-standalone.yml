@@ -82,8 +82,9 @@ jobs:
             done
           fi
           if [ -n "$NSIS_DIR" ]; then
-            echo "$NSIS_DIR" >> "$GITHUB_PATH"
-            echo "Found NSIS at $NSIS_DIR"
+            WIN_NSIS_DIR="$(cygpath -w "$NSIS_DIR" 2>/dev/null || echo "$NSIS_DIR")"
+            echo "$WIN_NSIS_DIR" >> "$GITHUB_PATH"
+            echo "Found NSIS at $NSIS_DIR (Windows PATH: $WIN_NSIS_DIR)"
             "$NSIS_DIR/makensis.exe" -VERSION || true
           else
             echo "::warning::makensis not available after fallback install"
