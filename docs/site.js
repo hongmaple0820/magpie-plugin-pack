@@ -2491,7 +2491,7 @@
 
     function initSponsorRibbon() {
       const ribbon = document.getElementById('sponsorRibbon')
-      if (!ribbon) return
+      if (!ribbon || ribbon.getAttribute('data-mdc-unified') === '1') return
       const slides = Array.from(ribbon.querySelectorAll('[data-sponsor-slide]'))
       const prevBtn = document.getElementById('sponsorPrev')
       const nextBtn = document.getElementById('sponsorNext')

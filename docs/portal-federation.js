@@ -39,75 +39,10 @@
         (Slot 0 strictly locked to Master Official Site, sponsored:false, zero affiliate params) */
   function createRibbonController(mdc) {
     const ribbon = document.getElementById('sponsorRibbon')
-    if (!ribbon) return null
-    const viewport = ribbon.querySelector('.sponsor-ribbon-viewport')
-    const tagEl = ribbon.querySelector('.sponsor-ribbon-tag')
-    const dotsEl = document.getElementById('sponsorDots')
-    const prevBtn = document.getElementById('sponsorPrev')
-    const nextBtn = document.getElementById('sponsorNext')
-    if (!viewport) return null
+    if (!ribbon || !mdc || typeof mdc.mountUnifiedCarousel !== 'function') return null
 
-    try {
-      if (window.sessionStorage && window.sessionStorage.getItem(RIBBON_STORAGE_KEY) === '1') {
-        ribbon.hidden = true
-        return null
-      }
-    } catch (_) {}
-
-    const header = document.querySelector('.site-header')
-    const syncTop = () => {
-      if (header) ribbon.style.top = Math.round(header.getBoundingClientRect().height) + 'px'
-    }
-    syncTop()
-    window.addEventListener('resize', syncTop, { passive: true })
-
-    let slides = []
-    let idx = 0
-    let timer = 0
+    let ctrl = null
     let lastData = null
-
-    const reduced = () => Boolean(window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches)
-    const stop = () => { if (timer) { clearInterval(timer); timer = 0 } }
-    const paintDots = () => {
-      if (!dotsEl) return
-      if (slides.length < 2) { dotsEl.innerHTML = ''; return }
-      const win = computeDots(mdc, idx, slides.length)
-      dotsEl.innerHTML = win.indices.map((dotIdx, pos) => {
-        const isEdge = (pos === 0 && win.hasPrevWindow) || (pos === win.indices.length - 1 && win.hasNextWindow)
-        const label = slides[dotIdx]?.querySelector('strong')?.textContent || ('Slide ' + (dotIdx + 1))
-        return '<button type="button" class="sponsor-ribbon-dot' + (dotIdx === idx ? ' is-active' : '') + (isEdge ? ' is-edge' : '') +
-          '" data-ribbon-dot="' + dotIdx + '" role="tab" aria-selected="' + String(dotIdx === idx) + '" aria-label="' + esc(label) + '"></button>'
-      }).join('')
-      dotsEl.querySelectorAll('[data-ribbon-dot]').forEach((btn) => {
-        btn.addEventListener('click', () => {
-          const next = Number(btn.getAttribute('data-ribbon-dot'))
-          if (Number.isFinite(next)) { paint(next); start() }
-        })
-      })
-    }
-
-    const paint = (nextIdx) => {
-      if (!slides.length) return
-      idx = ((nextIdx % slides.length) + slides.length) % slides.length
-      slides.forEach((s, i) => {
-        const active = i === idx
-        s.hidden = !active
-        s.classList.toggle('is-active', active)
-      })
-      if (tagEl && slides[idx]) {
-        const badge = slides[idx].getAttribute('data-badge')
-        if (badge) tagEl.textContent = badge
-        tagEl.classList.toggle('is-author', slides[idx].getAttribute('data-kind') === 'author')
-      }
-      paintDots()
-    }
-
-    const start = () => {
-      stop()
-      ribbon.classList.toggle('is-instant', reduced())
-      if (slides.length < 2 || ribbon.hidden || document.hidden) return
-      timer = window.setInterval(() => paint(idx + 1), RAIL_INTERVAL_MS)
-    }
 
     const render = (payload) => {
       if (!payload) return
@@ -117,91 +52,33 @@
         siteId: 'magpie-plugin-pack',
         siteName: 'Magpie Plugin Pack',
         lang,
-        aboutGuide: {
-          href: '#community',
-          name: 'Magpie Plugin Pack · 社区与关于',
-          nameEn: 'Magpie Plugin Pack · Community',
-          copy: '加入微信交流群与知识星球，了解 27 家 Web/IDE 通道插件与桌面 HUD',
-          copyEn: 'Join WeChat group, Knowledge Planet & explore Magpie plugins',
-          cta: '关于与社区',
-          ctaEn: 'Community',
-        },
-        sponsorGuide: {
-          href: '#sponsor',
-          name: '赞助商与伙伴席位',
-          nameEn: 'Sponsor & Partner Slot',
-          copy: '查看合作伙伴披露与合作方式 · 付费或分成合作，联系维护者本人',
-          copyEn: 'Partner disclosure & paid/revenue-share sponsorship info',
-          cta: '前往赞助区',
-          ctaEn: 'Sponsors',
-        },
       })
       if (!built || !built.length) return
-
-      viewport.innerHTML = built.map((item, i) => {
-        const extAttr = item.external
-          ? (item.sponsored ? ' target="_blank" rel="sponsored noopener noreferrer"' : ' target="_blank" rel="noopener noreferrer"')
-          : ''
-        return '<a class="sponsor-slide' + (i === 0 ? ' is-active' : '') + '" href="' + esc(item.href) + '"' + extAttr +
-          ' data-sponsor-slide data-kind="' + esc(item.kind) + '" data-badge="' + esc(item.badge || '') + '"' + (i === 0 ? '' : ' hidden') + '>' +
-          '<strong>' + esc(item.name) + '</strong>' +
-          '<span class="sponsor-slide-text">' + esc(item.copy || '') + '</span>' +
-          '<span class="sponsor-slide-cta">' + esc(item.cta || '') + ' →</span>' +
-        '</a>'
-      }).join('')
-
-      slides = Array.from(viewport.querySelectorAll('[data-sponsor-slide]'))
-      paint(0)
-      start()
+      if (!ctrl) {
+        ctrl = mdc.mountUnifiedCarousel(ribbon, {
+          role: 'sponsor',
+          sticky: 'sticky',
+          headerSelector: '.site-header',
+          theme: 'auto',
+          dismissible: false,
+          lang,
+          ariaLabel: lang === 'en' ? 'Official site and sponsors' : '主站与首席赞助商轮播',
+          slides: built,
+        })
+      } else {
+        ctrl.update(built, { lang })
+      }
     }
-
-    if (prevBtn) {
-      prevBtn.addEventListener('click', (e) => {
-        if (!slides.length) return
-        e.stopImmediatePropagation()
-        paint(idx - 1)
-        start()
-      }, true)
-    }
-    if (nextBtn) {
-      nextBtn.addEventListener('click', (e) => {
-        if (!slides.length) return
-        e.stopImmediatePropagation()
-        paint(idx + 1)
-        start()
-      }, true)
-    }
-    ribbon.addEventListener('keydown', (e) => {
-      if (e.key === 'ArrowLeft') { e.preventDefault(); paint(idx - 1); start() }
-      else if (e.key === 'ArrowRight') { e.preventDefault(); paint(idx + 1); start() }
-    })
-    let touchX = null
-    ribbon.addEventListener('touchstart', (e) => { touchX = e.touches && e.touches[0] ? e.touches[0].clientX : null }, { passive: true })
-    ribbon.addEventListener('touchend', (e) => {
-      if (touchX == null) return
-      const dx = (e.changedTouches && e.changedTouches[0] ? e.changedTouches[0].clientX : touchX) - touchX
-      touchX = null
-      if (Math.abs(dx) >= 36) { paint(idx + (dx < 0 ? 1 : -1)); start() }
-    }, { passive: true })
-    ribbon.addEventListener('mouseenter', stop)
-    ribbon.addEventListener('mouseleave', start)
-    ribbon.addEventListener('focusin', stop)
-    ribbon.addEventListener('focusout', start)
-    document.addEventListener('visibilitychange', () => (document.hidden ? stop() : start()))
 
     return { render, rerender: () => { if (lastData) render(lastData) } }
   }
 
-  /* 2. Local Non-Sticky Rotating Notice Bar (Magpie-local only, from MAGPIE_RELEASES) */
+  /* 2. Unified Non-Sticky Notice Bar (Slot 0 Sponsor Entry -> Slot 1 Community -> Slot 2+ Local Releases) */
   function mountLocalNotice(mdc) {
     const host = document.getElementById('magpieNoticeBar')
-    if (!host) return null
-    try { if (sessionStorage.getItem('magpie:notice:closed') === '1') { host.hidden = true; return null } } catch (_) {}
+    if (!host || !mdc || typeof mdc.mountUnifiedCarousel !== 'function') return null
 
-    let timer = 0
-    let idx = 0
-    let items = []
-    const stop = () => { if (timer) { clearInterval(timer); timer = 0 } }
+    let ctrl = null
 
     const buildItems = () => {
       const zh = isZh()
@@ -217,8 +94,9 @@
           if (text) {
             list.push({
               tag: list.length === 0 ? ('v' + ver) : (zh ? (block.titleZh || '路线图') : (block.titleEn || 'ROADMAP')),
-              text,
+              name: text,
               href: list.length === 0 ? '#changelog' : '#roadmap',
+              cta: zh ? '查看' : 'View',
             })
           }
         }
@@ -226,111 +104,59 @@
       if (!list.length) {
         list.push({
           tag: 'v' + ver,
-          text: zh ? ('Magpie Plugin Pack v' + ver + ' 已发布：27 网页通道 + 桌面 HUD 与 10 项 MCP 工具。') : ('Magpie Plugin Pack v' + ver + ' shipped: 27 AI channels + Desktop HUD & 10 MCP tools.'),
+          name: zh ? ('Magpie Plugin Pack v' + ver + ' 已发布') : ('Magpie Plugin Pack v' + ver + ' shipped'),
+          copy: zh ? '27 网页通道 + 桌面 HUD 与 10 项 MCP 工具' : '27 AI channels + Desktop HUD & 10 MCP tools',
           href: '#changelog',
+          cta: zh ? '更新日志' : 'Changelog',
         })
       }
       list.push({
         tag: zh ? '双轨协议' : 'LICENSE',
-        text: zh
-          ? 'Community License v2.0：全部构建制品免费用于个人与企业商用，源码商用需单独授权。'
-          : 'Community License v2.0: artifacts free for any use; commercial source use requires a paid license.',
+        name: 'Community License v2.0',
+        copy: zh ? '全部构建制品免费用于个人与企业商用，源码商用需单独授权' : 'Artifacts free for any use; commercial source use requires a paid license',
         href: '#community',
+        cta: zh ? '查看协议' : 'License',
       })
-      return list
+      return mdc.buildSubsiteNoticeSlides(list, {
+        lang: zh ? 'zh' : 'en',
+        sponsorGuide: {
+          href: '#sponsor',
+          name: '赞助商与伙伴席位',
+          nameEn: 'Sponsor & Partner Slot',
+          copy: '查看合作伙伴披露与合作方式 · 付费或分成合作，联系维护者本人',
+          copyEn: 'Partner disclosure & paid/revenue-share sponsorship info',
+          cta: '前往赞助区',
+          ctaEn: 'Sponsors',
+        },
+        aboutGuide: {
+          href: '#community',
+          name: 'Magpie Plugin Pack · 社区与关于',
+          nameEn: 'Magpie Plugin Pack · Community',
+          copy: '加入微信交流群与知识星球，了解 27 家 Web/IDE 通道插件与桌面 HUD',
+          copyEn: 'Join WeChat group, Knowledge Planet & explore Magpie plugins',
+          cta: '加入社区',
+          ctaEn: 'Community',
+        },
+      })
     }
 
-    const paint = () => {
-      if (!items.length || host.hidden) return
-      if (idx < 0 || idx >= items.length) idx = 0
-      const zh = isZh()
-      const win = computeDots(mdc, idx, items.length)
-      const dotsHtml = items.length > 1
-        ? ('<div class="ln-dots" role="tablist">' +
-            win.indices.map((dotIdx, pos) => {
-              const isEdge = (pos === 0 && win.hasPrevWindow) || (pos === win.indices.length - 1 && win.hasNextWindow)
-              return '<button type="button" class="ln-dot' + (dotIdx === idx ? ' is-active' : '') + (isEdge ? ' is-edge' : '') +
-                '" data-ln-dot="' + dotIdx + '" role="tab" aria-selected="' + String(dotIdx === idx) + '" aria-label="' + esc(items[dotIdx].tag) + '"></button>'
-            }).join('') +
-          '</div>')
-        : ''
-
-      host.innerHTML =
-        '<div class="container ln-inner">' +
-          '<div class="ln-side">' +
-            '<span class="ln-pill mono">' + (zh ? '站内公告' : 'NOTICE') + '</span>' +
-            (items.length > 1 ? '<button type="button" class="ln-ctrl" data-ln-prev aria-label="' + (zh ? '上一条公告' : 'Previous notice') + '">&#8249;</button>' : '') +
-          '</div>' +
-          '<div class="ln-viewport" role="status" aria-live="polite">' +
-            items.map((it, k) =>
-              '<a class="ln-slide' + (k === idx ? ' is-active' : '') + '" aria-hidden="' + String(k !== idx) + '"' + (k === idx ? '' : ' tabindex="-1"') + ' href="' + esc(it.href) + '">' +
-                '<span class="ln-tag mono">[' + esc(it.tag) + ']</span>' +
-                '<span class="ln-text">' + esc(it.text) + '</span>' +
-              '</a>'
-            ).join('') +
-          '</div>' +
-          '<div class="ln-side">' +
-            dotsHtml +
-            (items.length > 1 ? '<button type="button" class="ln-ctrl" data-ln-next aria-label="' + (zh ? '下一条公告' : 'Next notice') + '">&#8250;</button>' : '') +
-            '<button type="button" class="ln-ctrl" data-ln-close aria-label="' + (zh ? '收起公告' : 'Dismiss notice') + '">×</button>' +
-          '</div>' +
-        '</div>'
-
-      const pBtn = host.querySelector('[data-ln-prev]')
-      const nBtn = host.querySelector('[data-ln-next]')
-      const cBtn = host.querySelector('[data-ln-close]')
-      if (pBtn) pBtn.addEventListener('click', () => step(-1))
-      if (nBtn) nBtn.addEventListener('click', () => step(1))
-      if (cBtn) cBtn.addEventListener('click', () => {
-        stop()
-        host.hidden = true
-        try { sessionStorage.setItem('magpie:notice:closed', '1') } catch (_) {}
-      })
-      host.querySelectorAll('[data-ln-dot]').forEach((dot) => {
-        dot.addEventListener('click', () => {
-          const next = Number(dot.getAttribute('data-ln-dot'))
-          if (Number.isFinite(next)) { idx = next; paint(); start() }
+    const render = () => {
+      const lang = isZh() ? 'zh' : 'en'
+      const slides = buildItems()
+      if (!ctrl) {
+        ctrl = mdc.mountUnifiedCarousel(host, {
+          role: 'notice',
+          sticky: false,
+          theme: 'auto',
+          dismissible: false,
+          lang,
+          ariaLabel: lang === 'en' ? 'Sponsors, community & Magpie notices' : '赞助入口、社区与站内公告轮播',
+          slides,
         })
-      })
-    }
-
-    const start = () => {
-      stop()
-      if (items.length > 1 && !host.hidden && !document.hidden) {
-        timer = window.setInterval(() => { idx = (idx + 1) % items.length; paint() }, NOTICE_INTERVAL_MS)
+      } else {
+        ctrl.update(slides, { lang })
       }
     }
-    const step = (d) => {
-      if (items.length < 2) return
-      idx = (idx + d + items.length) % items.length
-      paint()
-      start()
-    }
-    const render = () => {
-      stop()
-      items = buildItems()
-      idx = 0
-      paint()
-      start()
-    }
-
-    host.addEventListener('pointerenter', stop)
-    host.addEventListener('pointerleave', start)
-    host.addEventListener('focusin', stop)
-    host.addEventListener('focusout', start)
-    host.addEventListener('keydown', (e) => {
-      if (e.key === 'ArrowLeft') { e.preventDefault(); step(-1) }
-      else if (e.key === 'ArrowRight') { e.preventDefault(); step(1) }
-    })
-    let touchX = null
-    host.addEventListener('touchstart', (e) => { touchX = e.touches && e.touches[0] ? e.touches[0].clientX : null }, { passive: true })
-    host.addEventListener('touchend', (e) => {
-      if (touchX == null) return
-      const dx = (e.changedTouches && e.changedTouches[0] ? e.changedTouches[0].clientX : touchX) - touchX
-      touchX = null
-      if (Math.abs(dx) >= 36) step(dx < 0 ? 1 : -1)
-    }, { passive: true })
-    document.addEventListener('visibilitychange', () => (document.hidden ? stop() : start()))
 
     render()
     return { rerender: render }
@@ -567,6 +393,16 @@
     }
   }
 
-  if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', boot)
-  else boot()
+  let booted = false
+  const bootOnce = () => {
+    if (booted) return
+    booted = true
+    boot()
+  }
+
+  if (document.getElementById('sponsorRibbon') || document.getElementById('magpieNoticeBar') || document.readyState !== 'loading') {
+    bootOnce()
+  } else {
+    document.addEventListener('DOMContentLoaded', bootOnce, { once: true })
+  }
 })()
