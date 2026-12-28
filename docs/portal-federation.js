@@ -56,6 +56,7 @@
       if (!built || !built.length) return
       if (!ctrl) {
         ctrl = mdc.mountUnifiedCarousel(ribbon, {
+          palette: 'magpie-plugin-pack',
           role: 'sponsor',
           sticky: 'sticky',
           headerSelector: '.site-header',
@@ -145,6 +146,7 @@
       const slides = buildItems()
       if (!ctrl) {
         ctrl = mdc.mountUnifiedCarousel(host, {
+          palette: 'magpie-plugin-pack',
           role: 'notice',
           sticky: false,
           theme: 'auto',
