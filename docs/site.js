@@ -239,7 +239,7 @@
       pulseOnline: 'Online now',
       pulseToday: 'Visited today',
       pulseStars: 'GitHub stars',
-      pulseNote: 'PV/UV · Vercount · Online/Today · self-hosted Worker · no cookies',
+      pulseNote: 'PV/UV · Vercount · Online/Today · anonymous aggregate stats · no cookies',
 
       specLabelChannels: 'Web / IDE channels',
       specLabelAgents: 'Host-aligned agents',
@@ -553,7 +553,7 @@
       pulseOnline: '当前在线',
       pulseToday: '今日访问',
       pulseStars: 'GitHub Star',
-      pulseNote: 'PV/UV · Vercount · 在线/今日 · 自建 Worker · 无 Cookie',
+      pulseNote: 'PV/UV · Vercount · 在线/今日 · 匿名汇总统计 · 无 Cookie',
 
       specLabelChannels: '网页 / IDE 渠道',
       specLabelAgents: '宿主对齐 Agent',
@@ -1788,6 +1788,7 @@
   // 抽屉关闭钩子：抽屉的 DOM 绑定在 init() 里，模块级函数只能通过钩子调用，
   // 否则会踩 ReferenceError（openSearchPalette 在模块作用域）
   let closeNavDrawerHook = null
+  let syncNavOverflowHook = null
 
   function openSearchPalette() {
     const palette = document.getElementById('searchPalette')
@@ -2143,6 +2144,7 @@
         state.lang = state.lang === 'zh' ? 'en' : 'zh'
         safeStorageSet(STORAGE_LANG, state.lang)
         renderAll()
+        if (typeof syncNavOverflowHook === 'function') syncNavOverflowHook()
       })
     }
 
@@ -2354,17 +2356,38 @@
         closeNavDrawer()
       }
     })
-    // 拉宽窗口回到桌面断点时，抽屉的入口已经回到顶栏，收起来避免挡住页面
+    // 拉宽窗口回到桌面断点时，抽屉的入口已经回到顶栏，收起来避免挡住页面；同时按内容实测防长英文溢出
+    const siteHeader = document.querySelector('.site-header')
+    const siteNavEl = document.getElementById('siteNav')
+    function syncNavOverflow() {
+      if (!siteHeader || !siteNavEl) return
+      if (window.innerWidth <= 1120) {
+        siteHeader.classList.remove('is-nav-compact')
+        return
+      }
+      siteHeader.classList.remove('is-nav-compact')
+      const overflows = siteNavEl.scrollWidth > siteNavEl.clientWidth + 1
+      siteHeader.classList.toggle('is-nav-compact', overflows)
+      if (!overflows) closeNavDrawer()
+    }
+    syncNavOverflowHook = syncNavOverflow
+
     if (typeof window.matchMedia === 'function') {
       const navWide = window.matchMedia(NAV_COLLAPSE_QUERY)
       const onNavWide = (e) => {
         if (e.matches) closeNavDrawer()
+        syncNavOverflow()
       }
       if (typeof navWide.addEventListener === 'function') navWide.addEventListener('change', onNavWide)
       else if (typeof navWide.addListener === 'function') navWide.addListener(onNavWide)
     }
+    window.addEventListener('resize', syncNavOverflow)
+    if (document.fonts && document.fonts.ready) {
+      document.fonts.ready.then(syncNavOverflow)
+    }
 
     buildNavDrawer()
+    syncNavOverflow()
 
     document.querySelectorAll('[data-install-tab]').forEach((btn) => {
       btn.addEventListener('click', () => {

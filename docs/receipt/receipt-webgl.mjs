@@ -188,7 +188,7 @@ export function mountOrUpdate3DReceipt(container, props) {
     wrap.append(head, stage, acts, statusEl);
     container.replaceChildren(wrap);
 
-    // ── WebGL 上下文与资源 ──
+    // ── WebGL 上下文与资源（支持 webglcontextlost / webglcontextrestored 恢复）──
     // alpha:true + 透明清屏：让卡片渐变背景透出，drop-shadow 才能沿纸张真实轮廓投影，
     // 而不是给一个不透明黑矩形加阴影。
     const gl = canvas.getContext("webgl", {
@@ -198,17 +198,6 @@ export function mountOrUpdate3DReceipt(container, props) {
       canvasWrap.replaceChildren(el("div", "empty-box", "当前环境不支持 WebGL，无法显示 3D 小票。"));
       return container;
     }
-    const prog = makeProgram(gl);
-    gl.useProgram(prog);
-    const loc = {
-      pos: gl.getAttribLocation(prog, "aPos"),
-      uv: gl.getAttribLocation(prog, "aUV"),
-      normal: gl.getAttribLocation(prog, "aNormal"),
-      vp: gl.getUniformLocation(prog, "uVP"),
-      light: gl.getUniformLocation(prog, "uLight"),
-      tex: gl.getUniformLocation(prog, "uTex"),
-      cyber: gl.getUniformLocation(prog, "uCyber"),
-    };
 
     // ── 粒子网格（Verlet：位置 + 上一帧位置，不存速度）──
     const COLS = 9, ROWS = 28, N = COLS * ROWS;
@@ -253,26 +242,57 @@ export function mountOrUpdate3DReceipt(container, props) {
       if (r + 2 < ROWS) addCons(idx(r, c), idx(r + 2, c), 0.32);
     }
 
-    // ── GPU buffer ──
-    const posBuf = gl.createBuffer();
-    const normalBuf = gl.createBuffer();
-    const uvBuf = gl.createBuffer();
-    const idxBuf = gl.createBuffer();
-    gl.bindBuffer(gl.ARRAY_BUFFER, uvBuf);
-    gl.bufferData(gl.ARRAY_BUFFER, uv, gl.STATIC_DRAW);
-    gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, idxBuf);
-    gl.bufferData(gl.ELEMENT_ARRAY_BUFFER, new Uint16Array(idxArr), gl.STATIC_DRAW);
-    const tex = gl.createTexture();
-    gl.bindTexture(gl.TEXTURE_2D, tex);
-    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
-    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
-    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR);
-    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
-    gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, true);
-    gl.uniform1i(loc.tex, 0);
-    gl.uniform3f(loc.light, 0.38, 0.52, 0.76);
-    gl.enable(gl.DEPTH_TEST);
-    gl.clearColor(0, 0, 0, 0);   // 全透明清屏，纸张轮廓由 CSS drop-shadow 投影
+    // ── GPU 资源初始化（首次装载与 webglcontextrestored 复用同一路径）──
+    let prog = null, loc = null;
+    let posBuf = null, normalBuf = null, uvBuf = null, idxBuf = null, tex = null;
+    let contextLost = false;
+
+    function initGlResources() {
+      prog = makeProgram(gl);
+      gl.useProgram(prog);
+      loc = {
+        pos: gl.getAttribLocation(prog, "aPos"),
+        uv: gl.getAttribLocation(prog, "aUV"),
+        normal: gl.getAttribLocation(prog, "aNormal"),
+        vp: gl.getUniformLocation(prog, "uVP"),
+        light: gl.getUniformLocation(prog, "uLight"),
+        tex: gl.getUniformLocation(prog, "uTex"),
+        cyber: gl.getUniformLocation(prog, "uCyber"),
+      };
+      posBuf = gl.createBuffer();
+      normalBuf = gl.createBuffer();
+      uvBuf = gl.createBuffer();
+      idxBuf = gl.createBuffer();
+      gl.bindBuffer(gl.ARRAY_BUFFER, uvBuf);
+      gl.bufferData(gl.ARRAY_BUFFER, uv, gl.STATIC_DRAW);
+      gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, idxBuf);
+      gl.bufferData(gl.ELEMENT_ARRAY_BUFFER, new Uint16Array(idxArr), gl.STATIC_DRAW);
+      tex = gl.createTexture();
+      gl.bindTexture(gl.TEXTURE_2D, tex);
+      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
+      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
+      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR);
+      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
+      gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, true);
+      gl.uniform1i(loc.tex, 0);
+      gl.uniform3f(loc.light, 0.38, 0.52, 0.76);
+      gl.enable(gl.DEPTH_TEST);
+      gl.clearColor(0, 0, 0, 0);   // 全透明清屏，纸张轮廓由 CSS drop-shadow 投影
+      if (ctrl) {
+        ctrl.prog = prog;
+        ctrl.tex = tex;
+      }
+    }
+    initGlResources();
+
+    function uploadFace(curModel) {
+      if (contextLost || gl.isContextLost() || !prog || !tex) return;
+      const face = renderReceiptFace(curModel);
+      gl.bindTexture(gl.TEXTURE_2D, tex);
+      gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, face);
+      gl.useProgram(prog);
+      gl.uniform1f(loc.cyber, curModel.theme === "cyber" ? 1 : 0);
+    }
 
     // ── 物理状态 ──
     const FIXED_DT = 1 / 60, GRAVITY = -13, DAMPING = 0.985, ITER = 7;
@@ -348,6 +368,7 @@ export function mountOrUpdate3DReceipt(container, props) {
     }
 
     function draw() {
+      if (contextLost || gl.isContextLost() || !prog || !loc) return;
       const dpr = Math.min(window.devicePixelRatio || 1, 2);
       const w = Math.max(1, Math.round(canvas.clientWidth * dpr));
       const h = Math.max(1, Math.round(canvas.clientHeight * dpr));
@@ -375,7 +396,7 @@ export function mountOrUpdate3DReceipt(container, props) {
     }
 
     function frame(now) {
-      if (!alive || !canvas.isConnected) { raf = null; return; }
+      if (!alive || contextLost || !canvas.isConnected) { raf = null; return; }
       raf = requestAnimationFrame(frame);
       let dt = (now - last) / 1000; last = now;
       dt = Math.min(dt, 0.05);
@@ -385,6 +406,28 @@ export function mountOrUpdate3DReceipt(container, props) {
       computeNormals();
       draw();
     }
+
+    const onContextLost = (ev) => {
+      ev.preventDefault();
+      contextLost = true;
+      if (raf) { cancelAnimationFrame(raf); raf = null; }
+      statusEl.textContent = "WebGL 上下文已暂停，正在等待恢复…";
+    };
+    const onContextRestored = () => {
+      contextLost = false;
+      try {
+        initGlResources();
+        if (ctrl?.model) uploadFace(ctrl.model);
+        last = performance.now();
+        if (alive && !raf && canvas.isConnected) raf = requestAnimationFrame(frame);
+        statusEl.textContent = "WebGL 3D 渲染已恢复";
+      } catch {
+        statusEl.textContent = "WebGL 上下文恢复失败，请刷新重试";
+      }
+    };
+    canvas.addEventListener("webglcontextlost", onContextLost, false);
+    canvas.addEventListener("webglcontextrestored", onContextRestored, false);
+
     raf = requestAnimationFrame(frame);
 
     // 屏幕坐标 → z=grabDepth 平面上的世界点（相机正对 -Z，无需矩阵求逆）
@@ -493,7 +536,13 @@ export function mountOrUpdate3DReceipt(container, props) {
       wrap, scopeSeg, periodSeg, themeBtn, zoomReadout, canvas, statusEl,
       gl, prog, tex, cyber: false,
       props, model,
-      destroy() { alive = false; if (raf) cancelAnimationFrame(raf); },
+      uploadFace,
+      destroy() {
+        alive = false;
+        if (raf) cancelAnimationFrame(raf);
+        canvas.removeEventListener("webglcontextlost", onContextLost, false);
+        canvas.removeEventListener("webglcontextrestored", onContextRestored, false);
+      },
     };
     container.__rcGLCtrl = ctrl;
   }
@@ -520,12 +569,8 @@ export function mountOrUpdate3DReceipt(container, props) {
   ctrl.themeBtn.textContent = model.theme === "cyber" ? "赛博黑" : "热敏纸";
   ctrl.themeBtn.onclick = () => ctrl.props.onChangeTheme?.(model.theme === "cyber" ? "thermal" : "cyber");
 
-  // 纹理上传（票面数据变化时刷新，不影响拖拽）
-  const face = renderReceiptFace(model);
-  ctrl.gl.bindTexture(ctrl.gl.TEXTURE_2D, ctrl.tex);
-  ctrl.gl.texImage2D(ctrl.gl.TEXTURE_2D, 0, ctrl.gl.RGBA, ctrl.gl.RGBA, ctrl.gl.UNSIGNED_BYTE, face);
-  ctrl.gl.useProgram(ctrl.prog);
-  ctrl.gl.uniform1f(ctrl.gl.getUniformLocation(ctrl.prog, "uCyber"), model.theme === "cyber" ? 1 : 0);
+  // 纹理上传（票面数据变化时刷新，不影响拖拽；上下文丢失期间自动跳过并在恢复后重传）
+  ctrl.uploadFace(model);
 
   return ctrl.wrap;
 }

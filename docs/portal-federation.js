@@ -124,8 +124,8 @@
           href: '#sponsor',
           name: '赞助商与伙伴席位',
           nameEn: 'Sponsor & Partner Slot',
-          copy: '查看合作伙伴披露与合作方式 · 付费或分成合作，联系维护者本人',
-          copyEn: 'Partner disclosure & paid/revenue-share sponsorship info',
+          copy: '面向优质 AI 与开发者产品开放品牌合作席位，查看合作说明',
+          copyEn: 'Brand & partner placements open for AI & developer products',
           cta: '前往赞助区',
           ctaEn: 'Sponsors',
         },
@@ -221,7 +221,7 @@
       '<div class="mp-qr-grid">' +
         '<div class="mp-qr-card">' +
           '<span class="mp-qr-frame"><img id="magpieFedWxQr" alt="' + (zh ? '微信技术交流群二维码' : 'WeChat Tech Group QR') + '" decoding="async" /></span>' +
-          '<div><strong>' + (zh ? '微信技术交流群' : 'WeChat Tech Group') + '</strong><small>' + (zh ? '本地 0ms 秒显 + 主站热更新 · 断网自动回退本地备份' : 'Instant local render + live master upgrade') + '</small></div>' +
+          '<div><strong>' + (zh ? '微信技术交流群' : 'WeChat Tech Group') + '</strong><small>' + (zh ? '扫码加入交流 27 通道插件与桌面 HUD 实践' : 'Scan to join for plugin & desktop HUD discussions') + '</small></div>' +
         '</div>' +
         '<div class="mp-qr-card">' +
           '<span class="mp-qr-frame"><img id="magpieFedZsxqQr" alt="' + (zh ? '知识星球二维码' : 'Knowledge Planet QR') + '" decoding="async" /></span>' +
@@ -258,7 +258,7 @@
             '<div>' +
               '<p class="sec-kicker mono">15 / WORKS MATRIX · SCALE OS SSOT</p>' +
               '<h2 class="sec-title" id="magpieWorksTitle"><span class="hash" aria-hidden="true">§</span> ' + (zh ? '鸿枫作品矩阵' : 'Hongmaple Works Matrix') + '</h2>' +
-              '<p class="sec-desc">' + (zh ? '数据源实时同步自主站 SCALE OS · 涵盖工作流、记忆 OS、插件套装与在线 AI 应用。' : 'Synced live from SCALE OS master SSOT — workflows, memory OS, plugin packs & AI apps.') + '</p>' +
+              '<p class="sec-desc">' + (zh ? '涵盖工作流、记忆系统、插件套装与在线 AI 应用的产品矩阵。' : 'Works across workflows, memory systems, plugin packs & AI apps.') + '</p>' +
             '</div>' +
             '<a class="btn btn-secondary btn-sm" href="' + MASTER_ORIGIN + '/works" target="_blank" rel="noopener noreferrer">' + (zh ? '主站完整矩阵 ↗' : 'Master Works ↗') + '</a>' +
           '</div>' +
@@ -315,7 +315,7 @@
             '<div>' +
               '<p class="sec-kicker mono">16 / FRIEND LINKS · SCALE OS SSOT</p>' +
               '<h2 class="sec-title" id="magpieFriendsTitle"><span class="hash" aria-hidden="true">§</span> ' + (zh ? '友情链接' : 'Friend Links') + '</h2>' +
-              '<p class="sec-desc">' + (zh ? '数据源实时同步自主站 SCALE OS · 同系作品与开源生态伙伴。' : 'Synced live from SCALE OS — sister projects & open-source ecosystem partners.') + '</p>' +
+              '<p class="sec-desc">' + (zh ? '精选同系作品与开源生态伙伴站点。' : 'Sister projects & open-source ecosystem partners.') + '</p>' +
             '</div>' +
             '<a class="btn btn-secondary btn-sm" href="' + MASTER_ORIGIN + '/friends" target="_blank" rel="noopener noreferrer">' + (zh ? '申请友链 / 主站 ↗' : 'Master Friends ↗') + '</a>' +
           '</div>' +

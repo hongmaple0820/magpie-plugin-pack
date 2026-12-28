@@ -3136,6 +3136,16 @@ html[lang='zh-CN'] .hero-title-2 {
   }
 }
 
+/* 内容驱动折叠（中英长文案按 nav.scrollWidth > nav.clientWidth 实测触发，兜底临界宽度） */
+.site-header.is-nav-compact .nav-links {
+  display: none;
+}
+.site-header.is-nav-compact .icon-btn.nav-toggle {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+
 @media (max-width: 1120px) {
   html {
     scroll-padding-top: 100px;
