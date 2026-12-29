@@ -120,6 +120,8 @@
       })
       return mdc.buildSubsiteNoticeSlides(list, {
         lang: zh ? 'zh' : 'en',
+        includeMasterAnnouncements: true,
+        maxMasterNotices: 2,
         sponsorGuide: {
           href: '#sponsor',
           name: '赞助商与伙伴席位',
@@ -256,7 +258,7 @@
         '<div class="container">' +
           '<div class="sec-head">' +
             '<div>' +
-              '<p class="sec-kicker mono">15 / WORKS MATRIX · SCALE OS SSOT</p>' +
+              '<p class="sec-kicker mono">15 / WORKS MATRIX</p>' +
               '<h2 class="sec-title" id="magpieWorksTitle"><span class="hash" aria-hidden="true">§</span> ' + (zh ? '鸿枫作品矩阵' : 'Hongmaple Works Matrix') + '</h2>' +
               '<p class="sec-desc">' + (zh ? '涵盖工作流、记忆系统、插件套装与在线 AI 应用的产品矩阵。' : 'Works across workflows, memory systems, plugin packs & AI apps.') + '</p>' +
             '</div>' +
@@ -313,7 +315,7 @@
         '<div class="container">' +
           '<div class="sec-head">' +
             '<div>' +
-              '<p class="sec-kicker mono">16 / FRIEND LINKS · SCALE OS SSOT</p>' +
+              '<p class="sec-kicker mono">16 / FRIEND LINKS</p>' +
               '<h2 class="sec-title" id="magpieFriendsTitle"><span class="hash" aria-hidden="true">§</span> ' + (zh ? '友情链接' : 'Friend Links') + '</h2>' +
               '<p class="sec-desc">' + (zh ? '精选同系作品与开源生态伙伴站点。' : 'Sister projects & open-source ecosystem partners.') + '</p>' +
             '</div>' +

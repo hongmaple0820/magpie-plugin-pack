@@ -239,7 +239,7 @@
       pulseOnline: 'Online now',
       pulseToday: 'Visited today',
       pulseStars: 'GitHub stars',
-      pulseNote: 'PV/UV · Vercount · Online/Today · anonymous aggregate stats · no cookies',
+      pulseNote: 'Anonymous live visit stats · no personal data collected',
 
       specLabelChannels: 'Web / IDE channels',
       specLabelAgents: 'Host-aligned agents',
@@ -553,7 +553,7 @@
       pulseOnline: '当前在线',
       pulseToday: '今日访问',
       pulseStars: 'GitHub Star',
-      pulseNote: 'PV/UV · Vercount · 在线/今日 · 匿名汇总统计 · 无 Cookie',
+      pulseNote: '匿名实时访问统计 · 不采集个人信息',
 
       specLabelChannels: '网页 / IDE 渠道',
       specLabelAgents: '宿主对齐 Agent',
