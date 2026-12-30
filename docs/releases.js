@@ -2,8 +2,8 @@
    Mirrors ROADMAP.md and CHANGELOG.md in the repository root, and `version` mirrors package.json.
    Update all three together; scripts/site-check.mjs fails the build when they drift. */
 window.MAGPIE_RELEASES = {
-  version: '0.5.2',
-  updated: '2026-12-27',
+  version: '0.5.3',
+  updated: '2026-12-30',
   roadmap: [
     {
       id: 'now',
@@ -58,9 +58,21 @@ window.MAGPIE_RELEASES = {
   ],
   changelog: [
     {
+      version: '0.5.3',
+      date: '2026-12-30',
+      current: true,
+      itemsZh: [
+        '**接入 magpie 插件发现页（`magpie-plugin.json`、GitHub topic `magpie-plugin`、`plugins/magpie-hud/package.json`、`plugins/magpie-nest/package.json`）**：仓库根新增 `magpie-plugin.json`（`{"path": "plugins/magpie-hud"}`）并打上 `magpie-plugin` 等 10 个 GitHub topics，使仓库出现在 magpie「插件 → 发现 → 非官方插件 · GitHub」；按 magpie 发现规则把两个插件的 `magpie.summary` 中英文压缩到 300 字节以内（超长会被静默忽略），并为鹊楼补上 `magpie.icon`（`page/icon.svg` 的 data URI），卡片显示真实名称、简介与图标。',
+        '**文档与元数据事实对齐（4 份 README、2 份插件 README、`docs/index.html`、`docs/site.js`、`catalog/LISTING*.md`、CLI 品牌横幅）**：把过期的「7 个 MCP 工具」统一更正为 10 个并补齐 `get_reset_radar` / `get_ai_briefing` / `get_free_token_deals` 三个工具名；安装说明改为可直接复制的 npm 一行命令 `magpie plugin add magpie-hud` / `magpie plugin add magpie-nest`（本地路径保留为开发方式），并补充「插件 → 发现 → 搜 magpie」入口说明。本版无运行时代码改动。'
+      ],
+      itemsEn: [
+        '**Listed on magpie plugin discovery (`magpie-plugin.json`, GitHub topic `magpie-plugin`, `plugins/magpie-hud/package.json`, `plugins/magpie-nest/package.json`)**: added root `magpie-plugin.json` (`{"path": "plugins/magpie-hud"}`) and 10 GitHub topics including `magpie-plugin`, so the repo appears under Magpie → Plugins → Discover → Unofficial · GitHub; shortened both plugins\' `magpie.summary` (en/zh) to fit magpie\'s 300-byte per-language limit (longer text is silently dropped) and added `magpie.icon` for magpie-hud (data URI of `page/icon.svg`) so the card shows the real name, summary and icon.',
+        '**Docs and metadata aligned with source truth (4 READMEs, 2 plugin READMEs, `docs/index.html`, `docs/site.js`, `catalog/LISTING*.md`, CLI banner)**: corrected the stale "7 MCP tools" wording to 10 and listed the three missing tools `get_reset_radar` / `get_ai_briefing` / `get_free_token_deals`; install instructions now lead with copy-paste npm commands `magpie plugin add magpie-hud` / `magpie plugin add magpie-nest` (local paths kept for development) and point to Plugins → Discover → search `magpie`. No runtime code changes in this release.'
+      ]
+    },
+    {
       version: '0.5.2',
       date: '2026-12-27',
-      current: true,
       itemsZh: [
         '**跨平台原生壳差异收敛（`plugins/magpie-hud/desktop-rust/src/{platform,hotkey,hud_window,main}.rs`、`lib/pageservice.mjs`、`webapp/app/view-settings.mjs`）**：macOS 补齐 `NSWindow` 全空间悬浮（`CanJoinAllSpaces | FullScreenAuxiliary`）、非抢焦显隐（`orderFrontRegardless`）、`NSStatusWindowLevel` 置顶、CoreGraphics 光标/按键/左键状态与 PID 前置；Linux 区分 X11 与 Wayland，X11 零编译依赖动态加载 `libX11.so.6` 提供光标、左键、`Alt+Shift` 与 `XQueryKeymap` 全局热键及 `_NET_WORKAREA` 工作区裁剪，Wayland 诚实降级并在无托盘且无全局热键时让 `Esc` 隐藏安全退化为退出以防锁死；原生壳启动时向 `/api/display` 上报统一 `platformCapabilities` 矩阵并在设置页直显（Rust `cargo test --release` 扩至 61/61）。',
         '**Ed25519 清单签验与官方公钥固定接入离线整包、独立安装包与 Release 流水线（`plugins/magpie-hud/lib/{updater-verify,desktop}.mjs`、`scripts/{sign-manifest,pack-offline,build-standalone,release,test-all}.mjs`、`.github/workflows/{hud-native,hud-standalone}.yml`）**：扩展 `updater-verify.mjs` 新增密钥生成、签名、清单构建与目录防穿越校验，并在 `DEFAULT_RELEASE_PUBLIC_KEYS` 内置官方发布公钥（指纹 `ff9f67051563a01f`）；新增零依赖 `scripts/sign-manifest.mjs`（`keygen / sign / verify`，支持 `npm run sign:manifest`）；`pack-offline.mjs` 为离线包内嵌 `OFFLINE-MANIFEST.json` 并生成顶层 `release-manifest.json`，`build-standalone.mjs` 输出隔离的 `release-manifest-standalone.json`；`lib/desktop.mjs` 与 `scripts/release.mjs` 默认以内置公钥 fail-closed 验签并拦截伪造 `SHA256SUMS.txt`；双 Release 工作流已接入 `MAGPIE_RELEASE_ED25519_PRIVATE_KEY` 签名与 `MAGPIE_RELEASE_ED25519_PUBLIC_KEY` 上传前强校验。',

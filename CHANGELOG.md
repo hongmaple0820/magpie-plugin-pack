@@ -4,6 +4,16 @@
 > 官网同步展示：[GitHub Pages](https://hongmaple0820.github.io/magpie-plugin-pack/#changelog) / [Cloudflare 主站](https://magpie-plugin-pack.hongmaple.top/#changelog)
 > 规划中的版本见 [ROADMAP.md](./ROADMAP.md)。插件级详细变更见 [`plugins/magpie-hud/CHANGELOG.md`](./plugins/magpie-hud/CHANGELOG.md)。
 
+## [0.5.3] — 2026-12-30
+
+### 中文
+- **接入 magpie 插件发现页（`magpie-plugin.json`、GitHub topic `magpie-plugin`、`plugins/magpie-hud/package.json`、`plugins/magpie-nest/package.json`）**：仓库根新增 `magpie-plugin.json`（`{"path": "plugins/magpie-hud"}`）并打上 `magpie-plugin` 等 10 个 GitHub topics，使仓库出现在 magpie「插件 → 发现 → 非官方插件 · GitHub」；按 magpie 发现规则把两个插件的 `magpie.summary` 中英文压缩到 300 字节以内（超长会被静默忽略），并为鹊楼补上 `magpie.icon`（`page/icon.svg` 的 data URI），卡片显示真实名称、简介与图标。
+- **文档与元数据事实对齐（4 份 README、2 份插件 README、`docs/index.html`、`docs/site.js`、`catalog/LISTING*.md`、CLI 品牌横幅）**：把过期的「7 个 MCP 工具」统一更正为 10 个并补齐 `get_reset_radar` / `get_ai_briefing` / `get_free_token_deals` 三个工具名；安装说明改为可直接复制的 npm 一行命令 `magpie plugin add magpie-hud` / `magpie plugin add magpie-nest`（本地路径保留为开发方式），并补充「插件 → 发现 → 搜 magpie」入口说明。本版无运行时代码改动。
+
+### English
+- **Listed on magpie plugin discovery (`magpie-plugin.json`, GitHub topic `magpie-plugin`, `plugins/magpie-hud/package.json`, `plugins/magpie-nest/package.json`)**: added root `magpie-plugin.json` (`{"path": "plugins/magpie-hud"}`) and 10 GitHub topics including `magpie-plugin`, so the repo appears under Magpie → Plugins → Discover → Unofficial · GitHub; shortened both plugins' `magpie.summary` (en/zh) to fit magpie's 300-byte per-language limit (longer text is silently dropped) and added `magpie.icon` for magpie-hud (data URI of `page/icon.svg`) so the card shows the real name, summary and icon.
+- **Docs and metadata aligned with source truth (4 READMEs, 2 plugin READMEs, `docs/index.html`, `docs/site.js`, `catalog/LISTING*.md`, CLI banner)**: corrected the stale "7 MCP tools" wording to 10 and listed the three missing tools `get_reset_radar` / `get_ai_briefing` / `get_free_token_deals`; install instructions now lead with copy-paste npm commands `magpie plugin add magpie-hud` / `magpie plugin add magpie-nest` (local paths kept for development) and point to Plugins → Discover → search `magpie`. No runtime code changes in this release.
+
 ## [0.5.2] — 2026-12-27
 
 ### 中文
