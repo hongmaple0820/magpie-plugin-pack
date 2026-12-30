@@ -43,8 +43,8 @@ const PLUGIN_LABELS = {
     en: "27 web-session / IDE AI channels (zero runtime deps)",
   },
   "magpie-hud": {
-    zh: "本机 AI coding agent 桌面 HUD + 7 个 MCP 工具",
-    en: "Desktop HUD + 7 MCP tools for local AI coding agents",
+    zh: "本机 AI coding agent 桌面 HUD + 10 个 MCP 工具",
+    en: "Desktop HUD + 10 MCP tools for local AI coding agents",
   },
 };
 

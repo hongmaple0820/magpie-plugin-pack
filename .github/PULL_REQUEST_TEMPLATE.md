@@ -4,7 +4,7 @@
 
 - 涉及范围 / Affected scope:
   - [ ] `plugins/magpie-nest`（27 渠道网页版 / IDE AI 插件合订包）
-  - [ ] `plugins/magpie-hud`（桌面 HUD 面板 / 原生壳 / 7 个 MCP 工具）
+  - [ ] `plugins/magpie-hud`（桌面 HUD 面板 / 原生壳 / 10 个 MCP 工具）
   - [ ] 根目录文档 / 静态官网（`docs/` / `README.md` / `.github/`）
   - [ ] CI 工作流 / 安装脚本（`.github/workflows/` / `install.*`）
 

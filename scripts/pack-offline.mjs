@@ -217,7 +217,7 @@ function buildOfflineReadme(version, spec) {
     "",
     "本离线包已完整内置：",
     "  1. plugins/magpie-nest/ — 27 家网页版 / IDE AI 渠道插件（零运行时依赖）",
-    "  2. plugins/magpie-hud/  — 鹊楼面板 + 7 个 MCP 工具（已预装 node_modules 依赖）",
+    "  2. plugins/magpie-hud/  — 鹊楼面板 + 10 个 MCP 工具（已预装 node_modules 依赖）",
     `  3. plugins/magpie-hud/desktop-rust/ — ${spec.id} 原生桌面 HUD（${binLine}）`,
     "",
     "无需联网、无需 npmjs、无需再次下载 Rust 二进制，解压后即可安装使用：",

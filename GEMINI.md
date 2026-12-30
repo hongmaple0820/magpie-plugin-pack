@@ -30,7 +30,7 @@
    * *建议答案*：
      * `plugins/magpie-nest/index.mjs` 与 `plugins/magpie-hud/index.mjs` 的**单职责导出契约**（宿主会把入口导出的每个函数当作独立插件执行，绝不可导出辅助函数）。
      * `magpie-nest` 的独立 `nest-*` 命名空间与零第三方运行时依赖约束。
-     * `magpie-hud` 的 7 个 MCP 工具契约（`list_sessions` / `send_message` / `start_session` / `get_message` / `list_quotas` / `get_usage_summary` / `update_hud_settings`）以及 `fzstd` 打包完整性。
+     * `magpie-hud` 的 10 个 MCP 工具契约（`list_sessions` / `send_message` / `start_session` / `get_message` / `list_quotas` / `get_usage_summary` / `update_hud_settings` / `get_reset_radar` / `get_ai_briefing` / `get_free_token_deals`）以及 `fzstd` 打包完整性。
      * 用户本地持久化配置与个人数据（卸载/更新脚本不可误删）。
 4. **哪些命令能证明它正常工作（测试、契约检查、构建、冒烟）？**
    * *建议答案*：根目录 `npm test` + `plugins/magpie-hud` 下 `npm run check`；涉及渠道加跑 `npm run smoke:nest`；涉及 Rust 原生壳加跑 `cargo test --release && cargo build --release`。
@@ -87,7 +87,7 @@
 
 阅读 `GEMINI.md`、`AGENTS.md`、目录树和所有失败输出，再给我以下内容：
 
-1. **10 行仓库概览**：列出双插件入口（`plugins/magpie-nest/index.mjs`、`plugins/magpie-hud/index.mjs`）、核心子系统（27 渠道 / RiskGuard / Tool Bridge；HUD 引擎 / 扫描器 / Truth 模型 / WebApp / Rust 原生壳 / 7 MCP 工具）、测试与构建方式。
+1. **10 行仓库概览**：列出双插件入口（`plugins/magpie-nest/index.mjs`、`plugins/magpie-hud/index.mjs`）、核心子系统（27 渠道 / RiskGuard / Tool Bridge；HUD 引擎 / 扫描器 / Truth 模型 / WebApp / Rust 原生壳 / 10 MCP 工具）、测试与构建方式。
 2. **风险最高的 3 个文件**：附仓库相对路径和从 1 开始的行号（重点关注入口导出表、跨进程/原生壳桥接、状态仲裁与打包清单）。
 3. **并行分工**：列出可以同时修改、互不干扰的文件夹。如果两项分工涉及同一文件（例如共享 `package.json` 或 `index.mjs`），必须合并。
 4. **串行步骤**：每步都依赖上一步的工作（如协议变更 → 引擎实现 → UI 适配 → 打包校验），交给同一个智能体。

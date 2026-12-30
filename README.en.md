@@ -6,7 +6,7 @@
 > **License:** [Magpie Plugin Pack Community License v2.0](LICENSE) — artifacts are free for any use, commercial use included; commercial use of the source code requires a paid license
 > **Author Website:** <https://scale-os.hongmaple.top/> · **GitHub Pages Site:** <https://hongmaple0820.github.io/magpie-plugin-pack/> · **Cloudflare Primary Site:** <https://magpie-plugin-pack.hongmaple.top/> · **Commercial Licensing:** [2496155694@qq.com](mailto:2496155694@qq.com)
 
-<p align="center">Two independent Magpie / OpenCode v1 plugins: <strong>27 web-session &amp; IDE AI channels (<code>magpie-nest</code>)</strong> + <strong>Desktop HUD &amp; 7 MCP tools for local AI coding agents (<code>magpie-hud</code>)</strong></p>
+<p align="center">Two independent Magpie / OpenCode v1 plugins: <strong>27 web-session &amp; IDE AI channels (<code>magpie-nest</code>)</strong> + <strong>Desktop HUD &amp; 10 MCP tools for local AI coding agents (<code>magpie-hud</code>)</strong></p>
 
 <p align="center">
   <strong><a href=".github/README.md">English</a> · <a href="README.md">简体中文</a></strong> · <strong><a href="https://hongmaple0820.github.io/magpie-plugin-pack/">GitHub Pages Site</a></strong> · <strong><a href="https://magpie-plugin-pack.hongmaple.top/">Cloudflare Primary Site</a></strong> · <strong><a href="CHANGELOG.md">Changelog</a></strong> · <strong><a href="ROADMAP.md">Roadmap</a></strong> · <strong><a href="TUTORIAL.md">Tutorial</a></strong> · <strong><a href="FAQ.md">FAQ</a></strong> · <strong><a href="CONTRIBUTING.md">Contributing</a></strong>
@@ -38,13 +38,18 @@
 ## Included Plugins
 
 - **[`plugins/magpie-nest`](./plugins/magpie-nest)** — Zero-dependency omnibus package exporting 27 web-session & IDE AI channels (`nest-*` isolated namespace) with Coding-Agent Tool Bridge, RiskGuard v2 anti-ban guardrails, and one-click OAuth / browser login.
-- **[`plugins/magpie-hud`](./plugins/magpie-hud)** — Desktop HUD (Rust + WebView2 default shell & Go + Win32 GDI fallback), 105+ host-aligned agents, 27 local session scanners, quota ring cards, usage/cost tracking (`unpriced` separated honestly), and 7 MCP tools.
+- **[`plugins/magpie-hud`](./plugins/magpie-hud)** — Desktop HUD (Rust + WebView2 default shell & Go + Win32 GDI fallback), 105+ host-aligned agents, 27 local session scanners, quota ring cards, usage/cost tracking (`unpriced` separated honestly), and 10 MCP tools.
 
 Full channel table, screenshots, installation, and architecture notes are maintained in [`.github/README.md`](./.github/README.md) and on the [Live Docs Website](https://hongmaple0820.github.io/magpie-plugin-pack/).
 
 ## Quick Start
 
 ```powershell
+# Published on npm: install by package name (search "magpie" in the Magpie Plugins page, or Discover → Unofficial · GitHub)
+magpie plugin add magpie-nest   # 27-channel omnibus
+magpie plugin add magpie-hud    # Desktop HUD + 10 MCP tools
+
+# Or clone and use the interactive installer / local paths
 git clone https://github.com/hongmaple0820/magpie-plugin-pack.git
 cd magpie-plugin-pack
 .\install.ps1                       # Interactive menu with branded banner (or ./install.sh on macOS / Linux)

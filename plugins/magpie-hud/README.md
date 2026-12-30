@@ -1,6 +1,6 @@
 # 鹊楼 (magpie-hud)
 
-本机 AI coding agent 的桌面 HUD，一个插件两半：给人看的面板 + 给 agent 用的七个 MCP 工具。数据引擎（会话扫描 / journal / 额度读取）在本插件自己的 lib 里，两半共用；引擎加载失败（通常是 fzstd 依赖损坏）只降级面板（API 返回 requires），工具半照常返回。
+本机 AI coding agent 的桌面 HUD，一个插件两半：给人看的面板 + 给 agent 用的十个 MCP 工具。数据引擎（会话扫描 / journal / 额度读取）在本插件自己的 lib 里，两半共用；引擎加载失败（通常是 fzstd 依赖损坏）只降级面板（API 返回 requires），工具半照常返回。
 
 <p align="center">
   <a href="https://github.com/hongmaple0820/magpie-plugin-pack/stargazers">
@@ -16,6 +16,16 @@
 > **为什么值得 Star：** ① **让更多开发者搜到它** —— GitHub 搜索与推荐看 Star 数，一次点击会让下一个需要它的人更容易发现；② **告诉作者值得继续做** —— Star 是最直接的「有用」信号，新功能围绕真实需求迭代（[路线图](../../ROADMAP.md) 公开）；③ **免费且不解锁任何功能** —— 点 Star 不花钱，也不解锁任何东西。
 >
 > **Star 之后顺手三件事：** 在仓库点 **Watch → Custom → Releases only** 订阅新版本（或收藏 [CHANGELOG.md](../../CHANGELOG.md)）· 到 [Issues](https://github.com/hongmaple0820/magpie-plugin-pack/issues?q=is%3Aissue+label%3A%22good+first+issue%22) 挑 `good first issue` 或[开一条 Issue](https://github.com/hongmaple0820/magpie-plugin-pack/issues/new) 说需求 · 把[在线文档](https://hongmaple0820.github.io/magpie-plugin-pack/)转给同事或群友。
+
+## 安装
+
+```powershell
+# 已发布 npm，推荐直接按包名安装（magpie 插件页搜索 magpie 也能找到）
+magpie plugin add magpie-hud
+
+# 或从本地仓库安装（开发调试）
+magpie plugin add "<你的路径>/magpie-plugin-pack/plugins/magpie-hud"
+```
 
 <p align="center">
   <img src="../../docs/magpie-hud-showcase.jpg" alt="鹊楼 (magpie-hud) 桌面悬浮 HUD、桌宠「小鹊」与总览面板（含 24h 用量趋势与 3D 热敏算力小票）" width="100%"/>
@@ -47,7 +57,7 @@
 
 ## 工具半（给 agent）
 
-七个 MCP 工具经 magpie 的插件工具 MCP 服务器（internal/gateway/tools_mcp.go，/mcp/magpie/tools）对所有能接 MCP 的 agent 可用：`list_sessions` / `send_message` / `start_session` / `get_message` / `list_quotas` / `get_usage_summary` / `update_hud_settings`。共享服务器上带 `magpie-hud_` 前缀，插件专属服务器上是裸名。
+十个 MCP 工具经 magpie 的插件工具 MCP 服务器（internal/gateway/tools_mcp.go，/mcp/magpie/tools）对所有能接 MCP 的 agent 可用：`list_sessions` / `send_message` / `start_session` / `get_message` / `list_quotas` / `get_usage_summary` / `update_hud_settings` / `get_reset_radar` / `get_ai_briefing` / `get_free_token_deals`。共享服务器上带 `magpie-hud_` 前缀，插件专属服务器上是裸名。
 
 ## 面板半（给人看）
 
@@ -147,7 +157,7 @@ magpie 的插件只有「页面」和「面板」两个呈现位，都**不能�
 
 桌面 HUD 是 **Rust + tao + wry**，每个平台用系统自带 WebView（Windows: WebView2 / macOS: WKWebView / Linux: WebKitGTK），**不需要用户额外装浏览器运行时**（Windows 附带的 `WebView2Loader.dll` 会随 Release 一起分发）。
 
-| 平台 | 桌面 HUD | 页面 / 7 个 MCP 工具 | 说明 |
+| 平台 | 桌面 HUD | 页面 / 10 个 MCP 工具 | 说明 |
 | --- | --- | --- | --- |
 | **Windows 10/11 x64** | ✅ 全功能 | ✅ | 含托盘、点击穿透、松手瞬时磁吸（`GetAsyncKeyState`）、单实例前置窗口、任务栏隐藏 |
 | **macOS 12+（Apple Silicon / Intel）** | ✅ 可用 | ✅ | 无边框透明窗口、四形态、桌宠、托盘、点击穿透（`setIgnoresMouseEvents:`）、单实例锁（`flock`）；菜单栏高度已计入工作区 |

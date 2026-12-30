@@ -6,7 +6,7 @@
 
 - **仓库**：`E:\project\maple\magpie-plugin-pack`（Node.js >= 22 ESM，npm workspaces）
 - **插件一 `plugins/magpie-nest`（鹊巢）**：27 网页/IDE 渠道，独立 `nest-*` 命名空间，零第三方运行时依赖。
-- **插件二 `plugins/magpie-hud`（鹊楼）**：桌面 HUD（`webapp/`、`page/`、`lib/`、`dsh/`）、7 个 MCP 工具、`desktop-rust/`（`tao`/`wry`/WebView2 原生壳），运行时依赖仅 `fzstd`。
+- **插件二 `plugins/magpie-hud`（鹊楼）**：桌面 HUD（`webapp/`、`page/`、`lib/`、`dsh/`）、10 个 MCP 工具、`desktop-rust/`（`tao`/`wry`/WebView2 原生壳），运行时依赖仅 `fzstd`。
 
 ## 关键架构红线
 

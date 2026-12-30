@@ -17,7 +17,7 @@ skills:
 ## 职责边界
 - **允许修改**：`plugins/magpie-hud/lib/**`（含 `scanners/`、`truth/`、`usage/`、`delivery/`、`intel/`、`claude-plugin/`）、`plugins/magpie-hud/dsh/**`、`plugins/magpie-hud/index.mjs`。
 - **禁止触碰**：`plugins/magpie-nest/**`、`plugins/magpie-hud/webapp/**`、`plugins/magpie-hud/page/**`、`plugins/magpie-hud/desktop-rust/**`、`package-lock.json`。
-- **硬约束**：遵守 `.agents/rules/never.md`、入口纯插件导出契约、7 个 MCP 工具契约及 `tools/check/honesty.mjs` 状态诚实性闭集规则。
+- **硬约束**：遵守 `.agents/rules/never.md`、入口纯插件导出契约、10 个 MCP 工具契约及 `tools/check/honesty.mjs` 状态诚实性闭集规则。
 
 ## 完成标准
 1. `npm test --workspace=plugins/magpie-hud` 全部通过（exit 0）。

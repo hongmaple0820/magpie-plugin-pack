@@ -6,7 +6,7 @@
 > **License:** [Magpie Plugin Pack Community License v2.0](../LICENSE) — artifacts are free for any use, commercial use included; commercial use of the source code requires a paid license
 > **Author Website:** <https://scale-os.hongmaple.top/> · **GitHub Pages Site:** <https://hongmaple0820.github.io/magpie-plugin-pack/> · **Cloudflare Primary Site:** <https://magpie-plugin-pack.hongmaple.top/> · **Commercial Licensing:** [2496155694@qq.com](mailto:2496155694@qq.com)
 
-<p align="center">Two independent Magpie / OpenCode v1 plugins: <strong>27 web-session &amp; IDE AI channels (<code>magpie-nest</code>)</strong> + <strong>Desktop HUD &amp; 7 MCP tools for local AI coding agents (<code>magpie-hud</code>)</strong></p>
+<p align="center">Two independent Magpie / OpenCode v1 plugins: <strong>27 web-session &amp; IDE AI channels (<code>magpie-nest</code>)</strong> + <strong>Desktop HUD &amp; 10 MCP tools for local AI coding agents (<code>magpie-hud</code>)</strong></p>
 
 <p align="center">
   <strong><a href="README.md">English</a> · <a href="README.zh-CN.md">简体中文</a></strong> · <strong><a href="https://hongmaple0820.github.io/magpie-plugin-pack/">GitHub Pages Site</a></strong> · <strong><a href="https://magpie-plugin-pack.hongmaple.top/">Cloudflare Primary Site</a></strong> · <strong><a href="../CHANGELOG.md">Changelog</a></strong> · <strong><a href="../ROADMAP.md">Roadmap</a></strong> · <strong><a href="../TUTORIAL.md">Tutorial</a></strong> · <strong><a href="../FAQ.md">FAQ</a></strong> · <strong><a href="../CONTRIBUTING.md">Contributing</a></strong>
@@ -44,8 +44,8 @@ This repository (`magpie-plugin-pack`) publishes **two independent plugins** und
 
 | Plugin | What it is | Install |
 | --- | --- | --- |
-| **`magpie-nest`** | One zero-dependency omnibus package for **27 web-session & IDE AI channels** (`config` / `auth` / `provider`); its entry exports 27 plugin functions with a built-in **Coding-Agent Tool Bridge**, **RiskGuard v2 anti-ban guardrails**, and **one-click OAuth / browser login** — **one install, 27 independently signed-in providers**. | `magpie plugin add <repo>/plugins/magpie-nest` |
-| **`magpie-hud`** | A desktop HUD for local AI coding agents: two halves sharing one engine — a **panel** (105+ host-aligned agents, 27 local session scanners, provider quotas, usage/cost, RiskGuard cooldown visibility, message delivery) plus **7 MCP tools** (`list_sessions` / `send_message` / `start_session` / `get_message` / `list_quotas` / `get_usage_summary` / `update_hud_settings`); on Windows it spawns an always-on-top native window as soon as the plugin loads. | `magpie plugin add <repo>/plugins/magpie-hud` |
+| **`magpie-nest`** | One zero-dependency omnibus package for **27 web-session & IDE AI channels** (`config` / `auth` / `provider`); its entry exports 27 plugin functions with a built-in **Coding-Agent Tool Bridge**, **RiskGuard v2 anti-ban guardrails**, and **one-click OAuth / browser login** — **one install, 27 independently signed-in providers**. | `magpie plugin add magpie-nest` |
+| **`magpie-hud`** | A desktop HUD for local AI coding agents: two halves sharing one engine — a **panel** (105+ host-aligned agents, 27 local session scanners, provider quotas, usage/cost, RiskGuard cooldown visibility, message delivery) plus **10 MCP tools** (`list_sessions` / `send_message` / `start_session` / `get_message` / `list_quotas` / `get_usage_summary` / `update_hud_settings` / `get_reset_radar` / `get_ai_briefing` / `get_free_token_deals`); on Windows it spawns an always-on-top native window as soon as the plugin loads. | `magpie plugin add magpie-hud` |
 
 Multi-account pools, failover, quota display, and auto-update are handled by `magpie`.
 
@@ -100,7 +100,7 @@ Everything lives in [plugins/magpie-nest](../plugins/magpie-nest). Each channel'
 - **Coding-Agent Tool Bridge (`lib/bridge/toolBridge.mjs`)**: Brings `tools` / `tool_calls` and full multi-turn context to reverse-engineered web channels for OpenCode / DSH / Claude Code workflows; `gemini-code-assist` supports native `functionDeclarations` + `thoughtSignature` continuation.
 - **RiskGuard v2 & HUD Integration**: Strict per-account serialization (`maxConcurrency: 1`), human-like jitter, HTTP 200/4xx risk & 402 quota-exhaustion detection, exponential-backoff local circuit breaker (`429 + Retry-After` triggers automatic host failover), and sanitized cooldown telemetry synced to `magpie-hud`.
 
-### `magpie-hud`: Desktop HUD & 7 MCP Tools for Local AI Coding Agents
+### `magpie-hud`: Desktop HUD & 10 MCP Tools for Local AI Coding Agents
 
 <p align="center">
   <img src="../docs/magpie-hud-showcase.jpg" alt="Magpie HUD (鹊楼) frameless floating desktop HUD, desktop pet Xiaoque, and overview dashboard with 24h usage chart and 3D thermal receipt" width="100%"/>
@@ -131,10 +131,10 @@ Everything lives in [plugins/magpie-nest](../plugins/magpie-nest). Each channel'
 Two halves sharing one data engine (session scanner / journal / quota reader):
 
 - **Panel half**: Full parity with host `magpie` (105+ built-in agent definitions + dynamic sync from `applied.json` / `wsl.json` including WSL instances, plus **27 local session scanners** with strict honesty invariants); quota ring cards across local & host providers (progress, reset countdown, 24h sparkline, burn rate, smart recommendations), 24h/7d/30d/90d usage and cost (`unpriced` separated honestly); RiskGuard cooldown status and message delivery with 15-second reminder cards. Works both as a plugin page and inside `magpie`'s panel slots.
-- **Tool half**: **7 MCP tools** available to any MCP-capable agent — `list_sessions` / `send_message` / `start_session` / `get_message` / `list_quotas` / `get_usage_summary` / `update_hud_settings`.
+- **Tool half**: **10 MCP tools** available to any MCP-capable agent — `list_sessions` / `send_message` / `start_session` / `get_message` / `list_quotas` / `get_usage_summary` / `update_hud_settings` / `get_reset_radar` / `get_ai_briefing` / `get_free_token_deals`.
 - **Desktop HUD (Windows)**: An always-on-top native window spawned as soon as the plugin loads. Default is the **Rust + WebView2 shell** (`desktop-rust/`, sharing the panel's design tokens: 52px floating status bar, double-click to expand running sessions, pending approvals with approve/deny, and totals); the **Go + Win32 GDI** build (`desktop-native/`) serves as a zero-WebView2 fallback. When neither binary is present the plugin skips it cleanly and the web page continues working.
 - **Answer for you**: Approvals and user-question prompts live in the agent client's process memory, so a companion DSH plugin can be installed directly from Settings ("Install to DSH", restart to apply) to surface approval/question prompts right in the panel.
-- **Platform boundary**: The desktop HUD ships on all three platforms (Windows x64 / macOS Apple Silicon + Intel / Linux x64, built in the cloud by GitHub Actions). Per-platform differences are documented in [plugins/magpie-hud/README.md](../plugins/magpie-hud/README.md#平台支持矩阵): Linux has no tray icon and no click-through, and macOS cannot raise an existing HUD window from a second instance. The web panel and the 7 MCP tools work everywhere.
+- **Platform boundary**: The desktop HUD ships on all three platforms (Windows x64 / macOS Apple Silicon + Intel / Linux x64, built in the cloud by GitHub Actions). Per-platform differences are documented in [plugins/magpie-hud/README.md](../plugins/magpie-hud/README.md#平台支持矩阵): Linux has no tray icon and no click-through, and macOS cannot raise an existing HUD window from a second instance. The web panel and the 10 MCP tools work everywhere.
 
 ---
 
@@ -154,12 +154,16 @@ cd magpie-plugin-pack
 .\install.ps1 -Action install -Yes
 # ./install.sh install --yes
 
-# Or install individually
-magpie plugin add "<path-to-repo>/plugins/magpie-nest"   # 27-channel omnibus
-magpie plugin add "<path-to-repo>/plugins/magpie-hud"    # Desktop HUD + 7 MCP tools
+# Published on npm: install by package name (search "magpie" in the Magpie Plugins page, or Discover → Unofficial · GitHub)
+magpie plugin add magpie-nest   # 27-channel omnibus
+magpie plugin add magpie-hud    # Desktop HUD + 10 MCP tools
+
+# Or from a local checkout (development)
+magpie plugin add "<path-to-repo>/plugins/magpie-nest"
+magpie plugin add "<path-to-repo>/plugins/magpie-hud"
 ```
 
-- Or in the Magpie app: **Plugins → Add plugin** and paste either plugin folder path. Each plugin is independent.
+- Or in the Magpie app: **Plugins → Discover** and search `magpie` (or **Unofficial · GitHub**), or **Plugins → Add plugin** and paste either plugin folder path. Each plugin is independent.
 - Channels you do not sign in to stay inert and never affect other channels.
 
 ### Sign In & Smoke Test
@@ -257,9 +261,9 @@ magpie-plugin-pack/
     │   ├── lib/<id>/                   # Per-channel protocol code + README
     │   ├── assets/                     # deepseek-web sha3 wasm
     │   └── test/                       # Unit & packaging tests
-    └── magpie-hud/                     # Desktop HUD: panel + 7 MCP tools
+    └── magpie-hud/                     # Desktop HUD: panel + 10 MCP tools
         ├── index.mjs                   # Exports exactly 1 plugin function
-        ├── lib/                        # Engine (sessions / journal / quotas / 7 MCP tools)
+        ├── lib/                        # Engine (sessions / journal / quotas / 10 MCP tools)
         ├── page/ webapp/               # Zero-build web panel assets
         ├── desktop-rust/               # Windows native shell (Rust + WebView2, default)
         ├── desktop-native/             # Windows fallback shell (Go + Win32 GDI)
@@ -371,7 +375,7 @@ More open-source products, components and tools live on the author website: **[h
 
 ### ☕ Voluntary Sponsorship
 
-Magpie Plugin Pack ships **27 web-session & IDE AI channels (`magpie-nest`)** alongside a **native Desktop HUD + 7 MCP tools (`magpie-hud`)**. If these plugins saved you time or improved your AI coding workflow, a voluntary sponsorship is warmly appreciated to support ongoing protocol maintenance and new features.
+Magpie Plugin Pack ships **27 web-session & IDE AI channels (`magpie-nest`)** alongside a **native Desktop HUD + 10 MCP tools (`magpie-hud`)**. If these plugins saved you time or improved your AI coding workflow, a voluntary sponsorship is warmly appreciated to support ongoing protocol maintenance and new features.
 
 > Sponsorship is entirely voluntary and does not affect any right granted by the license — using the artifacts is free anyway.
 

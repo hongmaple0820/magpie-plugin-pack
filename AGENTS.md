@@ -1,6 +1,6 @@
 # AGENTS.md — magpie-plugin-pack
 
-`magpie-plugin-pack` 是双插件 npm workspaces 仓库（Node.js >= 22 ESM），包含鹊巢 `plugins/magpie-nest`（27 网页/IDE 渠道 + RiskGuard v2 + Tool Bridge，零第三方运行时依赖）与鹊楼 `plugins/magpie-hud`（桌面 HUD、105+ Agent 检测、27 会话扫描器、7 个 MCP 工具、Vanilla WebApp 与 Rust/WebView2 原生壳）。
+`magpie-plugin-pack` 是双插件 npm workspaces 仓库（Node.js >= 22 ESM），包含鹊巢 `plugins/magpie-nest`（27 网页/IDE 渠道 + RiskGuard v2 + Tool Bridge，零第三方运行时依赖）与鹊楼 `plugins/magpie-hud`（桌面 HUD、105+ Agent 检测、27 会话扫描器、10 个 MCP 工具、Vanilla WebApp 与 Rust/WebView2 原生壳）。
 详细团队协作与 `/swarm` 规范见根目录 `GEMINI.md`。本文件保持精简稳定以命中所有智能体的共享缓存前缀。
 
 ## 准确命令

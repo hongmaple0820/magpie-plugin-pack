@@ -6,7 +6,7 @@
 > **许可证：** [Magpie Plugin Pack 社区许可协议 v2.0](../LICENSE)（使用发布的制品免费，含商业使用；源码商用需付费授权）
 > **作者官网：** <https://scale-os.hongmaple.top/> · **GitHub Pages 官网：** <https://hongmaple0820.github.io/magpie-plugin-pack/> · **Cloudflare 主站：** <https://magpie-plugin-pack.hongmaple.top/> · **商业授权：** [2496155694@qq.com](mailto:2496155694@qq.com)
 
-<p align="center">两个独立插件：<strong>27 家网页版 / IDE AI 渠道（<code>magpie-nest</code>）</strong> + <strong>本机 AI coding agent 桌面 HUD 与 7 个 MCP 工具（<code>magpie-hud</code>）</strong></p>
+<p align="center">两个独立插件：<strong>27 家网页版 / IDE AI 渠道（<code>magpie-nest</code>）</strong> + <strong>本机 AI coding agent 桌面 HUD 与 10 个 MCP 工具（<code>magpie-hud</code>）</strong></p>
 
 <p align="center">
   <strong><a href="README.md">English</a> · <a href="README.zh-CN.md">简体中文</a></strong> · <strong><a href="https://hongmaple0820.github.io/magpie-plugin-pack/">GitHub Pages 官网</a></strong> · <strong><a href="https://magpie-plugin-pack.hongmaple.top/">Cloudflare 主站</a></strong> · <strong><a href="../CHANGELOG.md">更新日志</a></strong> · <strong><a href="../ROADMAP.md">路线图</a></strong> · <strong><a href="../TUTORIAL.md">使用教程</a></strong> · <strong><a href="../FAQ.md">常见问题</a></strong> · <strong><a href="../CONTRIBUTING.zh-CN.md">参与开源贡献</a></strong>
@@ -44,8 +44,8 @@
 
 | 插件 | 是什么 | 安装 |
 | --- | --- | --- |
-| **`magpie-nest`** | 一个零依赖合订包，覆盖 **27 家网页版 / IDE AI 渠道**（`config` / `auth` / `provider`）；入口导出 27 个插件函数，内置 **Coding-Agent 工具调用桥**、**RiskGuard v2 防封护栏**与 **一键 OAuth / 浏览器登录**——**一次安装，27 个渠道各自登录、互不影响** | `magpie plugin add <仓库路径>/plugins/magpie-nest` |
-| **`magpie-hud`** | 本机 AI coding agent 的桌面 HUD：一个插件两半——**面板**（105+ Agent 对齐、27 类本地会话扫描、全量厂商额度、用量花费、风控冷却状态、消息投递链）+ **7 个 MCP 工具**（`list_sessions` / `send_message` / `start_session` / `get_message` / `list_quotas` / `get_usage_summary` / `update_hud_settings`）；Windows 装好即拉起常驻桌面窗口 | `magpie plugin add <仓库路径>/plugins/magpie-hud` |
+| **`magpie-nest`** | 一个零依赖合订包，覆盖 **27 家网页版 / IDE AI 渠道**（`config` / `auth` / `provider`）；入口导出 27 个插件函数，内置 **Coding-Agent 工具调用桥**、**RiskGuard v2 防封护栏**与 **一键 OAuth / 浏览器登录**——**一次安装，27 个渠道各自登录、互不影响** | `magpie plugin add magpie-nest` |
+| **`magpie-hud`** | 本机 AI coding agent 的桌面 HUD：一个插件两半——**面板**（105+ Agent 对齐、27 类本地会话扫描、全量厂商额度、用量花费、风控冷却状态、消息投递链）+ **10 个 MCP 工具**（`list_sessions` / `send_message` / `start_session` / `get_message` / `list_quotas` / `get_usage_summary` / `update_hud_settings` / `get_reset_radar` / `get_ai_briefing` / `get_free_token_deals`）；Windows 装好即拉起常驻桌面窗口 | `magpie plugin add magpie-hud` |
 
 多账号、故障切换、额度展示、自动更新都由 `magpie` 负责。
 
@@ -153,10 +153,10 @@
 一个插件两半，数据引擎（会话扫描 / journal / 额度读取）共用：
 
 - **面板半**（给人看）：与宿主 `magpie` 全量对齐（静态 105+ agent + 动态同步 `applied.json`/`wsl.json` 含 WSL 变体，**27 类主流 agent 本地会话扫描**，严格遵守 `mtime` 诚实口径）；每客户端/全渠道额度环卡（最满窗口百分比 + 重置倒计时 + 24h 走势 + 烧录率 + 智能切号推荐）、24h/7d/30d/90d 用量花费（**对不上价的请求单列 `unpriced`**）；消息投递与 15 秒提醒卡。插件的「页面」与 magpie 的「面板」两个呈现位都能用。
-- **工具半**（给 agent）：**7 个 MCP 工具**对所有能接 MCP 的 agent 可用——`list_sessions` / `send_message` / `start_session` / `get_message` / `list_quotas` / `get_usage_summary` / `update_hud_settings`。
+- **工具半**（给 agent）：**10 个 MCP 工具**对所有能接 MCP 的 agent 可用——`list_sessions` / `send_message` / `start_session` / `get_message` / `list_quotas` / `get_usage_summary` / `update_hud_settings` / `get_reset_radar` / `get_ai_briefing` / `get_free_token_deals`。
 - **桌面 HUD**（Windows）：装插件即自动拉起一个常驻桌面的原生窗口。默认 **Rust + WebView2 壳 + 真页面**（`desktop-rust/`，界面和面板共用同一套 token，一条 52px 状态栏，双击展开：在跑会话、待批审批的批准/拒绝、汇总）；**Go + Win32 GDI 手绘版**（`desktop-native/`）作兜底，不依赖 WebView2；两种都缺则静默跳过，页面功能不受影响。
 - 能**替你答**：审批与提问是 agent 客户端进程内存里的事，插件带一小段装进 DSH 的通道插件（设置页「回话通道」一行点「装到 DSH」，重启 DSH 生效），把 approval / user-question 抢过来，等你从面板侧作答。
-- 自述**平台边界**：桌面 HUD 三平台都有（Windows x64 / macOS Apple Silicon + Intel / Linux x64，均由 GitHub Actions 云端编译），各平台差异见 [plugins/magpie-hud/README.md](../plugins/magpie-hud/README.md#平台支持矩阵)：Linux 无托盘与点击穿透、macOS 无"第二实例前置窗口"。页面与 7 个 MCP 工具全平台可用。
+- 自述**平台边界**：桌面 HUD 三平台都有（Windows x64 / macOS Apple Silicon + Intel / Linux x64，均由 GitHub Actions 云端编译），各平台差异见 [plugins/magpie-hud/README.md](../plugins/magpie-hud/README.md#平台支持矩阵)：Linux 无托盘与点击穿透、macOS 无"第二实例前置窗口"。页面与 10 个 MCP 工具全平台可用。
 
 ---
 
@@ -176,12 +176,16 @@ cd magpie-plugin-pack
 .\install.ps1 -Action install -Yes
 # ./install.sh install --yes
 
-# 或分别添加单个插件
-magpie plugin add "<你的路径>/magpie-plugin-pack/plugins/magpie-nest"   # 27 渠道合订
-magpie plugin add "<你的路径>/magpie-plugin-pack/plugins/magpie-hud"    # 桌面 HUD + 7 个 MCP 工具
+# 已发布到 npm：直接按包名安装（magpie 插件页搜索 magpie 也能找到；本仓库已打 magpie-plugin topic）
+magpie plugin add magpie-nest   # 27 渠道合订
+magpie plugin add magpie-hud    # 桌面 HUD + 10 个 MCP 工具
+
+# 或从本地仓库安装（开发调试）
+magpie plugin add "<你的路径>/magpie-plugin-pack/plugins/magpie-nest"
+magpie plugin add "<你的路径>/magpie-plugin-pack/plugins/magpie-hud"
 ```
 
-- 或在 magpie 应用里：插件 → 添加插件 → 填上面的文件夹路径。两个各装各的，装一个不影响另一个。
+- 或在 magpie 应用里：插件 → 发现 → 搜 `magpie`（或「非官方插件 · GitHub」），也可以插件 → 添加插件 → 填上面的文件夹路径。两个各装各的，装一个不影响另一个。
 - 装好后在「插件 → 已安装」里打开需要的渠道、登录即可；不登录的渠道完全不影响其他渠道。
 
 以 `nest-inkstone` 为例：
@@ -300,9 +304,9 @@ magpie-plugin-pack/
     │   ├── assets/                     # deepseek-web 的 sha3 wasm
     │   ├── test/                       # 单测
     │   └── package.json                # 零依赖
-    └── magpie-hud/                     # 桌面 HUD：面板 + 7 个 MCP 工具
+    └── magpie-hud/                     # 桌面 HUD：面板 + 10 个 MCP 工具
         ├── index.mjs                   # 只导出一个插件函数（见 test/entry.test.mjs 守卫）
-        ├── lib/                        # 数据引擎（会话/journal/额度）+ pageservice + 7 工具
+        ├── lib/                        # 数据引擎（会话/journal/额度）+ pageservice + 10 工具
         ├── page/ webapp/               # 面板页与静态资源（零依赖、零构建）
         ├── desktop-rust/               # Windows 原生窗口壳（Rust + WebView2，默认）
         ├── desktop-native/             # Windows 兜底壳（Go + Win32 GDI，不依赖 WebView2）
@@ -421,7 +425,7 @@ npm 包（`magpie-nest` / `magpie-hud`）、GitHub Release 四平台离线整包
 
 ### ☕ 自愿赞赏
 
-鹊巢插件包聚合了 **27 家网页版 / IDE AI 渠道（`magpie-nest`）** 与 **本机 AI Coding Agent 原生桌面 HUD + 7 个 MCP 工具（`magpie-hud`）**。如果这套插件为你节省了时间或提升了开发体验，欢迎自愿赞赏支持持续协议维护与社区迭代。
+鹊巢插件包聚合了 **27 家网页版 / IDE AI 渠道（`magpie-nest`）** 与 **本机 AI Coding Agent 原生桌面 HUD + 10 个 MCP 工具（`magpie-hud`）**。如果这套插件为你节省了时间或提升了开发体验，欢迎自愿赞赏支持持续协议维护与社区迭代。
 
 > 赞赏完全自愿，不影响你依许可证享有的任何权利（制品使用本就免费）。
 
