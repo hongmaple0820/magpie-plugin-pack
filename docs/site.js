@@ -1331,8 +1331,16 @@
     if (tagEl) tagEl.textContent = meta.tag || 'DOC'
     if (versionEl) versionEl.textContent = `v${DOCS.version || VERSION}`
     if (sourceEl) {
-      sourceEl.href = meta.source
-      sourceEl.textContent = t.docReaderSource
+      // 只有文档元信息给出合法外链时才显示「源文件」入口，避免出现指向 # 或 undefined 的死链
+      const sourceUrl = typeof meta.source === 'string' ? meta.source.trim() : ''
+      if (/^https?:\/\//.test(sourceUrl)) {
+        sourceEl.href = sourceUrl
+        sourceEl.textContent = t.docReaderSource
+        sourceEl.hidden = false
+      } else {
+        sourceEl.removeAttribute('href')
+        sourceEl.hidden = true
+      }
     }
     if (bodyEl) {
       bodyEl.innerHTML = window.MagpieMarkdown.render(markdown, {

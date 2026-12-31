@@ -363,6 +363,7 @@ input {
   display: flex;
   flex-direction: column;
   overflow-y: auto;
+  overscroll-behavior: contain;
   background: var(--paper);
   border-left: 1px solid var(--rule-2);
   box-shadow: -18px 0 48px rgba(0, 0, 0, 0.24);
@@ -2314,6 +2315,7 @@ html[lang='zh-CN'] .hero-title-2 {
 .drawer-body {
   flex: 1 1 auto;
   overflow-y: auto;
+  overscroll-behavior: contain;
   padding: 18px 20px 30px;
 }
 
@@ -2886,6 +2888,11 @@ html[lang='zh-CN'] .hero-title-2 {
   align-items: center;
   gap: 8px;
   flex: none;
+}
+
+/* 「源文件」入口默认隐藏（无合法 source 外链时不渲染占位死链） */
+.doc-reader-actions [hidden] {
+  display: none;
 }
 
 .doc-reader-body {
