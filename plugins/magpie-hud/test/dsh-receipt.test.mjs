@@ -9,6 +9,17 @@ import { start } from "../dsh/magpie-hud.mjs";
 
 const wait = (ms) => new Promise((r) => setTimeout(r, ms));
 
+// 轮询到条件成立（有上限）：固定 wait(ms) 在机器负载高时会把超时窗口压没，
+// 出现「poll 晚到 → accepted 时间戳重算 → wait 先到期」的偶发假失败。
+async function waitFor(check, timeoutMs = 4000, stepMs = 10) {
+  const deadline = Date.now() + timeoutMs;
+  while (Date.now() < deadline) {
+    if (check()) return true;
+    await wait(stepMs);
+  }
+  return false;
+}
+
 function harness(options = {}) {
   const dir = mkdtempSync(join(tmpdir(), "magpie-receipt-"));
   const handlers = new Map();
@@ -41,7 +52,7 @@ test("accepted → delivered（会话事件里出现）→ effective（assistant
     const { mkdirSync } = await import("node:fs");
     mkdirSync(join(h2.dir, "prompts", session), { recursive: true });
     const read = writePrompt(h2.dir, session, "p1", "请把 300 行拆成两半");
-    await wait(60);
+    await waitFor(() => read().state === "accepted");
     assert.equal(read().state, "accepted", "宿主收下请求后是 accepted，不是 delivered");
 
     const onEvent = h2.handlers.get("session/event");
@@ -63,7 +74,7 @@ test("60 秒内没在会话里出现 → timeout，而不是假装送达", async
     const { mkdirSync } = await import("node:fs");
     mkdirSync(join(h.dir, "prompts", session), { recursive: true });
     const read = writePrompt(h.dir, session, "p2", "这条不会出现");
-    await wait(120);
+    await waitFor(() => read().state === "timeout");
     assert.equal(read().state, "timeout");
     assert.match(read().reason, /超时/);
   } finally {
@@ -91,7 +102,7 @@ test("宿主拒收 → failed，且不进 deliveries", async () => {
     const { mkdirSync } = await import("node:fs");
     mkdirSync(join(dir, "prompts", session), { recursive: true });
     const read = writePrompt(dir, session, "p3", "hi");
-    await wait(60);
+    await waitFor(() => read().state === "failed");
     assert.equal(read().state, "failed");
     assert.match(read().reason, /忙/);
   } finally {
