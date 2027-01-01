@@ -2,8 +2,8 @@
    Mirrors ROADMAP.md and CHANGELOG.md in the repository root, and `version` mirrors package.json.
    Update all three together; scripts/site-check.mjs fails the build when they drift. */
 window.MAGPIE_RELEASES = {
-  version: '0.5.3',
-  updated: '2026-12-30',
+  version: '0.5.4',
+  updated: '2027-01-01',
   roadmap: [
     {
       id: 'now',
@@ -58,9 +58,25 @@ window.MAGPIE_RELEASES = {
   ],
   changelog: [
     {
+      version: '0.5.4',
+      date: '2027-01-01',
+      current: true,
+      itemsZh: [
+        '**生态层脚本 v1.1 统一接入官网与鹊楼全部面板（`docs/assets/maple-ecosystem-layer.js`、`plugins/magpie-hud/{page,webapp}/maple-ecosystem-layer.js`、`docs/assets/maple-data-client.js`、`plugins/magpie-hud/{page,webapp}/maple-data-client.js`、`docs/index.html`、`plugins/magpie-hud/webapp/{app,hud,page,pet,receipt-physics}.html`、`plugins/magpie-hud/page/*.html`）**：官网与鹊楼页面共用同一份生态层脚本——右下角低概率轻提示（赞助商 / 作品矩阵 / 求 Star 两级轮盘，30 分钟冷却 + 每日 2 次上限）、社区引导弹框（公众号 + 微信群双二维码，浏览 30s 或滚动 400px 且停留 ≥8s 触发，站点 7 天 / 项目本体 15 天跨子站共享冷却，点弹框外空白 / `Esc` / × 均可关闭）、子站「主站推荐」菜单补齐 AI导航 / Prompt提示词库 / GitHub排行榜并补一行小字描述，以及外链安全护栏（危险协议 / userinfo 伪装 / 内网地址直接拦截，其余外链确认后经主站 `/go?u=` 中间页跳转）；鹊楼面板以 `data-mpe-panel="1" data-mpe-no-sponsor="1"` 接入，保留社区弹框、不弹轻提示与赞助位。`maple-data-client.js` 拉取超时由 3.5s 放宽至 7s，并同步推荐位与作品矩阵快照（新增 `pinjia.hongmaple.top`）。',
+        '**生态层菜单与兜底按钮修正（`maple-ecosystem-layer.js` 文档站与鹊楼 `page/`、`webapp/` 三处同步副本）**：菜单超出视口可滚动并补齐导航描述、菜单字号与宿主面板风格对齐；修复顶栏滚出视口后「主站兜底按钮」仍渲染可见却无法点击的问题。',
+        '**官网抽屉滚动隔离、文档阅读器死链修复与轮播读屏文案（`docs/site.css`、`docs/site.js`、`docs/index.html`、`docs/portal-federation.js`）**：导航抽屉与右侧抽屉增加 `overscroll-behavior: contain`，滚到底不再穿透带动底层页面；文档阅读器「Source ↗」改为仅当元信息给出合法 `http(s)` 外链时才显示，否则隐藏并移除 `href`，不再出现指向 `#` 的占位死链；合作轮播 `ariaLabel` 调整为「主站与赞助伙伴轮播」。',
+        '**修复回执超时用例在负载下的偶发假失败（`plugins/magpie-hud/test/dsh-receipt.test.mjs`）**：原用例固定 `wait(120ms)` 等 `deliverTimeoutMs: 30` 的超时落盘，机器繁忙时轮询晚到会重算 `accepted` 时间戳导致假失败；改为带上限的轮询等待目标状态（断言不变），单独连跑 10 次与全量测试均稳定通过。本版无插件运行时逻辑改动。'
+      ],
+      itemsEn: [
+        '**Unified ecosystem layer v1.1 across the website and every Magpie HUD panel (`docs/assets/maple-ecosystem-layer.js`, `plugins/magpie-hud/{page,webapp}/maple-ecosystem-layer.js`, `docs/assets/maple-data-client.js`, `plugins/magpie-hud/{page,webapp}/maple-data-client.js`, `docs/index.html`, `plugins/magpie-hud/webapp/{app,hud,page,pet,receipt-physics}.html`, `plugins/magpie-hud/page/*.html`)**: the website and all HUD pages now share one ecosystem-layer script — a low-probability corner toast (sponsor / works / Star two-tier roulette, 30-minute cooldown, max 2 per day), a community modal (WeChat official account + group QR codes, triggered after 30s dwell or 400px scroll with ≥8s dwell, 7-day site / 15-day product cooldown shared across sub-sites, closable by outside click / `Esc` / ×), extra entries in the sub-site "Master Hub" menu (AI Tools / Prompt Library / GitHub Rank) each with a one-line description, and an external-link safety guard (blocks dangerous schemes, userinfo spoofing and private-network hosts; other links go through the master `/go?u=` interstitial after confirmation). HUD panels opt in with `data-mpe-panel="1" data-mpe-no-sponsor="1"`, keeping the community modal but suppressing the toast and sponsor slots. `maple-data-client.js` raises its fetch timeout from 3.5s to 7s and refreshes the recommendation / works snapshots (now including `pinjia.hongmaple.top`).',
+        '**Ecosystem menu and fallback-button fixes (`maple-ecosystem-layer.js`, three synced copies under docs, `page/` and `webapp/`)**: menus taller than the viewport now scroll and carry nav descriptions, and menu typography aligns with the host panels; fixed the master fallback button staying rendered and unclickable when its header scrolled off-screen.',
+        '**Website drawer scroll containment, doc-reader dead-link fix and carousel aria label (`docs/site.css`, `docs/site.js`, `docs/index.html`, `docs/portal-federation.js`)**: the nav drawer and side drawer gained `overscroll-behavior: contain` so reaching the end no longer scrolls the page behind them; the doc reader\'s "Source ↗" link now only appears when the document metadata provides a valid `http(s)` URL (otherwise hidden and `href` removed) instead of rendering a dead `#` link; the partner carousel `ariaLabel` is now "Official site and sponsor partners".',
+        '**Stabilised the flaky receipt-timeout test under load (`plugins/magpie-hud/test/dsh-receipt.test.mjs`)**: the case waited a fixed 120ms for a 30ms `deliverTimeoutMs` to land, which false-failed when a delayed poll restamped `accepted`; it now polls for the target state with a deadline (assertions unchanged) and passes 10/10 standalone runs as well as the full suite. No plugin runtime logic changes in this release.'
+      ]
+    },
+    {
       version: '0.5.3',
       date: '2026-12-30',
-      current: true,
       itemsZh: [
         '**接入 magpie 插件发现页（`magpie-plugin.json`、GitHub topic `magpie-plugin`、`plugins/magpie-hud/package.json`、`plugins/magpie-nest/package.json`）**：仓库根新增 `magpie-plugin.json`（`{"path": "plugins/magpie-hud"}`）并打上 `magpie-plugin` 等 10 个 GitHub topics，使仓库出现在 magpie「插件 → 发现 → 非官方插件 · GitHub」；按 magpie 发现规则把两个插件的 `magpie.summary` 中英文压缩到 300 字节以内（超长会被静默忽略），并为鹊楼补上 `magpie.icon`（`page/icon.svg` 的 data URI），卡片显示真实名称、简介与图标。',
         '**文档与元数据事实对齐（4 份 README、2 份插件 README、`docs/index.html`、`docs/site.js`、`catalog/LISTING*.md`、CLI 品牌横幅）**：把过期的「7 个 MCP 工具」统一更正为 10 个并补齐 `get_reset_radar` / `get_ai_briefing` / `get_free_token_deals` 三个工具名；安装说明改为可直接复制的 npm 一行命令 `magpie plugin add magpie-hud` / `magpie plugin add magpie-nest`（本地路径保留为开发方式），并补充「插件 → 发现 → 搜 magpie」入口说明。本版无运行时代码改动。'
