@@ -27,6 +27,7 @@ import { agentsRoot, atomicWriteJson } from "../delivery/claude.mjs";
 import { ledgerFileSignature, ledgerRows, resetLedgerCache } from "./ledger.mjs";
 import { costOf as snapshotCost, cacheSavedOf } from "./pricing.mjs";
 import { hasZstd, zstdDecompress } from "../zstd.mjs";
+import { getKestrelUsageCached } from "../kestrel-bridge.mjs";
 
 const HOUR = 3_600_000;
 const RESULT_TTL_MS = 15_000;
@@ -988,6 +989,35 @@ export function tokenUsage(period = "24h", options = {}) {
         requests: 0,
       });
     }
+  }
+
+  // 叠加 Kestrel · 隼枢本地网关缓存用量（非网关口径下补齐，杜绝重复累加）。
+  const kestrelU = getKestrelUsageCached();
+  if (kestrelU && kestrelU.totalTokens > 0 && !byClient.kestrel) {
+    byClient.kestrel = {
+      in: kestrelU.inputTokens,
+      out: kestrelU.outputTokens,
+      cacheRead: 0,
+      total: kestrelU.totalTokens,
+      cost: kestrelU.costUsd,
+      requests: kestrelU.calls,
+      events: kestrelU.calls,
+      source: "kestrel",
+    };
+    totals.in += kestrelU.inputTokens;
+    totals.out += kestrelU.outputTokens;
+    totals.total += kestrelU.totalTokens;
+    totals.events += kestrelU.calls;
+    extraUsd += kestrelU.costUsd;
+    addedLocalTokens += kestrelU.totalTokens;
+    perClientRecon.push({
+      client: "kestrel",
+      gateway: 0,
+      local: kestrelU.totalTokens,
+      added: kestrelU.totalTokens,
+      overlap: 0,
+      source: "kestrel",
+    });
   }
 
   const cacheDenom = totals.in + totals.cacheRead;

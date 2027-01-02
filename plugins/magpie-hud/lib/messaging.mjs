@@ -16,6 +16,7 @@ import { homeDir, loaded as claudeLoaded } from "./delivery/claude.mjs";
 import * as channel from "./delivery/claude.mjs";
 import { queueAdd, wakeThread } from "./delivery/codex.mjs";
 import { isCliAgent, isCliAvailable, readDeliveryReceipt, sendToCliAgent } from "./delivery/cli-agents.mjs";
+import { sendKestrelMessage } from "./kestrel-bridge.mjs";
 import { startSession } from "./start.mjs";
 import { Journal, newMessage } from "./journal.mjs";
 import { compose, texts } from "./words.mjs";
@@ -352,6 +353,51 @@ export function createMessaging() {
         }
         journal.add(message);
         return { id, state: "queued", reason: "已入 Codex 队列，等它打开该线程。", pass: count };
+      }
+      if (recipient.client === "kestrel") {
+        const chain = replied ? replied.chain : null;
+        const count = replied ? replied.count + 1 : 1;
+        if (count > limit) {
+          return { state: "refused", reason: texts.limit(limit) };
+        }
+        const form = process.env.MAGPIE_AGENTS_AS_USER === "1" ? "own" : "labelled";
+        const id = messageId();
+        const delivered = compose({ form, from: sender, toClient: "kestrel", id, replyTo: replyTo ?? undefined, text: trimmed });
+        const sent = await sendKestrelMessage({ sessionId: toId, text: delivered });
+        if (!sent.ok) {
+          return { state: "refused", reason: sent.error };
+        }
+        const message = newMessage({
+          id,
+          kind: "send",
+          chain: chain ?? id,
+          count,
+          from: sender,
+          to: { client: "kestrel", sessionId: sent.sessionId || toId, title: recipient.title ?? "" },
+          form,
+          replyTo: replyTo ?? null,
+          requestId: sent.id || id,
+          sentAtMs: Date.now(),
+          fingerprint: fingerprintOf(delivered),
+          state: sent.reply ? "done" : "started",
+          reason: null,
+        });
+        if (replied) {
+          const parent = journal.find(replied.id);
+          if (parent) {
+            parent.answered = true;
+            parent.repliedBy = id;
+            journal.replace(parent);
+          }
+        }
+        journal.add(message);
+        return {
+          id,
+          state: sent.reply ? "done" : "started",
+          answer: sent.reply || null,
+          reason: sent.reply ? null : "已投递至 Kestrel 隼枢会话。",
+          pass: count,
+        };
       }
       if (isCliAgent(recipient.client)) {
         if (trimmed.startsWith("/")) {

@@ -20,6 +20,7 @@ import { sessionTruth } from "./truth/collect.mjs";
 import { codexTruth } from "./truth/codex-collect.mjs";
 import { decodeZstdStream, hasZstd, zstdDecompress } from "./zstd.mjs";
 import { extraAgentSessions } from "./scanners/extra.mjs";
+import { fetchKestrelSessions, fetchKestrelUsage } from "./kestrel-bridge.mjs";
 
 // 只读转录开头就够：会话头、标题、第一条用户输入都在头几十行/几百行里。
 // 整份解压的代价不可接受——本机最大一份 17.8MB，全解 9.6 秒，会把 HTTP
@@ -747,21 +748,29 @@ function dedupeSessions(all) {
 export async function listSessions() {
   const now = Date.now();
   scanSyncBudgetDeadline = now + SYNC_SCAN_BUDGET_MS;
-  const extra = await extraAgentSessions({
-    now,
-    home: homeDir(),
-    metaOf,
-    mtimeRow,
-    readHead,
-    parseLines,
-    TITLE_CHARS,
-  });
+  const [extra, kestrelRows] = await Promise.all([
+    extraAgentSessions({
+      now,
+      home: homeDir(),
+      metaOf,
+      mtimeRow,
+      readHead,
+      parseLines,
+      TITLE_CHARS,
+    }),
+    fetchKestrelSessions({ now }).catch(() => []),
+  ]);
+  if (kestrelRows.length > 0) {
+    // Opportunistically warm cached Kestrel token usage without delaying session listing.
+    void fetchKestrelUsage({ now }).catch(() => null);
+  }
   const all = [
     ...claudeSessions(now),
     ...codexSessions(now),
     ...dshSessions(now),
     ...antigravitySessions(now),
     ...extra,
+    ...kestrelRows,
   ];
   const { sessions: deduped, shellCount } = dedupeSessions(all);
 

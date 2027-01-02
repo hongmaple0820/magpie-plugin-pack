@@ -9,6 +9,7 @@ import { dirname, join, isAbsolute } from "node:path";
 import { randomUUID } from "node:crypto";
 import { classifyCommandRisk } from "./safety/command-risk.mjs";
 import { readSettings } from "./settings.mjs";
+import { fetchKestrelAsks } from "./kestrel-bridge.mjs";
 
 const APP_LIFETIME_MS = 10_000; // 与插件一致
 const ASK_STALE_MS = 10 * 60 * 1000;
@@ -151,6 +152,14 @@ export function pendingAsks(root = channelRoot(), opts = {}) {
     });
   }
   return out.sort((a, b) => (a.at ?? 0) - (b.at ?? 0));
+}
+
+// 异步汇总本地文件通道与 Kestrel 隼枢本地网关的待批审批/提问，保持同步 pendingAsks() 契约兼容。
+export async function pendingAsksWithKestrel(root = channelRoot(), opts = {}) {
+  const local = pendingAsks(root, opts);
+  const kestrel = await fetchKestrelAsks({ guardMode: opts?.guardMode }).catch(() => []);
+  if (!kestrel.length) return local;
+  return [...local, ...kestrel].sort((a, b) => (a.at ?? 0) - (b.at ?? 0));
 }
 
 // 答复：形状必须与插件侧的 acceptAnswer 完全一致，否则它会当成没答，

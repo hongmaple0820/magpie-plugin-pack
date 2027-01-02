@@ -42,7 +42,8 @@ import {
 import { hostTheme } from "./theme.mjs";
 import { readNestHealth } from "./nest-health.mjs";
 import { getCachedResetRadar, getIntelSnapshot, getIntelStory } from "./intel/index.mjs";
-import { activity, answerAsk, beat, channelRoot, channelStatus, createTestAsk, liveSessions, pendingAsks, promptResult, promptSession } from "./channel.mjs";
+import { activity, answerAsk, beat, channelRoot, channelStatus, createTestAsk, liveSessions, pendingAsksWithKestrel, promptResult, promptSession } from "./channel.mjs";
+import { answerKestrelAsk, getKestrelStatus } from "./kestrel-bridge.mjs";
 import { install as installDsh, status as dshStatus, uninstall as uninstallDsh } from "./dsh-plugin.mjs";
 import { claudeHookStatus, installClaudeHooks, uninstallClaudeHooks } from "./claude-hooks.mjs";
 import {
@@ -105,6 +106,9 @@ const FILES = {
   "boot-guard.js": "text/javascript; charset=utf-8",
   // 开机动画控制器：最短 5 秒、可跳过、结束后切骨架屏（模块，由 app.html 直接加载）
   "boot.mjs": "text/javascript; charset=utf-8",
+  "maple-ecosystem-layer.js": "text/javascript; charset=utf-8",
+  "maple-portal-fallback.js": "text/javascript; charset=utf-8",
+  "maple-data-client.js": "text/javascript; charset=utf-8",
   "app.css": "text/css; charset=utf-8",
   "notify.mjs": "text/javascript; charset=utf-8",
   "hud.html": "text/html; charset=utf-8",
@@ -363,11 +367,11 @@ export function createPageService({ port = 0, engine = null, deckBridge = null, 
     broadcastEvent("settings-draft", ev);
   });
   let lastAskSig = "";
-  const channelWatcher = setInterval(() => {
+  const channelWatcher = setInterval(async () => {
     if (!sseClients.size) return;
     try {
       const root = channelRoot();
-      const asks = pendingAsks(root);
+      const asks = await pendingAsksWithKestrel(root);
       const live = liveSessions(root);
       const sig = asks.map((a) => `${a.id}:${a.answered ? 1 : 0}`).join(",") + "|" + live.map((s) => s.id).join(",");
       if (sig !== lastAskSig) {
@@ -996,9 +1000,10 @@ export function createPageService({ port = 0, engine = null, deckBridge = null, 
           const buildPromise = (async () => {
             if (!dshCache || Date.now() - dshCache.at > 10_000) dshCache = { at: Date.now(), value: dshStatus(process.env, root) };
 
-            const [snap, qSnap] = await Promise.all([
+            const [snap, qSnap, mergedAsks] = await Promise.all([
               engine ? stateNow() : Promise.resolve({ at: 0, value: null }),
               engine ? quotasNow() : Promise.resolve({ at: 0, value: null }),
+              pendingAsksWithKestrel(root),
             ]);
             const now = Date.now();
             const found = snap?.value ?? {};
@@ -1030,13 +1035,14 @@ export function createPageService({ port = 0, engine = null, deckBridge = null, 
             const channelPayload = {
               at: now,
               channel: channelStatus(root),
-              asks: pendingAsks(root),
+              asks: mergedAsks,
               sessions: liveSessions(root),
               activity: activity(root, 30),
               dsh: dshCache.value,
               claudeHooks: claudeHookStatus(process.env, root),
               openCodeHooks: openCodeHookStatus(process.env, root),
               channels: channelsOverview(process.env, root),
+              kestrel: getKestrelStatus(),
             };
             const settingsPayload = { ...readSettings(), hostTheme: hostTheme() };
             const settingsDraft = getSettingsDraft();
@@ -1293,13 +1299,14 @@ export function createPageService({ port = 0, engine = null, deckBridge = null, 
           send(200, "application/json; charset=utf-8", JSON.stringify({
             at: Date.now(),
             channel: channelStatus(root),
-            asks: pendingAsks(root),
+            asks: await pendingAsksWithKestrel(root),
             sessions: liveSessions(root),
             activity: activity(root, 30),
             dsh: dshCache.value,
             claudeHooks: claudeHookStatus(process.env, root),
             openCodeHooks: openCodeHookStatus(process.env, root),
             channels: channelsOverview(process.env, root),
+            kestrel: getKestrelStatus(),
           }));
         } catch (error) {
           send(500, "application/json; charset=utf-8", JSON.stringify({ error: String(error?.message ?? error) }));
@@ -1319,7 +1326,10 @@ export function createPageService({ port = 0, engine = null, deckBridge = null, 
             by: typeof body.value?.by === "string" ? body.value.by : "panel",
             feedback: typeof body.value?.feedback === "string" ? body.value.feedback : "",
           };
-          const out = answerAsk(String(body.value?.id ?? ""), body.value?.value, channelRoot(), opts);
+          const askId = String(body.value?.id ?? "");
+          const out = askId.startsWith("kestrel_")
+            ? await answerKestrelAsk(askId, body.value?.value, opts)
+            : answerAsk(askId, body.value?.value, channelRoot(), opts);
           if (out.ok) broadcastEvent("channel", { action: "answered" });
           const status = out.ok ? 200 : out.code === "ALREADY_ANSWERED" ? 409 : 400;
           send(status, "application/json; charset=utf-8", JSON.stringify(out));

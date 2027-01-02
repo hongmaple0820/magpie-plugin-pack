@@ -67,6 +67,9 @@ const PROCESS_EXACT_MAP = new Map([
   ["alma", "alma"],
   ["openclaw", "openclaw"],
   ["astrbot", "astrbot"],
+  ["kestrel", "kestrel"],
+  ["kestrel-server", "kestrel"],
+  ["kestrel-desktop", "kestrel"],
   ["code", "vscode"],
 ]);
 
@@ -198,6 +201,7 @@ export const AGENTS = {
   aider: { name: "Aider", dirs: [".aider"] },
   amp: { name: "Amp", dirs: [".amp", ".config/amp"] },
   kiro: { name: "Kiro", dirs: [".kiro", "AppData/Roaming/Kiro", "Library/Application Support/Kiro"] },
+  kestrel: { name: "Kestrel · 隼枢", dirs: [".kestrel", ".local-mcp-hub"], transcripts: [".kestrel/brain.db", ".local-mcp-hub/brain.db"] },
   magpie: { name: "magpie", dirs: [".config/magpie"] },
 };
 

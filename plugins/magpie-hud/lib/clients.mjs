@@ -43,6 +43,7 @@ export const CLIENTS = Object.freeze({
   mimocode: eventsClient("mimocode", "MiMo Code"),
   gemini: eventsClient("gemini", "Gemini CLI"),
   qwen: eventsClient("qwen", "Qwen Code"),
+  kestrel: eventsClient("kestrel", "Kestrel · 隼枢"),
 
   // ── 转录文件 / 本地数据库扫描客户端（严格 mtime 口径，不猜 phase） ────
   antigravity: mtimeClient("antigravity", "Antigravity"),

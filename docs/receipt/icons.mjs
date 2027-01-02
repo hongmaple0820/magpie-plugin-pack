@@ -70,6 +70,7 @@ export const CLIENTS = {
   "air-ide": { id: "air-ide", name: "Air (JB IDEs)", short: "Air IDE", color: "#f43f5e", glyph: "air" },
   obsidian: { id: "obsidian", name: "Obsidian", short: "Obsidian", color: "#a855f7", glyph: "hex" },
   human: { id: "human", name: "你", short: "你", color: "#64748b", glyph: "user" },
+  kestrel: { id: "kestrel", name: "Kestrel · 隼枢", short: "Kestrel", color: "#e0532c", glyph: "kestrel" },
   magpie: { id: "magpie", name: "鹊楼", short: "鹊楼", color: "#2bc4d8", glyph: "magpie" },
 };
 
@@ -272,6 +273,9 @@ const BRAND_PATHS = {
   ],
   magpie: [
     ["path", { d: "M3 10.5L7.5 4.5L13 3.5L10.2 8.8L13 12.2L8.2 10.8L3 10.5Z", fill: "currentColor" }],
+  ],
+  kestrel: [
+    ["path", { d: "M2.5 3.5L8 13.2L13.5 3.5L8 6.8L2.5 3.5Z", fill: "currentColor" }],
   ],
 };
 
