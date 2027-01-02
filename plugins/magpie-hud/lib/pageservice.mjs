@@ -367,8 +367,10 @@ export function createPageService({ port = 0, engine = null, deckBridge = null, 
     broadcastEvent("settings-draft", ev);
   });
   let lastAskSig = "";
+  let channelPolling = false;
   const channelWatcher = setInterval(async () => {
-    if (!sseClients.size) return;
+    if (!sseClients.size || channelPolling) return;
+    channelPolling = true;
     try {
       const root = channelRoot();
       const asks = await pendingAsksWithKestrel(root);
@@ -379,6 +381,9 @@ export function createPageService({ port = 0, engine = null, deckBridge = null, 
         broadcastEvent("channel", { asksCount: asks.filter((a) => !a.answered).length });
       }
     } catch { /* ignore */ }
+    finally {
+      channelPolling = false;
+    }
   }, 1500);
   channelWatcher.unref?.();
   const ssePingTimer = setInterval(() => {

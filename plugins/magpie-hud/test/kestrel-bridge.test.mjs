@@ -1,9 +1,10 @@
 import { describe, it, beforeEach, afterEach } from "node:test";
 import assert from "node:assert/strict";
 import http from "node:http";
-import { mkdtempSync, mkdirSync, rmSync, writeFileSync } from "node:fs";
+import { mkdtempSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { dirname, join } from "node:path";
+import { fileURLToPath } from "node:url";
 
 import { matchProcessName, AGENTS } from "../lib/agents.mjs";
 import { clientOf } from "../lib/clients.mjs";
@@ -262,5 +263,51 @@ describe("kestrel-bridge", () => {
     assert.equal(usage.inputTokens, 1200);
     assert.equal(usage.outputTokens, 300);
     assert.equal(usage.calls, 4);
+  });
+
+  it("enforces http/https protocol validation on MAGPIE_KESTREL_URL", () => {
+    writeKestrelHome();
+    const mk = (proto, rest) => `${proto}:${rest}`;
+    for (const bad of [
+      mk("file", "///etc/passwd"),
+      mk("ftp", "//127.0.0.1:3333"),
+      mk("javascript", "alert(1)"),
+      mk("ws", "//127.0.0.1:3333"),
+      "not-a-valid-url",
+    ]) {
+      assert.equal(
+        discoverKestrelConfig({ ...process.env, MAGPIE_KESTREL_URL: bad }),
+        null,
+        `must reject invalid MAGPIE_KESTREL_URL: ${bad}`,
+      );
+    }
+
+    const okHttp = discoverKestrelConfig({
+      ...process.env,
+      MAGPIE_KESTREL_URL: `  ${mk("http", `//127.0.0.1:${port}///`)}  `,
+      MAGPIE_KESTREL_TOKEN: " env-tok ",
+    });
+    assert.deepEqual(okHttp, {
+      home: null,
+      baseUrl: mk("http", `//127.0.0.1:${port}`),
+      token: "env-tok",
+      source: "env",
+    });
+
+    const okHttps = discoverKestrelConfig({
+      ...process.env,
+      MAGPIE_KESTREL_URL: mk("https", "//127.0.0.1:8443/"),
+    });
+    assert.equal(okHttps?.baseUrl, mk("https", "//127.0.0.1:8443"));
+    assert.equal(okHttps?.source, "env");
+  });
+
+  it("guards channelWatcher in pageservice.mjs against overlapping polls", () => {
+    const pageServicePath = join(dirname(fileURLToPath(import.meta.url)), "..", "lib", "pageservice.mjs");
+    const src = readFileSync(pageServicePath, "utf8");
+    assert.match(src, /let channelPolling = false;/);
+    assert.match(src, /if \(!sseClients\.size \|\| channelPolling\) return;/);
+    assert.match(src, /channelPolling = true;/);
+    assert.match(src, /finally\s*\{\s*channelPolling = false;\s*\}/);
   });
 });

@@ -44,6 +44,15 @@ function readTextSafe(file) {
   }
 }
 
+function isHttpUrl(rawUrl) {
+  try {
+    const u = new URL(rawUrl);
+    return u.protocol === "http:" || u.protocol === "https:";
+  } catch {
+    return false;
+  }
+}
+
 function isLoopbackUrl(rawUrl) {
   try {
     const u = new URL(rawUrl);
@@ -67,8 +76,10 @@ function candidateHomes(env) {
 }
 
 export function discoverKestrelConfig(env = process.env) {
-  if (env.MAGPIE_KESTREL_URL) {
-    const baseUrl = String(env.MAGPIE_KESTREL_URL).replace(/\/+$/, "");
+  const envUrl = typeof env.MAGPIE_KESTREL_URL === "string" ? env.MAGPIE_KESTREL_URL.trim() : "";
+  if (envUrl) {
+    if (!isHttpUrl(envUrl)) return null;
+    const baseUrl = envUrl.replace(/\/+$/, "");
     return {
       home: null,
       baseUrl,
